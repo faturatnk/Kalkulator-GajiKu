@@ -135,11 +135,41 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_ENV, 'APP_VERSION=' + versionName + '\n');
           "
 
+      - name: Cache dependensi Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-cap9-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-cap9-
+
+      - name: Siapkan mirror Maven Central untuk cegah 429
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat <<'EOF' > "$HOME/.gradle/init.d/maven-mirror.gradle"
+          allprojects {
+            buildscript {
+              repositories {
+                maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+                google()
+                mavenCentral()
+              }
+            }
+            repositories {
+              maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
+              google()
+              mavenCentral()
+            }
+          }
+          EOF
+
       - name: Bangun file APK Android (Gradle)
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon || (echo "Retrying Gradle build after brief pause..." && sleep 15 && ./gradlew assembleDebug --no-daemon)
 
       - name: Siapkan file APK hasil build
         run: |
