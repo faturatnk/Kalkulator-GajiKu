@@ -2,10 +2,12 @@ import React, { useId } from 'react';
 
 interface BlueCardBackdropProps {
   variant?: 'hero' | 'compact' | 'sidebar';
+  tone?: 'dark' | 'light';
 }
 
 export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
   variant = 'hero',
+  tone = 'dark',
 }) => {
   const uid = useId().replace(/:/g, '');
   const dotPatternId = `card-dots-${uid}`;
@@ -16,6 +18,7 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
 
   const isHero = variant === 'hero';
   const isSidebar = variant === 'sidebar';
+  const isLight = tone === 'light';
 
   return (
     <div
@@ -24,28 +27,40 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
     >
       {/* Atmospheric Luminous Mesh Glows */}
       <div
-        className={`absolute -top-24 -right-16 rounded-full bg-cyan-300/20 blur-3xl ${
-          isHero ? 'w-80 h-80' : isSidebar ? 'w-56 h-56' : 'w-52 h-52'
-        }`}
+        className={`absolute -top-24 -right-16 rounded-full blur-3xl ${
+          isLight ? 'bg-sky-200/28' : 'bg-cyan-300/20'
+        } ${isHero ? 'w-80 h-80' : isSidebar ? 'w-56 h-56' : 'w-52 h-52'}`}
       />
       <div
-        className={`absolute -bottom-28 -left-16 rounded-full bg-sky-300/18 blur-3xl ${
-          isHero ? 'w-72 h-72' : isSidebar ? 'w-60 h-60' : 'w-44 h-44'
-        }`}
+        className={`absolute -bottom-28 -left-16 rounded-full blur-3xl ${
+          isLight ? 'bg-blue-100/35' : 'bg-sky-300/18'
+        } ${isHero ? 'w-72 h-72' : isSidebar ? 'w-60 h-60' : 'w-44 h-44'}`}
       />
       {!isSidebar && (
         <div
-          className={`absolute top-1/2 left-1/2 -translate-x-1/4 -translate-y-1/2 rounded-full bg-sky-200/15 blur-2xl ${
-            isHero ? 'w-96 h-48' : 'w-56 h-32'
-          }`}
+          className={`absolute top-1/2 left-1/2 -translate-x-1/4 -translate-y-1/2 rounded-full blur-2xl ${
+            isLight ? 'bg-sky-100/30' : 'bg-sky-200/15'
+          } ${isHero ? 'w-96 h-48' : 'w-56 h-32'}`}
         />
       )}
 
       {/* Diagonal Glass Prism Sheen */}
       {!isSidebar && (
         <>
-          <div className="absolute -inset-y-12 right-[-12%] w-[58%] -skew-x-12 bg-gradient-to-b from-white/[0.11] via-sky-200/[0.04] to-transparent" />
-          <div className="absolute -inset-y-12 right-[18%] w-[16%] -skew-x-12 bg-gradient-to-b from-white/[0.06] via-transparent to-cyan-300/[0.06]" />
+          <div
+            className={`absolute -inset-y-12 right-[-12%] w-[58%] -skew-x-12 bg-gradient-to-b ${
+              isLight
+                ? 'from-sky-100/35 via-sky-50/15 to-transparent'
+                : 'from-white/[0.11] via-sky-200/[0.04] to-transparent'
+            }`}
+          />
+          <div
+            className={`absolute -inset-y-12 right-[18%] w-[16%] -skew-x-12 bg-gradient-to-b ${
+              isLight
+                ? 'from-sky-200/20 via-transparent to-cyan-100/20'
+                : 'from-white/[0.06] via-transparent to-cyan-300/[0.06]'
+            }`}
+          />
         </>
       )}
 
@@ -74,8 +89,8 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
               cx="2"
               cy="2"
               r="1.1"
-              fill="#E0F2FE"
-              fillOpacity={isSidebar ? '0.24' : '0.4'}
+              fill={isLight ? '#38BDF8' : '#E0F2FE'}
+              fillOpacity={isLight ? '0.26' : isSidebar ? '0.24' : '0.4'}
             />
           </pattern>
 
@@ -90,14 +105,34 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
           </mask>
 
           <linearGradient id={waveGradA} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#BAE6FD" stopOpacity="0" />
-            <stop offset="45%" stopColor="#E0F2FE" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.08" />
+            <stop
+              offset="0%"
+              stopColor={isLight ? '#7DD3FC' : '#BAE6FD'}
+              stopOpacity="0"
+            />
+            <stop
+              offset="45%"
+              stopColor={isLight ? '#38BDF8' : '#E0F2FE'}
+              stopOpacity={isLight ? '0.28' : '0.32'}
+            />
+            <stop
+              offset="100%"
+              stopColor={isLight ? '#0284C7' : '#38BDF8'}
+              stopOpacity={isLight ? '0.14' : '0.08'}
+            />
           </linearGradient>
 
           <linearGradient id={waveGradB} x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.24" />
-            <stop offset="60%" stopColor="#7DD3FC" stopOpacity="0.1" />
+            <stop
+              offset="0%"
+              stopColor={isLight ? '#0284C7' : '#FFFFFF'}
+              stopOpacity={isLight ? '0.18' : '0.24'}
+            />
+            <stop
+              offset="60%"
+              stopColor={isLight ? '#38BDF8' : '#7DD3FC'}
+              stopOpacity={isLight ? '0.12' : '0.1'}
+            />
             <stop offset="100%" stopColor="#0284C7" stopOpacity="0" />
           </linearGradient>
         </defs>
@@ -144,16 +179,16 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
               cx="735"
               cy="65"
               r="145"
-              stroke="#E0F2FE"
-              strokeOpacity="0.12"
+              stroke={isLight ? '#38BDF8' : '#E0F2FE'}
+              strokeOpacity={isLight ? '0.2' : '0.12'}
               strokeWidth="1"
             />
             <circle
               cx="735"
               cy="65"
               r="98"
-              stroke="#BAE6FD"
-              strokeOpacity="0.16"
+              stroke={isLight ? '#0284C7' : '#BAE6FD'}
+              strokeOpacity={isLight ? '0.18' : '0.16'}
               strokeWidth="1"
               strokeDasharray="4 6"
             />
@@ -182,16 +217,16 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
               cx="240"
               cy="75"
               r="110"
-              stroke="#E0F2FE"
-              strokeOpacity="0.1"
+              stroke={isLight ? '#38BDF8' : '#E0F2FE'}
+              strokeOpacity={isLight ? '0.18' : '0.1'}
               strokeWidth="1"
             />
             <circle
               cx="45"
               cy="740"
               r="130"
-              stroke="#BAE6FD"
-              strokeOpacity="0.1"
+              stroke={isLight ? '#0284C7' : '#BAE6FD'}
+              strokeOpacity={isLight ? '0.16' : '0.1'}
               strokeWidth="1"
               strokeDasharray="4 6"
             />
@@ -212,16 +247,16 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
               cx="355"
               cy="38"
               r="86"
-              stroke="#E0F2FE"
-              strokeOpacity="0.14"
+              stroke={isLight ? '#38BDF8' : '#E0F2FE'}
+              strokeOpacity={isLight ? '0.2' : '0.14'}
               strokeWidth="1"
             />
             <circle
               cx="355"
               cy="38"
               r="54"
-              stroke="#BAE6FD"
-              strokeOpacity="0.16"
+              stroke={isLight ? '#0284C7' : '#BAE6FD'}
+              strokeOpacity={isLight ? '0.18' : '0.16'}
               strokeWidth="1"
               strokeDasharray="3 5"
             />
@@ -230,7 +265,7 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
       </svg>
 
       {/* Crisp Inner Specular Border */}
-      {!isSidebar && (
+      {!isSidebar && !isLight && (
         <div className="absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/20" />
       )}
     </div>

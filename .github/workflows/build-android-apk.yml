@@ -96,6 +96,9 @@ jobs:
             npx cap sync android
           fi
 
+      - name: Pasang modul pembaruan langsung di dalam aplikasi Android
+        run: node scripts/setup-android-updater.cjs
+
       - name: Terapkan ikon & splash screen Kalkulator GajiKu
         continue-on-error: true
         run: |

@@ -5182,7 +5182,7 @@ export default function App() {
           showToast('Notifikasi untuk versi ini dilewati');
         }}
         onDownloadStarted={() =>
-          showToast('Mengunduh file APK terbaru — ikuti progres di notifikasi HP')
+          showToast('Memulai unduhan pembaruan di dalam aplikasi...')
         }
       />
 

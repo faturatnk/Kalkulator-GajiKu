@@ -78,6 +78,82 @@ async function startServer() {
     });
   }
 
+  app.get('/api/apk-proxy', async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const rawFileName =
+      typeof req.query.fileName === 'string'
+        ? req.query.fileName.trim()
+        : 'Kalkulator-GajiKu.apk';
+    const safeFileName =
+      rawFileName.replace(/[^a-zA-Z0-9._-]/g, '-') || 'Kalkulator-GajiKu.apk';
+
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(rawUrl);
+    } catch {
+      res.status(400).json({ error: 'URL APK tidak valid.' });
+      return;
+    }
+
+    const host = parsedUrl.hostname.toLowerCase();
+    const isAllowedGithubHost =
+      parsedUrl.protocol === 'https:' &&
+      ((host === 'github.com' &&
+        parsedUrl.pathname.includes('/releases/download/')) ||
+        host === 'objects.githubusercontent.com' ||
+        host === 'release-assets.githubusercontent.com');
+
+    if (!isAllowedGithubHost) {
+      res.status(403).json({ error: 'Sumber unduhan APK tidak diizinkan.' });
+      return;
+    }
+
+    try {
+      const upstream = await fetch(parsedUrl.toString(), {
+        method: 'GET',
+        redirect: 'follow',
+        headers: {
+          'User-Agent': 'Kalkulator-GajiKu-Updater',
+          Accept: 'application/vnd.android.package-archive, application/octet-stream, */*',
+        },
+      });
+
+      if (!upstream.ok || !upstream.body) {
+        res
+          .status(upstream.status || 502)
+          .json({ error: 'Gagal mengambil file APK dari server rilis.' });
+        return;
+      }
+
+      const contentLength = upstream.headers.get('content-length');
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${safeFileName}"`
+      );
+      if (contentLength) {
+        res.setHeader('Content-Length', contentLength);
+      }
+      res.setHeader('Cache-Control', 'no-store');
+
+      const reader = upstream.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          res.write(Buffer.from(value));
+        }
+      }
+      res.end();
+    } catch {
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Koneksi ke server rilis gagal.' });
+      } else {
+        res.end();
+      }
+    }
+  });
+
   const httpServer = http.createServer(app);
 
   if (!IS_PROD) {

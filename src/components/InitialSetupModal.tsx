@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   UserCheck,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   AppSettings,
@@ -30,6 +31,7 @@ import {
 } from '../utils/formatters';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { BrandLogo } from './BrandLogo';
+import { BlueCardBackdrop } from './BlueCardBackdrop';
 import { ThemedSelect } from './ThemedSelect';
 
 export type SetupShiftSelection = WorkingShiftCode | 'reguler';
@@ -454,22 +456,34 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-[#F5FAFF] flex flex-col overflow-hidden no-print"
+      className="fixed inset-0 z-50 bg-white flex flex-col overflow-hidden no-print"
       role="dialog"
       aria-modal="true"
       aria-labelledby="initial-setup-title"
     >
+      {/* Corak ringan terpusat di tengah dengan gradasi putih dalam di atas & bawah */}
+      <div
+        className="pointer-events-none fixed inset-x-0 top-20 bottom-20 overflow-hidden z-0"
+        aria-hidden="true"
+      >
+        <BlueCardBackdrop variant="hero" tone="light" />
+        <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white via-white/95 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-white via-white/95 to-transparent" />
+      </div>
+
       {/* Top m-Banking Stepper Header */}
-      <header className="relative z-10 bg-white shrink-0">
-        <div className="max-w-xl mx-auto px-4 sm:px-6 pt-4 pb-3.5">
+      <header className="relative z-20 bg-white shrink-0">
+        <div className="max-w-xl mx-auto px-5 sm:px-6 pt-[max(1.125rem,env(safe-area-inset-top))] pb-3.5">
           <div className="flex items-center justify-between gap-3">
             <BrandLogo size="sm" />
             <button
               type="button"
               onClick={onSkip}
-              className="min-h-[38px] px-3 text-xs sm:text-sm font-semibold text-sky-700 hover:text-sky-900 hover:bg-sky-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="Lewati pengaturan awal"
+              title="Lewati"
+              className="w-10 h-10 rounded-full bg-sky-50/90 hover:bg-sky-100 border border-sky-200/80 text-sky-700 shadow-xs inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             >
-              Lewati
+              <X className="w-4.5 h-4.5" />
             </button>
           </div>
 
@@ -521,17 +535,18 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
             })}
           </div>
         </div>
+        {/* Deep white fade blending header smoothly into wizard body & status bar */}
         <div
-          className="pointer-events-none select-none absolute left-0 right-0 -bottom-6 h-6 bg-gradient-to-b from-white via-white/75 to-transparent"
+          className="pointer-events-none select-none absolute left-0 right-0 -bottom-10 h-10 bg-gradient-to-b from-white via-white/90 to-transparent"
           aria-hidden="true"
         />
       </header>
 
       {/* Scrollable Single-Category Body */}
-      <form onSubmit={handleFormSubmit} className="flex-1 flex flex-col min-h-0">
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 py-6 sm:py-8">
+      <form onSubmit={handleFormSubmit} className="relative z-10 flex-1 flex flex-col min-h-0">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-5 sm:px-6 py-7 sm:py-8">
           <div className="max-w-xl mx-auto min-h-full flex flex-col justify-center">
-            <section className="bg-white border border-sky-200/80 rounded-3xl shadow-[0_16px_40px_-24px_rgba(2,132,199,0.2)] p-5 sm:p-7">
+            <section className="bg-white rounded-3xl ring-1 ring-sky-100/90 shadow-[0_28px_64px_-12px_rgba(2,132,199,0.28),0_14px_30px_-8px_rgba(29,99,255,0.16),0_4px_12px_-2px_rgba(14,165,233,0.1)] p-5 sm:p-7">
               {/* Category Header */}
               <div className="pb-5 border-b border-sky-100 flex items-start gap-3.5">
                 <div className="w-10 h-10 rounded-2xl bg-sky-50 border border-sky-200/75 flex items-center justify-center text-sky-600 shrink-0">
@@ -1040,12 +1055,13 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
         </div>
 
         {/* Sticky m-Banking Bottom Footer */}
-        <footer className="relative z-10 bg-white shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <footer className="relative z-20 bg-white shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {/* Deep white fade blending body smoothly into footer & navigation bar */}
           <div
-            className="pointer-events-none select-none absolute left-0 right-0 -top-7 h-7 bg-gradient-to-t from-white via-white/75 to-transparent"
+            className="pointer-events-none select-none absolute left-0 right-0 -top-10 h-10 bg-gradient-to-t from-white via-white/90 to-transparent"
             aria-hidden="true"
           />
-          <div className="max-w-xl mx-auto px-4 sm:px-6 pt-2.5 space-y-3">
+          <div className="max-w-xl mx-auto px-5 sm:px-6 pt-3 space-y-3">
             {/* Live Fixed Salary Summary Strip — tampil khusus di langkah setup gaji */}
             {(stepIndex === 1 || stepIndex === 2) && (
               <div className="bg-sky-50/90 border border-sky-200/80 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">
