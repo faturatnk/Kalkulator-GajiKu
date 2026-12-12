@@ -274,11 +274,7 @@ jobs:
           else
             SIGN_NOTE="ℹ️ **Mode Debug Sementara** — untuk bisa update tanpa uninstall, jalankan workflow *Buat Kunci Update Permanen APK* lalu simpan 4 Secrets di pengaturan GitHub."
           fi
-          NOTES="Build APK otomatis **Kalkulator GajiKu v${APP_VERSION}** (Run #${{ github.run_number }}).
-
-${SIGN_NOTE}
-
-Unduh file \`.apk\` di bawah lalu instal langsung di HP Android Anda."
+          NOTES="$(printf 'Build APK otomatis **Kalkulator GajiKu v%s** (Run #%s).\n\n%s\n\nUnduh file `.apk` di bawah lalu instal langsung di HP Android Anda.' "${APP_VERSION}" "${{ github.run_number }}" "${SIGN_NOTE}")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" --clobber
             gh release edit "$TAG" --title "Kalkulator GajiKu APK (v${APP_VERSION})" --notes "$NOTES"
