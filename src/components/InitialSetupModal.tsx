@@ -460,8 +460,8 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
       aria-labelledby="initial-setup-title"
     >
       {/* Top m-Banking Stepper Header */}
-      <header className="bg-white border-b border-sky-100 shrink-0">
-        <div className="max-w-xl mx-auto px-4 sm:px-6 pt-3.5 pb-3.5">
+      <header className="relative z-10 bg-white shrink-0">
+        <div className="max-w-xl mx-auto px-4 sm:px-6 pt-4 pb-3.5">
           <div className="flex items-center justify-between gap-3">
             <BrandLogo size="sm" />
             <button
@@ -521,11 +521,15 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
             })}
           </div>
         </div>
+        <div
+          className="pointer-events-none select-none absolute left-0 right-0 -bottom-6 h-6 bg-gradient-to-b from-white via-white/75 to-transparent"
+          aria-hidden="true"
+        />
       </header>
 
       {/* Scrollable Single-Category Body */}
       <form onSubmit={handleFormSubmit} className="flex-1 flex flex-col min-h-0">
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 py-5 sm:py-8">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y px-4 sm:px-6 py-6 sm:py-8">
           <div className="max-w-xl mx-auto min-h-full flex flex-col justify-center">
             <section className="bg-white border border-sky-200/80 rounded-3xl shadow-[0_16px_40px_-24px_rgba(2,132,199,0.2)] p-5 sm:p-7">
               {/* Category Header */}
@@ -1036,8 +1040,12 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
         </div>
 
         {/* Sticky m-Banking Bottom Footer */}
-        <footer className="bg-white border-t border-sky-100 shrink-0 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
-          <div className="max-w-xl mx-auto px-4 sm:px-6 pt-3 space-y-3">
+        <footer className="relative z-10 bg-white shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div
+            className="pointer-events-none select-none absolute left-0 right-0 -top-7 h-7 bg-gradient-to-t from-white via-white/75 to-transparent"
+            aria-hidden="true"
+          />
+          <div className="max-w-xl mx-auto px-4 sm:px-6 pt-2.5 space-y-3">
             {/* Live Fixed Salary Summary Strip — tampil khusus di langkah setup gaji */}
             {(stepIndex === 1 || stepIndex === 2) && (
               <div className="bg-sky-50/90 border border-sky-200/80 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3">

@@ -499,8 +499,18 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
       >
         {isFirstSlide ? (
           /* Halaman Paling Depan: Kanvas biru serasi, Logo kiri atas, "Selamat / Datang" besar rata kiri + deskripsi singkat, tombol >>> bulat kanan bawah */
-          <div className="relative flex-1 min-h-0 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] flex flex-col justify-between overflow-hidden px-6 sm:px-7 pt-5 sm:pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-white">
+          <div className="relative flex-1 min-h-0 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] flex flex-col justify-between overflow-hidden px-6 sm:px-7 pt-7 sm:pt-8 pb-[max(1.625rem,env(safe-area-inset-bottom))] text-white">
             <BlueCardBackdrop variant="hero" />
+
+            {/* Subtle top & bottom white edge gradients so screen blends with white status & navigation bars */}
+            <div
+              className="pointer-events-none select-none absolute top-0 left-0 right-0 h-12 sm:h-14 bg-gradient-to-b from-white via-white/30 to-transparent z-[5]"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none select-none absolute bottom-0 left-0 right-0 h-12 sm:h-14 bg-gradient-to-t from-white via-white/25 to-transparent z-[5]"
+              aria-hidden="true"
+            />
 
             {/* Reference-inspired geometric soft accents harmonized with feature pages */}
             <div
@@ -597,6 +607,12 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
             <div className="relative flex-[1.18] min-h-0 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] flex flex-col justify-between overflow-hidden">
               <BlueCardBackdrop variant="hero" />
 
+              {/* Subtle top white edge gradient to blend smoothly with white status bar */}
+              <div
+                className="pointer-events-none select-none absolute top-0 left-0 right-0 h-12 sm:h-14 bg-gradient-to-b from-white via-white/30 to-transparent z-[5]"
+                aria-hidden="true"
+              />
+
               {/* Harmonized subtle organic motif */}
               <svg
                 viewBox="0 0 320 180"
@@ -608,7 +624,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                 <circle cx="240" cy="48" r="78" fill="currentColor" />
               </svg>
 
-              <header className="relative z-10 px-5 sm:px-6 pt-4 sm:pt-5 flex items-center justify-between gap-3 shrink-0">
+              <header className="relative z-10 px-5 sm:px-6 pt-6 sm:pt-7 flex items-center justify-between gap-3 shrink-0">
                 <BrandLogo size="sm" variant="light" />
                 <button
                   type="button"
@@ -638,8 +654,12 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
               </svg>
             </div>
 
-            <div className="flex-[0.92] min-h-0 bg-white flex flex-col justify-between px-6 sm:px-8 pt-1 pb-[max(1.125rem,env(safe-area-inset-bottom))]">
-              <div className="my-auto text-center">
+            <div className="relative flex-[0.92] min-h-0 bg-gradient-to-b from-white via-[#F5FAFF]/55 to-white flex flex-col justify-between px-6 sm:px-8 pt-1 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+              <div
+                className="pointer-events-none select-none absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-t from-white via-white/85 to-transparent z-[5]"
+                aria-hidden="true"
+              />
+              <div className="relative z-10 my-auto text-center">
                 <p className="inline-flex items-center justify-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-sky-700">
                   <Sparkles className="w-3 h-3 text-sky-600" />
                   <span>{activeSlide.eyebrow}</span>
@@ -655,7 +675,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                 </p>
               </div>
 
-              <div className="shrink-0 pt-2.5">
+              <div className="relative z-10 shrink-0 pt-2.5">
                 {isLastSlide ? (
                   <div className="flex flex-col items-center">
                     <button

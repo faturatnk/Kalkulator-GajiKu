@@ -2,13 +2,11 @@ import React from 'react';
 import {
   ArrowRight,
   Download,
-  ExternalLink,
   ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
 import {
-  APP_CURRENT_BUILD,
   APP_CURRENT_VERSION,
   RemoteReleaseInfo,
   formatApkFileSize,
@@ -34,14 +32,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
   const sizeLabel = formatApkFileSize(release.apkSizeBytes);
   const dateLabel = formatReleasePublishedDate(release.publishedAt);
-  const currentLabel =
-    APP_CURRENT_BUILD > 0
-      ? `v${APP_CURRENT_VERSION} (Build #${APP_CURRENT_BUILD})`
-      : `v${APP_CURRENT_VERSION}`;
-  const nextLabel =
-    release.buildNumber > 0
-      ? `v${release.version} (Build #${release.buildNumber})`
-      : `v${release.version}`;
+  const currentLabel = `v${APP_CURRENT_VERSION}`;
+  const nextLabel = `v${release.version}`;
 
   return (
     <div
@@ -146,19 +138,6 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               <Download className="w-4 h-4 shrink-0" />
               <span>Unduh &amp; Update APK Sekarang</span>
             </a>
-
-            {release.htmlUrl && release.htmlUrl !== release.apkDownloadUrl && (
-              <a
-                href={release.htmlUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={onClose}
-                className="w-full h-9 px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-sky-700 hover:text-sky-800 hover:bg-sky-50 rounded-xl transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                <span>Lihat Detail Rilis di GitHub</span>
-              </a>
-            )}
 
             <div className="flex items-center justify-between gap-2 pt-1">
               <button

@@ -33,13 +33,9 @@ import {
   formatLastBackupSummary,
 } from '../utils/autoBackupFile';
 import {
-  APP_CURRENT_BUILD,
   APP_CURRENT_VERSION,
   AppUpdateCheckResult,
-  GITHUB_REPO_SLUG,
-  getGithubReleasesPageUrl,
 } from '../utils/appUpdateChecker';
-import { isCapacitorNative } from '../utils/nativeFileDownload';
 import { UMK_DATA_2026 } from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
 
@@ -1252,11 +1248,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 <h3 className="font-display text-sm font-bold text-slate-900">
                   Pembaruan Aplikasi
                 </h3>
-                <p className="text-xs text-slate-500">
-                  {isCapacitorNative()
-                    ? `APK v${APP_CURRENT_VERSION}${APP_CURRENT_BUILD > 0 ? ` · Build #${APP_CURRENT_BUILD}` : ''}`
-                    : `Versi Web v${APP_CURRENT_VERSION}`}
-                </p>
               </div>
             </div>
             <span className="text-[11px] font-semibold text-sky-700 bg-sky-50 border border-sky-200/80 rounded-lg px-2.5 py-1 whitespace-nowrap shrink-0">
@@ -1289,9 +1280,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-sky-900">
                       Tersedia v{updateCheckResult.release.version}
-                      {updateCheckResult.release.buildNumber > 0
-                        ? ` (Build #${updateCheckResult.release.buildNumber})`
-                        : ''}
                     </p>
                     <p className="text-[11px] text-sky-700 mt-0.5 truncate">
                       {updateCheckResult.release.changelog ||
@@ -1366,18 +1354,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     : 'Cek Update Sekarang'}
                 </span>
               </button>
-
-              {GITHUB_REPO_SLUG && (
-                <a
-                  href={getGithubReleasesPageUrl()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>Halaman Rilis APK</span>
-                </a>
-              )}
             </div>
           </div>
         </section>
