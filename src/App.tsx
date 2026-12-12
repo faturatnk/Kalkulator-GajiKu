@@ -4923,6 +4923,14 @@ export default function App() {
             updateCheckResult={updateCheckResult}
             onCheckForUpdate={handleManualCheckForUpdate}
             onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+            dataSummary={{
+              archivedMonthsCount: snapshots.length,
+              scheduledShiftsCount: Object.keys(shiftCalendar.shiftByDate || {}).length,
+              overtimeLogsCount: Object.values(overtimeByMonth).reduce(
+                (sum, cfg) => sum + (cfg.rows?.length || 0),
+                0
+              ),
+            }}
             onRequestFactoryReset={() =>
               setDeleteConfirm({
                 title: 'Reset Semua Pengaturan & Data?',

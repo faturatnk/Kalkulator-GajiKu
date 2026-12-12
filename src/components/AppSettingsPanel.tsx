@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
+  BookOpen,
   Calculator,
-  CalendarClock,
   CheckCircle2,
+  ChevronDown,
+  Compass,
+  Database,
   Download,
   ExternalLink,
   EyeOff,
-  FileText,
   Fingerprint,
   FolderSync,
   HardDriveDownload,
@@ -16,10 +19,9 @@ import {
   RefreshCw,
   RotateCcw,
   Shield,
-  Sliders,
-  Sparkles,
   Trash2,
   Unlink,
+  UserRound,
 } from 'lucide-react';
 import { AppSettings, PTKPStatus, PayslipProfile } from '../types/income';
 import { PTKP_OPTIONS, formatIDR } from '../utils/formatters';
@@ -38,6 +40,12 @@ import {
 } from '../utils/appUpdateChecker';
 import { UMK_DATA_2026 } from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
+
+export interface SettingsDataSummary {
+  archivedMonthsCount: number;
+  scheduledShiftsCount: number;
+  overtimeLogsCount: number;
+}
 
 interface AppSettingsPanelProps {
   settings: AppSettings;
@@ -66,7 +74,16 @@ interface AppSettingsPanelProps {
   updateCheckResult?: AppUpdateCheckResult | null;
   onCheckForUpdate?: () => Promise<void> | void;
   onOpenUpdateModal?: () => void;
+  dataSummary?: SettingsDataSummary;
 }
+
+type SettingsGroupId =
+  | 'profile'
+  | 'payroll'
+  | 'display'
+  | 'security'
+  | 'backup'
+  | 'app';
 
 const CUTOFF_OPTIONS = [
   {
@@ -104,6 +121,8 @@ interface ToggleRowProps {
   description: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  icon?: React.ReactNode;
+  disabled?: boolean;
 }
 
 const ToggleRow: React.FC<ToggleRowProps> = ({
@@ -112,10 +131,18 @@ const ToggleRow: React.FC<ToggleRowProps> = ({
   description,
   checked,
   onChange,
+  icon,
+  disabled = false,
 }) => (
   <div className="py-3.5 flex items-start justify-between gap-4">
-    <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
-      <p className="text-[13.5px] font-semibold text-slate-900">{title}</p>
+    <label
+      htmlFor={id}
+      className={`min-w-0 flex-1 ${disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`}
+    >
+      <div className="flex items-center gap-1.5">
+        {icon}
+        <p className="text-[13.5px] font-semibold text-slate-900">{title}</p>
+      </div>
       <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{description}</p>
     </label>
     <button
@@ -123,11 +150,10 @@ const ToggleRow: React.FC<ToggleRowProps> = ({
       type="button"
       role="switch"
       aria-checked={checked}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500/30 ${
-        checked
-          ? 'bg-sky-600 border-sky-600'
-          : 'bg-slate-200 border-slate-300'
+      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 disabled:opacity-50 disabled:cursor-not-allowed mt-0.5 ${
+        checked ? 'bg-sky-600 border-sky-600' : 'bg-slate-200 border-slate-300'
       }`}
     >
       <span
@@ -138,6 +164,88 @@ const ToggleRow: React.FC<ToggleRowProps> = ({
     </button>
   </div>
 );
+
+interface AccordionGroupProps {
+  id: SettingsGroupId;
+  title: string;
+  summary: string;
+  summaryHighlight?: boolean;
+  icon: React.ReactNode;
+  isOpen: boolean;
+  onToggle: (id: SettingsGroupId) => void;
+  children: React.ReactNode;
+}
+
+const AccordionGroup: React.FC<AccordionGroupProps> = ({
+  id,
+  title,
+  summary,
+  summaryHighlight = false,
+  icon,
+  isOpen,
+  onToggle,
+  children,
+}) => {
+  const panelId = `settings-group-panel-${id}`;
+  const buttonId = `settings-group-btn-${id}`;
+
+  return (
+    <section aria-labelledby={buttonId} className="bg-white">
+      <button
+        id={buttonId}
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        onClick={() => onToggle(id)}
+        className={`w-full min-h-[68px] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500/40 ${
+          isOpen ? 'bg-sky-50/45' : 'hover:bg-sky-50/30 active:bg-sky-50/60'
+        }`}
+      >
+        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+          <div
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+              isOpen
+                ? 'bg-sky-600 text-white shadow-xs shadow-sky-600/20'
+                : 'bg-sky-50 text-sky-700 border border-sky-200/70'
+            }`}
+          >
+            {icon}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-[14.5px] sm:text-[15px] font-semibold text-slate-900 leading-snug">
+              {title}
+            </h2>
+            <p
+              className={`text-xs mt-0.5 truncate tabular-nums ${
+                summaryHighlight ? 'font-semibold text-sky-700' : 'text-slate-500'
+              }`}
+            >
+              {summary}
+            </p>
+          </div>
+        </div>
+
+        <ChevronDown
+          className={`w-4.5 h-4.5 text-slate-400 shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180 text-sky-600' : ''
+          }`}
+          aria-hidden="true"
+        />
+      </button>
+
+      {isOpen && (
+        <div
+          id={panelId}
+          role="region"
+          aria-labelledby={buttonId}
+          className="px-4 sm:px-6 pb-5 pt-4 border-t border-sky-100/80 bg-white"
+        >
+          {children}
+        </div>
+      )}
+    </section>
+  );
+};
 
 export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   settings,
@@ -166,7 +274,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   updateCheckResult = null,
   onCheckForUpdate,
   onOpenUpdateModal,
+  dataSummary,
 }) => {
+  const [openGroups, setOpenGroups] = useState<Record<SettingsGroupId, boolean>>({
+    profile: false,
+    payroll: false,
+    display: false,
+    security: false,
+    backup: false,
+    app: false,
+  });
+
   const [pinDraft, setPinDraft] = useState(
     settings.pinCode?.length === 6 ? settings.pinCode : ''
   );
@@ -182,7 +300,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   const [isRegisteringBiometric, setIsRegisteringBiometric] = useState(false);
   const [biometricStatusMsg, setBiometricStatusMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const pinInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setPinDraft(settings.pinCode?.length === 6 ? settings.pinCode : '');
@@ -204,6 +321,26 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       active = false;
     };
   }, []);
+
+  const toggleGroup = (id: SettingsGroupId) => {
+    setOpenGroups((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
+  };
+
+  const anyGroupOpen = Object.values(openGroups).some(Boolean);
+  const toggleAllGroups = () => {
+    const nextState = !anyGroupOpen;
+    setOpenGroups({
+      profile: nextState,
+      payroll: nextState,
+      display: nextState,
+      security: nextState,
+      backup: nextState,
+      app: nextState,
+    });
+  };
 
   const updateSetting = <K extends keyof AppSettings>(
     key: K,
@@ -344,28 +481,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     }
   };
 
-  const handleResetPinCode = () => {
-    setPinDraft('');
-    setBiometricStatusMsg(null);
-    if (
-      settings.pinCode.length > 0 ||
-      settings.pinLockEnabled ||
-      settings.pinLockHistory ||
-      settings.biometricEnabled
-    ) {
-      onChangeSettings({
-        ...settings,
-        pinCode: '',
-        pinLockEnabled: false,
-        pinLockHistory: false,
-        biometricEnabled: false,
-        biometricCredentialId: '',
-      });
-    }
-    window.setTimeout(() => pinInputRef.current?.focus(), 0);
-    onShowToast('PIN direset. Masukkan 6 digit PIN baru lalu tekan Simpan PIN');
-  };
-
   const handleRestoreFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -421,81 +536,221 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     }
   };
 
+  // Ringkasan status 1 baris untuk setiap kelompok (tanpa pill, menggunakan pemisah '·')
+  const profileParts = [
+    payslipProfile.employeeName.trim(),
+    payslipProfile.companyName.trim(),
+    payslipProfile.jobTitle.trim(),
+  ].filter(Boolean);
+  const profileSummary =
+    profileParts.length > 0
+      ? profileParts.join(' · ')
+      : 'Belum diisi · Digunakan pada header slip gaji PDF';
+
+  const selectedUmk = UMK_DATA_2026.find((u) => u.id === selectedWorkUmkId);
+  const payrollSummaryParts = [
+    `Cut-Off Tgl ${settings.payrollCutoffDay}`,
+    `1/${settings.overtimeDivisor}`,
+    `${settings.workDaysPerWeek} Hari Kerja`,
+    activePTKP,
+    selectedUmk ? selectedUmk.region : null,
+  ].filter(Boolean);
+  const payrollSummary = payrollSummaryParts.join(' · ');
+
+  const displaySummary = [
+    settings.hideAmountsByDefault ? 'Privasi Aktif' : 'Nominal Terbuka',
+    settings.compactHistoryNumbers ? 'Format Singkat' : 'Format Lengkap',
+    settings.showTodayShiftBanner ? 'Banner Shift Aktif' : 'Banner Shift Nonaktif',
+  ].join(' · ');
+
+  const isBiometricActive = Boolean(
+    settings.biometricEnabled && settings.biometricCredentialId
+  );
+  const hasSavedPin = settings.pinCode.length === 6;
+  const securitySummaryParts: string[] = [];
+  if (!hasSavedPin || (!settings.pinLockEnabled && !settings.pinLockHistory)) {
+    securitySummaryParts.push(
+      hasSavedPin ? 'PIN Tersimpan (Kunci Nonaktif)' : 'Belum Dilindungi PIN'
+    );
+  } else {
+    const scopeLabels: string[] = [];
+    if (settings.pinLockEnabled) scopeLabels.push('Aplikasi');
+    if (settings.pinLockHistory) scopeLabels.push('Riwayat');
+    securitySummaryParts.push(`PIN Aktif (${scopeLabels.join(' & ')})`);
+    if (isBiometricActive) securitySummaryParts.push('Biometrik Aktif');
+    if ((settings.autoLockMinutes ?? 0) > 0) {
+      securitySummaryParts.push(`Otomatis ${settings.autoLockMinutes} mnt`);
+    }
+  }
+  const securitySummary = securitySummaryParts.join(' · ');
+
+  const backupSummaryParts = [
+    `Terakhir: ${formatLastBackupSummary(settings.lastBackupAt)}`,
+  ];
+  if (dataSummary) {
+    backupSummaryParts.push(`${dataSummary.archivedMonthsCount} arsip`);
+    if (dataSummary.scheduledShiftsCount > 0) {
+      backupSummaryParts.push(`${dataSummary.scheduledShiftsCount} jadwal`);
+    }
+  }
+  const backupSummary = backupSummaryParts.join(' · ');
+
+  const hasAvailableUpdate =
+    updateCheckResult?.status === 'update_available' &&
+    Boolean(updateCheckResult.release);
+  const appSummary = hasAvailableUpdate && updateCheckResult?.release
+    ? `v${APP_CURRENT_VERSION} · Tersedia pembaruan v${updateCheckResult.release.version}`
+    : [
+        `v${APP_CURRENT_VERSION}`,
+        settings.autoCheckUpdates !== false
+          ? 'Cek Update Otomatis Aktif'
+          : 'Cek Update Manual',
+      ].join(' · ');
+
   return (
-    <div className="space-y-6">
-      {/* Baris 1: Tampilan & Privasi + Aturan Gaji & Lembur */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        {/* 1. Tampilan & Privasi */}
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex items-center gap-2.5">
-            <EyeOff className="w-4 h-4 text-sky-700 shrink-0" />
+    <div className="space-y-3">
+      {/* Bar kontrol ringkas di atas daftar kelompok */}
+      <div className="flex items-center justify-between gap-3 px-1">
+        <p className="text-xs text-slate-500">
+          Ketuk salah satu kategori untuk melihat dan mengubah setelan.
+        </p>
+        <button
+          type="button"
+          onClick={toggleAllGroups}
+          className="text-xs font-semibold text-sky-700 hover:text-sky-800 whitespace-nowrap shrink-0 py-1 px-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 rounded-md"
+        >
+          {anyGroupOpen ? 'Tutup semua' : 'Buka semua'}
+        </button>
+      </div>
+
+      {/* Daftar 6 Kelompok Pengaturan Ringkas */}
+      <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden divide-y divide-sky-100">
+        {/* 1. Profil & Slip Gaji */}
+        <AccordionGroup
+          id="profile"
+          title="Profil & Slip Gaji"
+          summary={profileSummary}
+          icon={<UserRound className="w-4.5 h-4.5" />}
+          isOpen={openGroups.profile}
+          onToggle={toggleGroup}
+        >
+          <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+            Identitas ini otomatis muncul pada header dokumen saat Anda mencetak atau mengunduh slip gaji PDF.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
-              <h2 className="font-display text-[15px] font-semibold text-slate-900">
-                Tampilan &amp; Privasi
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Atur kenyamanan visual dan sensor nominal gaji saat dibuka
-              </p>
+              <label
+                htmlFor="set-slip-emp-name"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                Nama Karyawan
+              </label>
+              <input
+                id="set-slip-emp-name"
+                type="text"
+                value={payslipProfile.employeeName}
+                onChange={(e) => updateProfileField('employeeName', e.target.value)}
+                placeholder="Misal: Budi Santoso"
+                className="w-full h-11 px-3 text-xs sm:text-sm bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-slip-company"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                Nama Perusahaan / Instansi
+              </label>
+              <input
+                id="set-slip-company"
+                type="text"
+                value={payslipProfile.companyName}
+                onChange={(e) => updateProfileField('companyName', e.target.value)}
+                placeholder="Misal: PT Maju Bersama"
+                className="w-full h-11 px-3 text-xs sm:text-sm bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-slip-emp-id"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                NIK / ID Karyawan
+              </label>
+              <input
+                id="set-slip-emp-id"
+                type="text"
+                value={payslipProfile.employeeId}
+                onChange={(e) => updateProfileField('employeeId', e.target.value)}
+                placeholder="Misal: EMP-2026042"
+                className="w-full h-11 px-3 text-xs sm:text-sm font-mono bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-slip-job"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                Jabatan
+              </label>
+              <input
+                id="set-slip-job"
+                type="text"
+                value={payslipProfile.jobTitle}
+                onChange={(e) => updateProfileField('jobTitle', e.target.value)}
+                placeholder="Misal: Staff Operasional"
+                className="w-full h-11 px-3 text-xs sm:text-sm bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="set-slip-dept"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                Departemen / Divisi
+              </label>
+              <input
+                id="set-slip-dept"
+                type="text"
+                value={payslipProfile.department}
+                onChange={(e) => updateProfileField('department', e.target.value)}
+                placeholder="Misal: Produksi & Logistik"
+                className="w-full h-11 px-3 text-xs sm:text-sm bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+              />
             </div>
           </div>
+        </AccordionGroup>
 
-          <div className="px-4 sm:px-6 py-2 divide-y divide-sky-100/80">
-            <ToggleRow
-              id="set-hide-amounts"
-              title="Mode Privasi Nominal Otomatis"
-              description="Sembunyikan angka Take-Home Pay, Bruto, Lembur & Potongan (Rp ••••••••) secara default di halaman Ringkasan."
-              checked={settings.hideAmountsByDefault}
-              onChange={(val) => updateSetting('hideAmountsByDefault', val)}
-            />
-
-            <ToggleRow
-              id="set-compact-history"
-              title="Ringkas Nominal (Format Singkat)"
-              description="Tampilkan Bruto & Potongan di kartu Take-Home Pay serta nominal bersih di Riwayat Gaji dalam format singkat (misal Rp 7,6 Jt)."
-              checked={settings.compactHistoryNumbers}
-              onChange={(val) => updateSetting('compactHistoryNumbers', val)}
-            />
-
-            <ToggleRow
-              id="set-shift-banner"
-              title="Tampilkan Banner Jadwal Shift Hari Ini"
-              description="Menampilkan kartu pengingat jadwal shift dan estimasi lembur hari ini di bagian atas Ringkasan."
-              checked={settings.showTodayShiftBanner}
-              onChange={(val) => updateSetting('showTodayShiftBanner', val)}
-            />
-          </div>
-        </section>
-
-        {/* 2. Aturan Gaji, Lembur & Pajak */}
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex items-center gap-2.5">
-            <Calculator className="w-4 h-4 text-sky-700 shrink-0" />
-            <div>
-              <h2 className="font-display text-[15px] font-semibold text-slate-900">
-                Aturan Gaji, Lembur &amp; Pajak
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Standar perhitungan tarif lembur, periode cut-off, PTKP, dan lokasi UMK
-              </p>
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-6 space-y-4">
+        {/* 2. Gaji, Lembur & Pajak */}
+        <AccordionGroup
+          id="payroll"
+          title="Gaji, Lembur & Pajak"
+          summary={payrollSummary}
+          icon={<Calculator className="w-4.5 h-4.5" />}
+          isOpen={openGroups.payroll}
+          onToggle={toggleGroup}
+        >
+          <div className="space-y-5">
             {/* Pembagi Tarif Lembur */}
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <label
                   htmlFor="set-overtime-divisor"
                   className="text-xs font-semibold text-slate-700"
                 >
                   Pembagi Upah Lembur per Jam
                 </label>
-                <span className="font-mono text-[11px] text-sky-700 font-medium tabular-nums">
+                <span className="font-mono text-[11px] text-sky-700 font-semibold tabular-nums">
                   Tarif aktif: {formatIDR(estimatedHourlyRate)}/jam
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
                 {DIVISOR_PRESETS.map((preset) => {
                   const active = settings.overtimeDivisor === preset.value;
                   return (
@@ -503,7 +758,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       key={preset.value}
                       type="button"
                       onClick={() => updateSetting('overtimeDivisor', preset.value)}
-                      className={`py-2 px-2 text-xs font-mono font-semibold rounded-xl border transition-colors ${
+                      className={`min-h-[44px] py-2 px-3 text-xs font-mono font-semibold rounded-xl border transition-colors cursor-pointer ${
                         active
                           ? 'bg-sky-600 text-white border-sky-600'
                           : 'bg-sky-50/70 text-slate-700 hover:bg-sky-100/70 border-sky-200/80'
@@ -527,7 +782,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     const val = Math.max(1, Math.min(400, Number(e.target.value) || 173));
                     updateSetting('overtimeDivisor', val);
                   }}
-                  className="w-24 h-9 px-3 text-right font-mono text-xs font-semibold tabular-nums bg-white border border-sky-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                  className="w-24 h-10 px-3 text-right font-mono text-xs font-semibold tabular-nums bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
                 />
                 <span className="text-[11px] text-slate-400">
                   (Standar Kepmenaker RI: 173)
@@ -536,7 +791,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {/* Tanggal Cut-off & Pola Hari Kerja */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start pt-4 border-t border-sky-100">
               <div>
                 <label
                   htmlFor="set-cutoff"
@@ -551,7 +806,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   value={cutoffSelectValue}
                   onChange={handleCutoffSelectChange}
                   options={CUTOFF_OPTIONS}
-                  className="w-full min-h-9.5 py-1.5 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                  className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
                 />
 
                 {isCustomCutoff && (
@@ -585,7 +840,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                         setCustomCutoffDraft(String(valid));
                         updateSetting('payrollCutoffDay', valid);
                       }}
-                      className="w-20 h-9 px-2.5 text-center font-mono text-xs font-semibold tabular-nums bg-white border border-sky-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                      className="w-20 h-10 px-2.5 text-center font-mono text-xs font-semibold tabular-nums bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
                     />
                     <span className="text-xs text-slate-500">
                       s/d{' '}
@@ -613,7 +868,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       key={days}
                       type="button"
                       onClick={() => updateSetting('workDaysPerWeek', days)}
-                      className={`py-1.5 px-2 text-xs font-semibold rounded-lg transition-colors ${
+                      className={`min-h-[38px] py-2 px-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                         settings.workDaysPerWeek === days
                           ? 'bg-sky-600 text-white shadow-xs'
                           : 'text-slate-600 hover:text-sky-900'
@@ -627,7 +882,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {/* Status PTKP & Lokasi UMK */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-sky-100">
               <div>
                 <label
                   htmlFor="set-ptkp"
@@ -645,7 +900,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     value: opt.code,
                     label: opt.label,
                   }))}
-                  className="w-full min-h-9.5 py-1.5 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                  className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
                 />
               </div>
 
@@ -667,162 +922,62 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   value={selectedWorkUmkId}
                   onChange={onChangeWorkUmkId}
                   options={umkOptions}
-                  className="w-full min-h-9.5 py-1.5 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                  className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Klik untuk mencari &amp; memilih kota/kabupaten acuan UMK
+                  Digunakan sebagai acuan perbandingan UMK di Ringkasan &amp; Cek UMK.
                 </p>
               </div>
             </div>
           </div>
-        </section>
-      </div>
+        </AccordionGroup>
 
-      {/* Baris 2: Identitas Slip Gaji PDF */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <FileText className="w-4 h-4 text-sky-700 shrink-0" />
-            <div>
-              <h2 className="font-display text-[15px] font-semibold text-slate-900">
-                Identitas Slip Gaji PDF
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Otomatis muncul pada header dokumen saat mencetak atau mengunduh slip gaji PDF
-              </p>
-            </div>
-          </div>
+        {/* 3. Tampilan & Privasi */}
+        <AccordionGroup
+          id="display"
+          title="Tampilan & Privasi"
+          summary={displaySummary}
+          icon={<EyeOff className="w-4.5 h-4.5" />}
+          isOpen={openGroups.display}
+          onToggle={toggleGroup}
+        >
+          <div className="-my-2 divide-y divide-sky-100">
+            <ToggleRow
+              id="set-hide-amounts"
+              title="Mode Privasi Nominal Otomatis"
+              description="Sembunyikan angka Take-Home Pay, Bruto, Lembur & Potongan (Rp ••••••••) secara default di halaman Ringkasan."
+              checked={settings.hideAmountsByDefault}
+              onChange={(val) => updateSetting('hideAmountsByDefault', val)}
+            />
 
-          {(onOpenWelcomeScreen || onOpenSetupWizard) && (
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {onOpenWelcomeScreen && (
-                <button
-                  type="button"
-                  onClick={onOpenWelcomeScreen}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Lihat Layar Sambutan</span>
-                </button>
-              )}
-              {onOpenSetupWizard && (
-                <button
-                  type="button"
-                  onClick={onOpenSetupWizard}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-100/80 hover:bg-sky-200/70 border border-sky-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                  <span>Buka Setup Awal</span>
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+            <ToggleRow
+              id="set-compact-history"
+              title="Ringkas Nominal (Format Singkat)"
+              description="Tampilkan Bruto & Potongan di kartu Take-Home Pay serta nominal bersih di Riwayat Gaji dalam format singkat (misal Rp 7,6 Jt)."
+              checked={settings.compactHistoryNumbers}
+              onChange={(val) => updateSetting('compactHistoryNumbers', val)}
+            />
 
-        <div className="p-4 sm:p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div>
-            <label
-              htmlFor="set-slip-company"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
-            >
-              Nama Perusahaan / Instansi
-            </label>
-            <input
-              id="set-slip-company"
-              type="text"
-              value={payslipProfile.companyName}
-              onChange={(e) => updateProfileField('companyName', e.target.value)}
-              placeholder="Misal: PT Maju Bersama"
-              className="w-full h-9.5 px-3 text-xs sm:text-sm bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+            <ToggleRow
+              id="set-shift-banner"
+              title="Tampilkan Banner Jadwal Shift Hari Ini"
+              description="Menampilkan kartu pengingat jadwal shift dan estimasi lembur hari ini di bagian atas Ringkasan."
+              checked={settings.showTodayShiftBanner}
+              onChange={(val) => updateSetting('showTodayShiftBanner', val)}
             />
           </div>
+        </AccordionGroup>
 
-          <div>
-            <label
-              htmlFor="set-slip-emp-name"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
-            >
-              Nama Karyawan
-            </label>
-            <input
-              id="set-slip-emp-name"
-              type="text"
-              value={payslipProfile.employeeName}
-              onChange={(e) => updateProfileField('employeeName', e.target.value)}
-              placeholder="Misal: Budi Santoso"
-              className="w-full h-9.5 px-3 text-xs sm:text-sm bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="set-slip-emp-id"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
-            >
-              NIK / ID Karyawan
-            </label>
-            <input
-              id="set-slip-emp-id"
-              type="text"
-              value={payslipProfile.employeeId}
-              onChange={(e) => updateProfileField('employeeId', e.target.value)}
-              placeholder="Misal: EMP-2026042"
-              className="w-full h-9.5 px-3 text-xs sm:text-sm font-mono bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="set-slip-job"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
-            >
-              Jabatan
-            </label>
-            <input
-              id="set-slip-job"
-              type="text"
-              value={payslipProfile.jobTitle}
-              onChange={(e) => updateProfileField('jobTitle', e.target.value)}
-              placeholder="Misal: Staff Operasional"
-              className="w-full h-9.5 px-3 text-xs sm:text-sm bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="set-slip-dept"
-              className="block text-xs font-semibold text-slate-700 mb-1.5"
-            >
-              Departemen / Divisi
-            </label>
-            <input
-              id="set-slip-dept"
-              type="text"
-              value={payslipProfile.department}
-              onChange={(e) => updateProfileField('department', e.target.value)}
-              placeholder="Misal: Produksi & Logistik"
-              className="w-full h-9.5 px-3 text-xs sm:text-sm bg-sky-50/40 border border-sky-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Baris 3: Keamanan PIN 6 Digit & Pengelolaan Data */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-        {/* Kunci PIN Lokal */}
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex items-center gap-2.5">
-            <Shield className="w-4 h-4 text-sky-700 shrink-0" />
-            <div>
-              <h2 className="font-display text-[15px] font-semibold text-slate-900">
-                Keamanan Kunci PIN 6 Digit
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Lindungi aplikasi atau riwayat mutasi gaji dengan kode sandi 6 digit
-              </p>
-            </div>
-          </div>
-
-          <div className="px-4 sm:px-6 pt-2 pb-5 divide-y divide-sky-100/80">
+        {/* 4. Keamanan */}
+        <AccordionGroup
+          id="security"
+          title="Keamanan"
+          summary={securitySummary}
+          icon={<Shield className="w-4.5 h-4.5" />}
+          isOpen={openGroups.security}
+          onToggle={toggleGroup}
+        >
+          <div className="-mt-2 divide-y divide-sky-100">
             <ToggleRow
               id="set-pin-lock"
               title="Kunci Pembukaan Aplikasi"
@@ -839,74 +994,41 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               onChange={handleToggleHistoryPinLock}
             />
 
-            {/* Buka Kunci Biometrik (Sidik Jari / Face ID) */}
-            <div className="py-3.5 space-y-2">
-              <div className="flex items-start justify-between gap-4">
-                <label htmlFor="set-biometric-lock" className="min-w-0 flex-1 cursor-pointer">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Fingerprint className="w-4 h-4 text-sky-600 shrink-0" />
-                    <p className="text-[13.5px] font-semibold text-slate-900">
-                      Buka Kunci Biometrik (Sidik Jari / Wajah)
-                    </p>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Gunakan sensor sidik jari, Face ID, atau kunci perangkat untuk membuka layar PIN lebih cepat. PIN 6 digit tetap menjadi cadangan aman.
-                  </p>
-                </label>
-
-                <button
-                  id="set-biometric-lock"
-                  type="button"
-                  role="switch"
-                  aria-checked={Boolean(
-                    settings.biometricEnabled && settings.biometricCredentialId
-                  )}
-                  disabled={
-                    isRegisteringBiometric ||
-                    (biometricSupport !== null && !biometricSupport.supported)
-                  }
-                  onClick={() =>
-                    handleToggleBiometric(
-                      !(settings.biometricEnabled && settings.biometricCredentialId)
-                    )
-                  }
-                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-sky-500/30 disabled:opacity-50 disabled:cursor-not-allowed ${
-                    settings.biometricEnabled && settings.biometricCredentialId
-                      ? 'bg-sky-600 border-sky-600'
-                      : 'bg-slate-200 border-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
-                      settings.biometricEnabled && settings.biometricCredentialId
-                        ? 'translate-x-5.5'
-                        : 'translate-x-0.5'
-                    }`}
-                  />
-                </button>
-              </div>
+            <div className="py-1">
+              <ToggleRow
+                id="set-biometric-lock"
+                icon={<Fingerprint className="w-4 h-4 text-sky-600 shrink-0" />}
+                title="Buka Kunci Biometrik (Sidik Jari / Wajah)"
+                description="Gunakan sensor sidik jari atau Face ID untuk membuka layar PIN lebih cepat. PIN 6 digit tetap menjadi cadangan aman."
+                checked={isBiometricActive}
+                disabled={
+                  isRegisteringBiometric ||
+                  (biometricSupport !== null && !biometricSupport.supported)
+                }
+                onChange={() => handleToggleBiometric(!isBiometricActive)}
+              />
 
               {isRegisteringBiometric && (
-                <p className="text-[11px] font-medium text-sky-700">
+                <p className="pb-2.5 text-[11px] font-medium text-sky-700">
                   Menunggu konfirmasi sensor sidik jari / wajah perangkat...
                 </p>
               )}
 
-              {settings.biometricEnabled && settings.biometricCredentialId && (
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                  Kunci biometrik aktif pada perangkat &amp; browser ini
+              {isBiometricActive && (
+                <p className="pb-2.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>Kunci biometrik aktif pada perangkat ini</span>
                 </p>
               )}
 
               {biometricSupport && !biometricSupport.supported && (
-                <p className="text-[11px] text-amber-700 leading-relaxed">
+                <p className="pb-2.5 text-[11px] text-amber-700 leading-relaxed">
                   {biometricSupport.reason}
                 </p>
               )}
 
               {biometricStatusMsg && (
-                <p role="alert" className="text-[11px] text-rose-700 leading-relaxed">
+                <p role="alert" className="pb-2.5 text-[11px] text-rose-700 leading-relaxed">
                   {biometricStatusMsg}
                 </p>
               )}
@@ -921,7 +1043,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   Kunci Otomatis saat Tidak Aktif
                 </label>
                 <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                  Otomatis mengunci layar PIN jika aplikasi tidak digunakan (memerlukan PIN 6 digit tersimpan).
+                  Otomatis mengunci layar PIN jika aplikasi tidak digunakan.
                 </p>
               </div>
               <div className="sm:w-44 shrink-0">
@@ -945,7 +1067,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     { value: '5', label: 'Setelah 5 menit' },
                     { value: '10', label: 'Setelah 10 menit' },
                   ]}
-                  className="w-full min-h-9 py-1.5 px-3 text-xs font-semibold bg-sky-50/50 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                  className="w-full min-h-10 py-1.5 px-3 text-xs font-semibold bg-sky-50/50 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
                 />
               </div>
             </div>
@@ -958,13 +1080,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 >
                   Atur / Ubah PIN (6 Angka)
                 </label>
-                {settings.pinCode.length === 6 ? (
+                {hasSavedPin ? (
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-emerald-500"
-                      aria-hidden="true"
-                    />
-                    PIN 6 digit tersimpan
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>PIN 6 digit tersimpan</span>
                   </span>
                 ) : (
                   <span className="text-[11px] text-slate-400">
@@ -975,7 +1094,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
 
               <div className="flex flex-wrap items-center gap-2">
                 <input
-                  ref={pinInputRef}
                   id="set-pin-code"
                   type="password"
                   inputMode="numeric"
@@ -985,86 +1103,80 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 6))
                   }
                   placeholder="••••••"
-                  className="w-36 h-9.5 px-3 text-center font-mono text-sm font-bold tracking-[0.35em] bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                  className="w-36 h-11 px-3 text-center font-mono text-sm font-bold tracking-[0.35em] bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
                 />
                 <button
                   type="button"
                   onClick={handleSavePinCode}
-                  className="px-4 h-9.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
+                  className="min-h-[44px] px-4 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Simpan PIN
                 </button>
                 {(settings.pinLockEnabled || settings.pinLockHistory) &&
-                  settings.pinCode.length === 6 && (
+                  hasSavedPin && (
                     <button
                       type="button"
                       onClick={onLockNow}
-                      className="inline-flex items-center gap-1.5 px-3.5 h-9.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <Lock className="w-3.5 h-3.5" />
+                      <Lock className="w-3.5 h-3.5 shrink-0" />
                       <span>Kunci Sekarang</span>
                     </button>
                   )}
-              </div>
-
-              {/* Opsi Reset PIN & Hapus PIN */}
-              <div className="pt-1 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleResetPinCode}
-                  disabled={settings.pinCode.length !== 6 && pinDraft.length === 0}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-sky-700 shrink-0" />
-                  <span>Reset PIN</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={onRequestDeletePin}
-                  disabled={settings.pinCode.length !== 6}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/80 rounded-xl transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Hapus PIN</span>
-                </button>
+                {hasSavedPin && (
+                  <button
+                    type="button"
+                    onClick={onRequestDeletePin}
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 text-xs font-semibold text-rose-700 bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/80 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Hapus PIN</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
-        </section>
+        </AccordionGroup>
 
-        {/* Pengelolaan Data, Pengingat Backup & Reset */}
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex items-center gap-2.5">
-            <Sliders className="w-4 h-4 text-sky-700 shrink-0" />
-            <div>
-              <h2 className="font-display text-[15px] font-semibold text-slate-900">
-                Cadangan Otomatis, Pengingat &amp; Reset
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Atur pengingat backup berkala, auto-backup JSON saat arsip bulan, atau pulihkan data
-              </p>
-            </div>
-          </div>
-
-          <div className="p-4 sm:p-6 space-y-4">
-            {/* Status Terakhir Dicadangkan */}
-            <div className="px-3.5 py-2.5 bg-sky-50/70 border border-sky-200/70 rounded-xl flex flex-wrap items-center justify-between gap-2 text-xs">
+        {/* 5. Cadangan & Data */}
+        <AccordionGroup
+          id="backup"
+          title="Cadangan & Data"
+          summary={backupSummary}
+          icon={<Database className="w-4.5 h-4.5" />}
+          isOpen={openGroups.backup}
+          onToggle={toggleGroup}
+        >
+          <div className="space-y-4">
+            {/* Ringkasan Status Backup & Jumlah Data Tersimpan */}
+            <div className="px-3.5 py-3 bg-sky-50/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 text-slate-600">
                 <CheckCircle2
-                  className={`w-3.5 h-3.5 shrink-0 ${
+                  className={`w-4 h-4 shrink-0 ${
                     settings.lastBackupAt ? 'text-emerald-600' : 'text-amber-500'
                   }`}
                 />
-                <span>Terakhir dicadangkan:</span>
+                <span>
+                  Terakhir dicadangkan:{' '}
+                  <strong className="font-semibold text-slate-900">
+                    {formatLastBackupSummary(settings.lastBackupAt)}
+                  </strong>
+                </span>
               </span>
-              <span className="font-semibold text-slate-900">
-                {formatLastBackupSummary(settings.lastBackupAt)}
-              </span>
+
+              {dataSummary && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-slate-600 tabular-nums">
+                  <span>{dataSummary.archivedMonthsCount} arsip bulan</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{dataSummary.scheduledShiftsCount} jadwal shift</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{dataSummary.overtimeLogsCount} catatan lembur</span>
+                </div>
+              )}
             </div>
 
             {/* Pengingat Backup Berkala & Auto-Backup Saat Arsip */}
-            <div className="divide-y divide-sky-100 border border-sky-100/90 rounded-xl px-3.5 sm:px-4 bg-white">
+            <div className="divide-y divide-sky-100">
               <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-[13.5px] font-semibold text-slate-900 flex items-center gap-1.5">
@@ -1072,10 +1184,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     <span>Pengingat Backup Berkala</span>
                   </p>
                   <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Menampilkan pengingat lembut untuk mengunduh file cadangan JSON sesuai jadwal pilihan Anda.
+                    Menampilkan pengingat untuk mengunduh file cadangan JSON sesuai jadwal pilihan Anda.
                   </p>
                 </div>
-                <div className="w-full sm:w-52 shrink-0">
+                <div className="w-full sm:w-56 shrink-0">
                   <ThemedSelect
                     value={String(settings.backupReminderIntervalDays ?? 14)}
                     onChange={(val) => {
@@ -1103,6 +1215,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       { value: '30', label: 'Setiap 30 hari (Bulanan)' },
                       { value: '0', label: 'Nonaktif' },
                     ]}
+                    className="w-full min-h-10 py-1.5 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
                   />
                 </div>
               </div>
@@ -1110,7 +1223,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               <ToggleRow
                 id="toggle-auto-backup-archive"
                 title="Backup JSON Otomatis Saat Arsip Bulan"
-                description="Otomatis mengunduh file cadangan (.json) terbaru setiap kali Anda menyimpan/mengarsipkan rekap gaji bulanan."
+                description="Otomatis mengunduh file cadangan (.json) terbaru setiap kali Anda menyimpan atau mengarsipkan rekap gaji bulanan."
                 checked={settings.autoBackupOnArchive !== false}
                 onChange={(checked) => {
                   onChangeSettings({
@@ -1126,33 +1239,30 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               />
             </div>
 
-            {/* Sinkronisasi File JSON Otomatis (Desktop Chrome/Edge) */}
-            <div className="p-3.5 sm:p-4 bg-sky-50/45 border border-sky-200/75 rounded-xl space-y-2.5">
-              <div className="flex items-start justify-between gap-3">
+            {/* Sinkronisasi File JSON Otomatis — hanya tampil jika perangkat mendukung (Desktop Chrome/Edge) */}
+            {isAutoBackupFileSupported && (
+              <div className="p-3.5 sm:p-4 bg-sky-50/55 rounded-xl space-y-2.5">
                 <div className="min-w-0">
                   <p className="text-[13px] font-semibold text-slate-900 flex items-center gap-1.5">
                     <FolderSync className="w-4 h-4 text-sky-600 shrink-0" />
                     <span>Auto-Backup Langsung ke File Perangkat</span>
                   </p>
                   <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    {isAutoBackupFileSupported
-                      ? 'Pilih 1 file .json di folder laptop/PC Anda. Setiap perubahan data akan otomatis tersimpan ke file tersebut tanpa mengunduh file berulang.'
-                      : 'Browser HP/Safari tidak mengizinkan penulisan file diam-diam ke memori perangkat. Gunakan Pengingat Berkala dan Auto-Backup Saat Arsip Bulan di atas agar data selalu aman.'}
+                    Pilih 1 file .json di folder PC Anda agar setiap perubahan data otomatis tersimpan ke file tersebut tanpa mengunduh berulang.
                   </p>
                 </div>
-              </div>
 
-              {isAutoBackupFileSupported && (
                 <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   {linkedBackupFile ? (
                     <>
-                      <span className="text-xs font-medium text-sky-900 bg-white border border-sky-200 rounded-lg px-2.5 py-1.5 truncate max-w-full">
-                        File tertaut: <strong className="font-semibold">{linkedBackupFile.name}</strong>
+                      <span className="text-xs font-medium text-sky-900 bg-white px-2.5 py-1.5 rounded-lg truncate max-w-full">
+                        File tertaut:{' '}
+                        <strong className="font-semibold">{linkedBackupFile.name}</strong>
                       </span>
                       <button
                         type="button"
                         onClick={() => void onSyncAutoBackupFileNow?.()}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <FolderSync className="w-3.5 h-3.5 shrink-0" />
                         <span>
@@ -1164,7 +1274,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => void onUnlinkAutoBackupFile?.()}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Unlink className="w-3.5 h-3.5 shrink-0" />
                         <span>Putuskan</span>
@@ -1174,21 +1284,22 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => void onLinkAutoBackupFile?.()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <FolderSync className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                       <span>Pilih File Auto-Backup (.json)</span>
                     </button>
                   )}
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {/* Ekspor & Pulihkan Manual */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={onExportBackup}
-                className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
+                className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <HardDriveDownload className="w-4 h-4 text-sky-600 shrink-0" />
                 <span>Cadangkan Data (.json)</span>
@@ -1197,7 +1308,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-slate-800 bg-white hover:bg-sky-50/60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
+                className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-slate-800 bg-white hover:bg-sky-50/60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <HardDriveUpload className="w-4 h-4 text-sky-600 shrink-0" />
                 <span>Pulihkan Backup (.json)</span>
@@ -1219,129 +1330,124 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </p>
             )}
 
-            <div className="pt-2 border-t border-sky-100">
+            {/* Zona Reset dengan Konfirmasi Jelas */}
+            <div className="pt-4 border-t border-sky-100 space-y-2.5">
+              <div className="flex items-start gap-2 text-xs text-slate-500 leading-relaxed">
+                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <span>
+                  Tindakan reset akan menghapus seluruh catatan gaji, lembur, riwayat bulanan, jadwal shift, dan mengembalikan pengaturan ke setelan awal. Pastikan Anda sudah mencadangkan data terlebih dahulu.
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={onRequestFactoryReset}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-rose-700 bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/80 rounded-xl transition-colors"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-rose-700 bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>Reset Semua Pengaturan &amp; Data ke Bawaan</span>
               </button>
             </div>
-
-            <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
-              <CalendarClock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span>
-                Penyimpanan persisten browser diaktifkan otomatis untuk membantu melindungi data lokal Anda.
-              </span>
-            </p>
           </div>
-        </section>
+        </AccordionGroup>
 
-        {/* 6. Pembaruan Aplikasi (APK) */}
-        <section className="bg-white border border-sky-200/80 rounded-2xl overflow-hidden shadow-xs">
-          <div className="px-5 py-3.5 border-b border-sky-100 bg-sky-50/40 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <RefreshCw className="w-4 h-4 text-sky-600 shrink-0" />
-              <div className="min-w-0">
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Pembaruan Aplikasi
-                </h3>
-              </div>
+        {/* 6. Aplikasi & Pembaruan */}
+        <AccordionGroup
+          id="app"
+          title="Aplikasi & Pembaruan"
+          summary={appSummary}
+          summaryHighlight={hasAvailableUpdate}
+          icon={<RefreshCw className="w-4.5 h-4.5" />}
+          isOpen={openGroups.app}
+          onToggle={toggleGroup}
+        >
+          <div className="space-y-4">
+            <div className="-mt-2 divide-y divide-sky-100">
+              <ToggleRow
+                id="toggle-auto-check-updates"
+                title="Notifikasi Popup Update Otomatis"
+                description="Otomatis memeriksa pembaruan terbaru saat aplikasi dibuka di Android dan menampilkan popup jika ada versi baru."
+                checked={settings.autoCheckUpdates !== false}
+                onChange={(checked) => {
+                  onChangeSettings({
+                    ...settings,
+                    autoCheckUpdates: checked,
+                  });
+                  onShowToast(
+                    checked
+                      ? 'Pengecekan update otomatis diaktifkan'
+                      : 'Pengecekan update otomatis dinonaktifkan'
+                  );
+                }}
+              />
             </div>
-            <span className="text-[11px] font-semibold text-sky-700 bg-sky-50 border border-sky-200/80 rounded-lg px-2.5 py-1 whitespace-nowrap shrink-0">
-              v{APP_CURRENT_VERSION}
-            </span>
-          </div>
 
-          <div className="px-5 py-4 space-y-3.5">
-            <ToggleRow
-              id="toggle-auto-check-updates"
-              title="Notifikasi Popup Update Otomatis"
-              description="Otomatis memeriksa rilis APK terbaru saat aplikasi dibuka di Android dan menampilkan popup jika ada versi baru."
-              checked={settings.autoCheckUpdates !== false}
-              onChange={(checked) => {
-                onChangeSettings({
-                  ...settings,
-                  autoCheckUpdates: checked,
-                });
-                onShowToast(
-                  checked
-                    ? 'Pengecekan update otomatis diaktifkan'
-                    : 'Pengecekan update otomatis dinonaktifkan'
-                );
-              }}
-            />
-
-            {updateCheckResult?.status === 'update_available' &&
-              updateCheckResult.release && (
-                <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-sky-900">
-                      Tersedia v{updateCheckResult.release.version}
-                    </p>
-                    <p className="text-[11px] text-sky-700 mt-0.5 truncate">
-                      {updateCheckResult.release.changelog ||
-                        'Pembaruan fitur dan perbaikan terbaru siap diunduh.'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenUpdateModal?.()}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span>Unduh Update</span>
-                  </button>
+            {hasAvailableUpdate && updateCheckResult?.release && (
+              <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-sky-900">
+                    Tersedia versi v{updateCheckResult.release.version}
+                  </p>
+                  <p className="text-[11px] text-sky-700 mt-0.5 truncate">
+                    {updateCheckResult.release.changelog ||
+                      'Pembaruan fitur dan perbaikan terbaru siap diunduh.'}
+                  </p>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => onOpenUpdateModal?.()}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0" />
+                  <span>Unduh Update</span>
+                </button>
+              </div>
+            )}
 
             {updateCheckResult?.status === 'up_to_date' && (
-              <p className="text-xs font-medium text-emerald-700 bg-emerald-50/70 border border-emerald-200/80 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
+              <p className="text-xs font-medium text-emerald-700 bg-emerald-50/70 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>Aplikasi Anda sudah menggunakan versi terbaru.</span>
+                <span>Aplikasi Anda sudah menggunakan versi terbaru (v{APP_CURRENT_VERSION}).</span>
               </p>
             )}
 
             {updateCheckResult?.status === 'private_or_not_found' && (
-              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+              <div className="p-3.5 rounded-xl bg-amber-50/70 space-y-2">
                 <p className="text-xs text-amber-900 leading-relaxed">
-                  Repositori GitHub saat ini berstatus <strong>Private</strong> sehingga pengecekan otomatis belum dapat membaca rilis tanpa login. Anda tetap bisa membuka halaman Rilis langsung lewat Chrome untuk mengunduh APK terbaru, atau ubah repositori ke <strong>Public</strong> setelah artifact kunci rahasia dihapus agar popup update berjalan otomatis.
+                  Pengecekan otomatis belum tersedia untuk rilis ini. Anda dapat memeriksa pembaruan secara manual melalui tautan rilis.
                 </p>
                 {updateCheckResult.releasesPageUrl && (
                   <a
                     href={updateCheckResult.releasesPageUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-white hover:bg-amber-50 border border-amber-300 rounded-lg transition-colors"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-amber-900 bg-white hover:bg-amber-50 border border-amber-300 rounded-lg transition-colors whitespace-nowrap"
                   >
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                    <span>Buka Halaman Rilis GitHub</span>
+                    <span>Buka Halaman Rilis</span>
                   </a>
                 )}
               </div>
             )}
 
             {updateCheckResult?.status === 'no_repo' && (
-              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
-                Pengecekan pembaruan otomatis aktif pada aplikasi Android (APK) yang di-build melalui GitHub Actions.
+              <p className="text-xs text-slate-600 bg-slate-50 rounded-xl px-3.5 py-2.5">
+                Pengecekan pembaruan otomatis aktif pada aplikasi Android yang terpasang di perangkat.
               </p>
             )}
 
             {updateCheckResult?.status === 'network_error' && (
-              <p role="alert" className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
+              <p role="alert" className="text-xs font-medium text-rose-700 bg-rose-50 rounded-xl px-3.5 py-2.5">
                 {updateCheckResult.errorMessage ||
-                  'Gagal memeriksa pembaruan aplikasi.'}
+                  'Gagal memeriksa pembaruan aplikasi. Periksa koneksi internet Anda.'}
               </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
                 type="button"
                 disabled={isCheckingUpdate}
                 onClick={() => void onCheckForUpdate?.()}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 disabled:opacity-60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 disabled:opacity-60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 text-sky-600 shrink-0 ${
@@ -1354,9 +1460,43 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     : 'Cek Update Sekarang'}
                 </span>
               </button>
+
+              <span className="text-xs text-slate-500 font-mono tabular-nums">
+                Versi terpasang: v{APP_CURRENT_VERSION}
+              </span>
             </div>
+
+            {(onOpenWelcomeScreen || onOpenSetupWizard) && (
+              <div className="pt-4 border-t border-sky-100 space-y-2.5">
+                <p className="text-xs font-semibold text-slate-700">
+                  Panduan &amp; Pengaturan Awal
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {onOpenWelcomeScreen && (
+                    <button
+                      type="button"
+                      onClick={onOpenWelcomeScreen}
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Lihat Layar Sambutan</span>
+                    </button>
+                  )}
+                  {onOpenSetupWizard && (
+                    <button
+                      type="button"
+                      onClick={onOpenSetupWizard}
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Compass className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Buka Setup Awal</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
-        </section>
+        </AccordionGroup>
       </div>
     </div>
   );
