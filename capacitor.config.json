@@ -1,0 +1,13 @@
+{
+  "appId": "id.kalkulatorgajiku.app",
+  "appName": "Kalkulator GajiKu",
+  "webDir": "dist",
+  "backgroundColor": "#f5faff",
+  "android": {
+    "backgroundColor": "#f5faff",
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

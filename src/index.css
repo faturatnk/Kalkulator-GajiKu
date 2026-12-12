@@ -18,8 +18,15 @@
 
   html {
     scroll-behavior: smooth;
-    background-color: #f8fafc;
+    background-color: #f5faff;
     color: #0f172a;
+    touch-action: pan-x pan-y;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    touch-action: pan-x pan-y;
+    overscroll-behavior-y: contain;
   }
 
   h1,
@@ -54,12 +61,87 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .animate-sheet-up {
-  animation: sheetSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sheetSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+@keyframes tabEnterNext {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tabEnterPrev {
+  from {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tabFadeSettle {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pillPop {
+  from {
+    opacity: 0.78;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-tab-enter-next {
+  animation: tabEnterNext 0.21s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-tab-enter-prev {
+  animation: tabEnterPrev 0.21s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-tab-fade {
+  animation: tabFadeSettle 0.19s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-pill-pop {
+  animation: pillPop 0.18s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.animate-toast-in {
+  animation: toastIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .pb-safe {
@@ -69,7 +151,12 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-slide-in-right,
   .animate-sheet-up,
-  .animate-pin-shake {
+  .animate-pin-shake,
+  .animate-tab-enter-next,
+  .animate-tab-enter-prev,
+  .animate-tab-fade,
+  .animate-pill-pop,
+  .animate-toast-in {
     animation: none !important;
   }
 }
@@ -88,6 +175,17 @@
 
 .animate-pin-shake {
   animation: pinShake 0.32s ease-in-out;
+}
+
+.recharts-wrapper,
+.recharts-wrapper *,
+.recharts-wrapper *:focus,
+.recharts-wrapper *:focus-visible,
+.recharts-surface,
+.recharts-surface:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media print {

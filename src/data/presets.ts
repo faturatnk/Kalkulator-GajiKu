@@ -94,7 +94,7 @@ export const DEFAULT_DEDUCTIONS: DeductionItem[] = [
     name: 'BPJS Kesehatan (1%)',
     type: 'percentage',
     value: 1,
-    basis: 'gaji_tetap',
+    basis: 'gaji_pokok',
     maxWageCap: 12000000,
     enabled: true,
     notes: 'Potongan iuran BPJS Kesehatan 1% (plafon upah maks. Rp 12.000.000)',
@@ -104,7 +104,7 @@ export const DEFAULT_DEDUCTIONS: DeductionItem[] = [
     name: 'BPJS Ketenagakerjaan JHT (2%)',
     type: 'percentage',
     value: 2,
-    basis: 'gaji_tetap',
+    basis: 'gaji_pokok',
     enabled: true,
     notes: 'Iuran Jaminan Hari Tua porsi karyawan (tanpa batas atas upah)',
   },
@@ -113,7 +113,7 @@ export const DEFAULT_DEDUCTIONS: DeductionItem[] = [
     name: 'BPJS Jaminan Pensiun (1%)',
     type: 'percentage',
     value: 1,
-    basis: 'gaji_tetap',
+    basis: 'gaji_pokok',
     maxWageCap: 11086300,
     enabled: true,
     notes: 'Iuran Jaminan Pensiun 1% (plafon upah maks. Rp 11.086.300 per Maret 2026)',
@@ -134,12 +134,14 @@ export const DEFAULT_DEDUCTIONS: DeductionItem[] = [
     name: 'Potongan Absensi (Upah Harian)',
     type: 'absence_daily',
     value: 0,
-    basis: 'gaji_pokok',
+    basis: 'gaji_dan_transport',
     roleGroup: 'karyawan',
     absenceDays: 0,
+    paidLeaveDays: 0,
     workDaysPerMonth: 21,
-    enabled: false,
-    notes: 'Otomatis memotong dari upah harian (upah sebulan / hari kerja per bulan)',
+    absenceDivisorMode: 'cutoff_workdays',
+    enabled: true,
+    notes: 'Unpaid Leave memotong gaji (Gaji Pokok + Transport utuh ÷ hari cut-off) & transport; Annual Leave hanya memotong transport',
   },
 ];
 
@@ -204,14 +206,36 @@ export const OFFICIAL_HOLIDAYS_2027: HolidayEntry[] = [
   { date: '2027-12-26', name: 'Isra Mikraj Nabi Muhammad SAW 1449 H', isNational: true },
 ];
 
+// Kalender Hari Libur Nasional Tahun 2028 (Cuti Bersama menyusul SKB 3 Menteri)
+export const OFFICIAL_HOLIDAYS_2028: HolidayEntry[] = [
+  { date: '2028-01-01', name: 'Tahun Baru 2028 Masehi', isNational: true },
+  { date: '2028-01-26', name: 'Tahun Baru Imlek 2579 Kongzili', isNational: true },
+  { date: '2028-02-26', name: 'Hari Raya Idulfitri 1449 H (Hari ke-1)', isNational: true },
+  { date: '2028-02-27', name: 'Hari Raya Idulfitri 1449 H (Hari ke-2)', isNational: true },
+  { date: '2028-03-26', name: 'Hari Suci Nyepi (Tahun Baru Saka 1950)', isNational: true },
+  { date: '2028-04-14', name: 'Wafat Yesus Kristus (Jumat Agung)', isNational: true },
+  { date: '2028-04-16', name: 'Kebangkitan Yesus Kristus (Paskah)', isNational: true },
+  { date: '2028-05-01', name: 'Hari Buruh Internasional', isNational: true },
+  { date: '2028-05-05', name: 'Hari Raya Iduladha 1449 H', isNational: true },
+  { date: '2028-05-09', name: 'Hari Raya Waisak 2572 BE', isNational: true },
+  { date: '2028-05-25', name: 'Kenaikan Yesus Kristus & Tahun Baru Islam 1450 H', isNational: true },
+  { date: '2028-06-01', name: 'Hari Lahir Pancasila', isNational: true },
+  { date: '2028-08-03', name: 'Maulid Nabi Muhammad SAW 1450 H', isNational: true },
+  { date: '2028-08-17', name: 'Hari Kemerdekaan Republik Indonesia', isNational: true },
+  { date: '2028-12-14', name: 'Isra Mikraj Nabi Muhammad SAW 1450 H', isNational: true },
+  { date: '2028-12-25', name: 'Hari Raya Natal', isNational: true },
+];
+
 export const OFFICIAL_HOLIDAYS_BY_YEAR: Record<number, HolidayEntry[]> = {
   2026: OFFICIAL_HOLIDAYS_2026,
   2027: OFFICIAL_HOLIDAYS_2027,
+  2028: OFFICIAL_HOLIDAYS_2028,
 };
 
 export const ALL_OFFICIAL_HOLIDAYS: HolidayEntry[] = [
   ...OFFICIAL_HOLIDAYS_2026,
   ...OFFICIAL_HOLIDAYS_2027,
+  ...OFFICIAL_HOLIDAYS_2028,
 ];
 
 function getCurrentWeekMondayStr(): string {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, Check, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import {
   IncomeItem,
@@ -19,6 +19,9 @@ import {
   formatIDR,
   formatNumberID,
   formatShortExcelDate,
+  getActiveCutoffPeriodForDate,
+  getCutoffMonthKeyForDateStr,
+  getCutoffPeriodForDateStr,
   getIndonesianDayName,
   getOvertimeBadgeClass,
   isAutoHolidayShiftType,
@@ -34,12 +37,15 @@ import {
 } from './MonthlyShiftCalendarGrid';
 import { CalendarOvertimeQuickAddModal } from './CalendarOvertimeQuickAddModal';
 import { ThemedSelect } from './ThemedSelect';
+import { getDynamicYearOptions, useRealtimeNow } from '../hooks/useRealtimeNow';
+import { BlueCardBackdrop } from './BlueCardBackdrop';
 
 interface OvertimeCalculatorPanelProps {
   selectedMonth: number;
   selectedYear: number;
   onChangeMonth: (month: number) => void;
   onChangeYear: (year: number) => void;
+  onChangePeriod?: (month: number, year: number) => void;
   config: OvertimeConfig;
   onChange: (next: OvertimeConfig) => void;
   overtimeByMonth: Record<string, OvertimeConfig>;
@@ -52,9 +58,13 @@ interface OvertimeCalculatorPanelProps {
   onUpdateManualOvertimeAmount: (id: string, amount: number) => void;
   onDeleteManualOvertime: (id: string) => void;
   onAddOvertimeFromCalendar?: (row: OvertimeRow) => void;
+  onDeleteOvertimeFromCalendar?: (targetMonthKey: string, rowIds: string[]) => void;
   holidayMap?: Map<string, string>;
   shiftCalendar?: ShiftCalendarConfig;
   hourlyDivisor?: number;
+  payrollCutoffDay?: number;
+  cutoffRangeLabel?: string;
+  isPeriodLocked?: boolean;
   onRequestConfirm: (confirm: {
     title: string;
     message: string;
@@ -83,8 +93,6 @@ const INITIAL_DRAFT: DraftOvertimeForm = {
   endTime: '',
   manualDuration: '',
 };
-
-const YEAR_OPTIONS = [2024, 2025, 2026, 2027, 2028];
 
 function computeDraftPreview(
   draft: DraftOvertimeForm,
@@ -118,7 +126,7 @@ function computeDraftPreview(
     draft.isHolidayOverride ||
     isAutoWeekend;
 
-  const autoDuration = computeAutoDurationHours(tempRow);
+  const autoDuration = computeAutoDurationHours(tempRow, isCalendarHoliday);
   const duration =
     draft.manualDuration !== ''
       ? Math.max(0, Number(draft.manualDuration) || 0)
@@ -145,6 +153,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
   selectedYear,
   onChangeMonth,
   onChangeYear,
+  onChangePeriod,
   config,
   onChange,
   overtimeByMonth,
@@ -157,9 +166,13 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
   onUpdateManualOvertimeAmount,
   onDeleteManualOvertime,
   onAddOvertimeFromCalendar,
+  onDeleteOvertimeFromCalendar,
   holidayMap,
   shiftCalendar = DEFAULT_SHIFT_CALENDAR,
   hourlyDivisor = 173,
+  payrollCutoffDay = 1,
+  cutoffRangeLabel,
+  isPeriodLocked = false,
   onRequestConfirm,
 }) => {
   const [draft, setDraft] = useState<DraftOvertimeForm>(INITIAL_DRAFT);
@@ -173,6 +186,38 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
   const [manualNotes, setManualNotes] = useState('');
   const [selectedCalendarCell, setSelectedCalendarCell] =
     useState<CalendarDayCell | null>(null);
+
+  const today = useRealtimeNow();
+  const liveMonth = today.getMonth();
+  const liveYear = today.getFullYear();
+
+  const [calendarMonth, setCalendarMonth] = useState<number>(() =>
+    isPeriodLocked ? selectedMonth : new Date().getMonth()
+  );
+  const [calendarYear, setCalendarYear] = useState<number>(() =>
+    isPeriodLocked ? selectedYear : new Date().getFullYear()
+  );
+  const prevLiveMonthKeyRef = useRef<string>(`${liveYear}-${liveMonth}`);
+
+  useEffect(() => {
+    if (isPeriodLocked) {
+      setCalendarMonth(selectedMonth);
+      setCalendarYear(selectedYear);
+      return;
+    }
+    const nextKey = `${liveYear}-${liveMonth}`;
+    const prevKey = prevLiveMonthKeyRef.current;
+    if (nextKey !== prevKey) {
+      const [prevY, prevM] = prevKey.split('-').map(Number);
+      if (calendarYear === prevY && calendarMonth === prevM) {
+        setCalendarMonth(liveMonth);
+        setCalendarYear(liveYear);
+      }
+      prevLiveMonthKeyRef.current = nextKey;
+    }
+  }, [isPeriodLocked, selectedMonth, selectedYear, liveMonth, liveYear, calendarMonth, calendarYear]);
+
+  const yearOptions = useMemo(() => getDynamicYearOptions(liveYear), [liveYear]);
 
   const holidayDates = useMemo(
     () => (holidayMap ? new Set(holidayMap.keys()) : undefined),
@@ -231,7 +276,30 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
         };
       })
       .sort((a, b) => b.key.localeCompare(a.key));
-  }, [overtimeByMonth, baseSalary, fixedAllowances, holidayDates]);
+  }, [overtimeByMonth, baseSalary, fixedAllowances, holidayDates, hourlyDivisor]);
+
+  const draftCutoffPeriod = useMemo(
+    () =>
+      draft.date && /^\d{4}-\d{2}-\d{2}$/.test(draft.date)
+        ? getCutoffPeriodForDateStr(draft.date, payrollCutoffDay)
+        : null,
+    [draft.date, payrollCutoffDay]
+  );
+
+  const liveActiveCutoffPeriod = useMemo(
+    () => getActiveCutoffPeriodForDate(today, payrollCutoffDay),
+    [today, payrollCutoffDay]
+  );
+  const datePickerDefaultMonth =
+    liveActiveCutoffPeriod.month === selectedMonth &&
+    liveActiveCutoffPeriod.year === selectedYear
+      ? liveMonth
+      : selectedMonth;
+  const datePickerDefaultYear =
+    liveActiveCutoffPeriod.month === selectedMonth &&
+    liveActiveCutoffPeriod.year === selectedYear
+      ? liveYear
+      : selectedYear;
 
   const isHolidayType = draft.type === 'overtime_holiday';
 
@@ -266,8 +334,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       type: nextType,
       backupPersonName: nextType === 'backup_man_power' ? prev.backupPersonName : '',
       isHolidayOverride: isAutoHolidayShiftType(nextType),
-      startTime: preset.defaultStart,
-      endTime: preset.defaultEnd,
+      startTime: preset?.defaultStart ?? '',
+      endTime: preset?.defaultEnd ?? '',
       manualDuration: '',
     }));
   };
@@ -301,11 +369,20 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
           : null,
     };
 
-    onChange({
-      ...config,
-      enabled: true,
-      rows: [...rows, newEntry],
-    });
+    if (
+      !isPeriodLocked &&
+      onAddOvertimeFromCalendar &&
+      draftCutoffPeriod &&
+      draftCutoffPeriod.monthKey !== activeMonthKey
+    ) {
+      onAddOvertimeFromCalendar(newEntry);
+    } else {
+      onChange({
+        ...config,
+        enabled: true,
+        rows: [...rows, newEntry],
+      });
+    }
 
     setDraft(INITIAL_DRAFT);
     setFormError(null);
@@ -369,8 +446,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       type: nextType,
       backupPersonName: nextType === 'backup_man_power' ? prev.backupPersonName : '',
       isHolidayOverride: isAutoHolidayShiftType(nextType),
-      startTime: preset.defaultStart || prev.startTime,
-      endTime: preset.defaultEnd || prev.endTime,
+      startTime: preset?.defaultStart || prev.startTime,
+      endTime: preset?.defaultEnd || prev.endTime,
       manualDuration: '',
     }));
   };
@@ -461,17 +538,15 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       {/* Kartu Pocket "Dompet Lembur" ala m-Banking */}
       <section
         aria-label="Dompet Lembur"
-        className="relative overflow-hidden bg-gradient-to-br from-sky-600 via-sky-700 to-sky-900 text-white rounded-2xl p-5 sm:p-6 shadow-xs"
+        className="relative overflow-hidden bg-gradient-to-br from-sky-500 via-sky-600 to-sky-800 text-white rounded-2xl p-5 sm:p-6 shadow-xs"
       >
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-16 -right-14 w-56 h-56 rounded-full bg-white/10 blur-2xl"
-        />
+        <BlueCardBackdrop variant="hero" />
 
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5 min-w-0">
             <p className="text-xs font-medium text-sky-100/90">
               Dompet Lembur · {monthName} {selectedYear}
+              {cutoffRangeLabel ? ` (${cutoffRangeLabel})` : ''}
             </p>
             <p className="font-mono text-2xl sm:text-3xl font-bold tracking-tight text-white tabular-nums">
               {formatIDR(combinedOvertimeTotal)}
@@ -484,31 +559,40 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl p-1.5">
-              <CalendarDays className="w-4 h-4 text-sky-100 ml-1 shrink-0" />
-              <ThemedSelect
-                ariaLabel="Pilih bulan data lembur"
-                popupTitle="Pilih Bulan Data Lembur"
-                value={String(selectedMonth)}
-                onChange={(val) => onChangeMonth(Number(val))}
-                options={MONTH_NAMES.map((name, idx) => ({
-                  value: String(idx),
-                  label: name,
-                }))}
-                className="h-8.5 px-2.5 text-xs font-semibold bg-white hover:bg-sky-50 border border-white/60 rounded-lg text-slate-900 focus:outline-none transition-colors"
-              />
-              <ThemedSelect
-                ariaLabel="Pilih tahun data lembur"
-                popupTitle="Pilih Tahun Data Lembur"
-                value={String(selectedYear)}
-                onChange={(val) => onChangeYear(Number(val))}
-                options={YEAR_OPTIONS.map((yr) => ({
-                  value: String(yr),
-                  label: String(yr),
-                }))}
-                className="h-8.5 px-2.5 text-xs font-mono font-semibold tabular-nums bg-white hover:bg-sky-50 border border-white/60 rounded-lg text-slate-900 focus:outline-none transition-colors"
-              />
-            </div>
+            {isPeriodLocked ? (
+              <div className="inline-flex items-center gap-2 bg-white/15 border border-white/25 rounded-xl px-3 py-2 text-xs font-semibold text-white">
+                <CalendarDays className="w-4 h-4 text-sky-100 shrink-0" />
+                <span>
+                  Arsip: {monthName} {selectedYear}
+                </span>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl p-1.5">
+                <CalendarDays className="w-4 h-4 text-sky-100 ml-1 shrink-0" />
+                <ThemedSelect
+                  ariaLabel="Pilih bulan data lembur"
+                  popupTitle="Pilih Bulan Data Lembur"
+                  value={String(selectedMonth)}
+                  onChange={(val) => onChangeMonth(Number(val))}
+                  options={MONTH_NAMES.map((name, idx) => ({
+                    value: String(idx),
+                    label: name,
+                  }))}
+                  className="h-8.5 px-2.5 text-xs font-semibold bg-white hover:bg-sky-50 border border-white/60 rounded-lg text-slate-900 focus:outline-none transition-colors"
+                />
+                <ThemedSelect
+                  ariaLabel="Pilih tahun data lembur"
+                  popupTitle="Pilih Tahun Data Lembur"
+                  value={String(selectedYear)}
+                  onChange={(val) => onChangeYear(Number(val))}
+                  options={yearOptions.map((yr) => ({
+                    value: String(yr),
+                    label: String(yr),
+                  }))}
+                  className="h-8.5 px-2.5 text-xs font-mono font-semibold tabular-nums bg-white hover:bg-sky-50 border border-white/60 rounded-lg text-slate-900 focus:outline-none transition-colors"
+                />
+              </div>
+            )}
 
             <button
               type="button"
@@ -528,30 +612,42 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
 
       {/* Kalender Shift & Input Lembur Cepat (di bawah Dompet Lembur) */}
       <MonthlyShiftCalendarGrid
-        viewMonth={selectedMonth}
-        viewYear={selectedYear}
+        viewMonth={calendarMonth}
+        viewYear={calendarYear}
         shiftCalendar={shiftCalendar}
         overtimeByMonth={overtimeByMonth}
+        payrollCutoffDay={payrollCutoffDay}
         allowQuickAdd={true}
-        title={`Kalender Shift & Input Lembur · ${monthName} ${selectedYear}`}
-        subtitle="Pilih bulan kalender atau klik salah satu tanggal untuk menginput lemburan otomatis"
-        onChangeMonth={onChangeMonth}
-        onChangeYear={onChangeYear}
-        yearOptions={YEAR_OPTIONS}
+        title={`Kalender Shift & Input Lembur · ${MONTH_NAMES[calendarMonth]} ${calendarYear}`}
+        subtitle={
+          isPeriodLocked
+            ? `Mode edit arsip ${monthName} ${selectedYear} · Klik tanggal untuk tambah atau hapus lembur`
+            : payrollCutoffDay > 1
+            ? `Cut-off tgl ${payrollCutoffDay} · Tanggal setelah tgl ${payrollCutoffDay - 1} otomatis masuk ke bulan berikutnya`
+            : 'Posisi otomatis mengikuti bulan berjalan · Klik tanggal untuk input lemburan cepat'
+        }
+        onChangeMonth={isPeriodLocked ? undefined : setCalendarMonth}
+        onChangeYear={isPeriodLocked ? undefined : setCalendarYear}
+        yearOptions={yearOptions}
         onClickDate={(cell) => setSelectedCalendarCell(cell)}
         onSelectToday={() => {
+          if (isPeriodLocked) {
+            setCalendarMonth(selectedMonth);
+            setCalendarYear(selectedYear);
+            return;
+          }
           const now = new Date();
-          onChangeMonth(now.getMonth());
-          onChangeYear(now.getFullYear());
+          setCalendarMonth(now.getMonth());
+          setCalendarYear(now.getFullYear());
         }}
       />
 
       {/* Bagian 1: Form Pengisian Lembur per Bulan */}
       <section
         id="form-lembur-manual"
-        className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden scroll-mt-20"
+        className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden scroll-mt-20"
       >
-        <div className="px-6 py-4.5 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4.5 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-[15px] font-semibold text-slate-900">
               Form Pengisian Lembur · {monthName} {selectedYear}
@@ -613,8 +709,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                 id="draft-ot-date"
                 ariaLabel="Pilih tanggal lembur"
                 value={draft.date}
-                defaultMonth={selectedMonth}
-                defaultYear={selectedYear}
+                defaultMonth={datePickerDefaultMonth}
+                defaultYear={datePickerDefaultYear}
                 holidayDates={holidayMap}
                 onChange={(nextDate) => {
                   setFormError(null);
@@ -668,6 +764,13 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                   {draftPreview.calendarHolidayName}
                 </p>
               )}
+              {!isPeriodLocked &&
+                draftCutoffPeriod &&
+                draftCutoffPeriod.monthKey !== activeMonthKey && (
+                  <p className="mt-0.5 text-[10.5px] font-medium text-sky-700 leading-snug break-words">
+                    Masuk periode: {draftCutoffPeriod.label}
+                  </p>
+                )}
             </div>
 
             {/* Jenis Lembur */}
@@ -735,7 +838,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                 ariaLabel="Pilih jam mulai lembur"
                 value={draft.startTime}
                 defaultValue={
-                  draft.type ? OVERTIME_SHIFT_PRESETS[draft.type].defaultStart : ''
+                  draft.type ? (OVERTIME_SHIFT_PRESETS[draft.type]?.defaultStart ?? '') : ''
                 }
                 onChange={(nextVal) => {
                   setFormError(null);
@@ -761,7 +864,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                 ariaLabel="Pilih jam selesai lembur"
                 value={draft.endTime}
                 defaultValue={
-                  draft.type ? OVERTIME_SHIFT_PRESETS[draft.type].defaultEnd : ''
+                  draft.type ? (OVERTIME_SHIFT_PRESETS[draft.type]?.defaultEnd ?? '') : ''
                 }
                 onChange={(nextVal) => {
                   setFormError(null);
@@ -918,8 +1021,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       </section>
 
       {/* Bagian 2: Tabel Rincian Jumlah Lemburan Bulan Ini */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-        <div className="px-6 py-4.5 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <div className="px-6 py-4.5 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Rincian Jumlah Lemburan · {monthName} {selectedYear}
@@ -1144,7 +1247,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                                     value={editDraft.startTime}
                                     defaultValue={
                                       editDraft.type
-                                        ? OVERTIME_SHIFT_PRESETS[editDraft.type].defaultStart
+                                        ? (OVERTIME_SHIFT_PRESETS[editDraft.type]?.defaultStart ?? '')
                                         : ''
                                     }
                                     onChange={(nextVal) => {
@@ -1171,7 +1274,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                                     value={editDraft.endTime}
                                     defaultValue={
                                       editDraft.type
-                                        ? OVERTIME_SHIFT_PRESETS[editDraft.type].defaultEnd
+                                        ? (OVERTIME_SHIFT_PRESETS[editDraft.type]?.defaultEnd ?? '')
                                         : ''
                                     }
                                     onChange={(nextVal) => {
@@ -1403,8 +1506,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       </section>
 
       {/* Bagian 3: Upah Lembur Tambahan (Manual / Flat) */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-        <div className="px-6 py-4.5 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <div className="px-6 py-4.5 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Upah Lembur Tambahan (Manual)
@@ -1571,8 +1674,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
 
       {/* Bagian 4: Rekap Data Lembur Tersimpan per Bulan */}
       {monthlySummaryList.length > 0 && (
-        <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-2">
+        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-[15px] font-semibold text-slate-900">
                 Rekap Lembur per Bulan
@@ -1650,8 +1753,12 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                                 entry.monthIdx >= 0 &&
                                 entry.monthIdx <= 11
                               ) {
-                                onChangeMonth(entry.monthIdx);
-                                onChangeYear(entry.yearNum);
+                                if (onChangePeriod) {
+                                  onChangePeriod(entry.monthIdx, entry.yearNum);
+                                } else {
+                                  onChangeMonth(entry.monthIdx);
+                                  onChangeYear(entry.yearNum);
+                                }
                               }
                             }}
                             className="inline-flex items-center justify-center min-h-[38px] sm:min-h-[34px] px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-sky-700 bg-sky-50/90 hover:bg-sky-100 active:bg-sky-100 border border-sky-200/80 rounded-xl sm:rounded-lg transition-colors"
@@ -1696,12 +1803,33 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
         effectiveShift={selectedCalendarCell?.effectiveShift}
         weekShift={selectedCalendarCell?.weekShift}
         baseSalary={baseSalary}
-        overtimeConfigForMonth={
-          selectedCalendarCell
-            ? overtimeByMonth[selectedCalendarCell.dateStr.slice(0, 7)] ??
-              DEFAULT_OVERTIME_CONFIG
-            : DEFAULT_OVERTIME_CONFIG
-        }
+        hourlyDivisor={hourlyDivisor}
+        payrollCutoffDay={payrollCutoffDay}
+        overtimeConfigForMonth={(() => {
+          if (!selectedCalendarCell) return DEFAULT_OVERTIME_CONFIG;
+          const cutoffKey = getCutoffMonthKeyForDateStr(
+            selectedCalendarCell.dateStr,
+            payrollCutoffDay
+          );
+          const calKey = selectedCalendarCell.dateStr.slice(0, 7);
+          const primaryCfg = overtimeByMonth[cutoffKey] ?? DEFAULT_OVERTIME_CONFIG;
+          const primaryRows = Array.isArray(primaryCfg.rows) ? primaryCfg.rows : [];
+          if (calKey === cutoffKey) {
+            return { ...primaryCfg, rows: primaryRows };
+          }
+          const extraRows = (overtimeByMonth[calKey]?.rows ?? []).filter(
+            (r) =>
+              r.date === selectedCalendarCell.dateStr &&
+              !primaryRows.some((pr) => pr.id === r.id)
+          );
+          if (extraRows.length === 0) {
+            return { ...primaryCfg, rows: primaryRows };
+          }
+          return {
+            ...primaryCfg,
+            rows: [...primaryRows, ...extraRows],
+          };
+        })()}
         onClose={() => setSelectedCalendarCell(null)}
         onConfirmAdd={(newRow) => {
           if (onAddOvertimeFromCalendar) {
@@ -1712,6 +1840,72 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
             );
             onChange({ ...config, enabled: true, rows: nextRows });
           }
+        }}
+        onRequestDelete={() => {
+          if (!selectedCalendarCell) return;
+          const targetDate = selectedCalendarCell.dateStr;
+          const cutoffKey = getCutoffMonthKeyForDateStr(targetDate, payrollCutoffDay);
+          const calKey = targetDate.slice(0, 7);
+          const cutoffRows = (overtimeByMonth[cutoffKey]?.rows ?? []).filter(
+            (r) => r.date === targetDate
+          );
+          const calRows =
+            calKey !== cutoffKey
+              ? (overtimeByMonth[calKey]?.rows ?? []).filter(
+                  (r) => r.date === targetDate && !cutoffRows.some((cr) => cr.id === r.id)
+                )
+              : [];
+          const targetRows = [...cutoffRows, ...calRows];
+          if (targetRows.length === 0) return;
+
+          const itemSummary =
+            targetRows.length === 1
+              ? (() => {
+                  const row = targetRows[0];
+                  const presetLabel = row.type
+                    ? (OVERTIME_SHIFT_PRESETS[row.type]?.shortCode ?? row.type)
+                    : 'Lembur';
+                  const timeRange =
+                    row.startTime && row.endTime
+                      ? ` (${row.startTime}–${row.endTime})`
+                      : '';
+                  return `${formatShortExcelDate(targetDate)} · ${presetLabel}${timeRange}`;
+                })()
+              : `${formatShortExcelDate(targetDate)} · ${targetRows.length} catatan lembur`;
+
+          onRequestConfirm({
+            title:
+              targetRows.length > 1
+                ? 'Hapus Semua Lembur Tanggal Ini?'
+                : 'Hapus Catatan Lembur?',
+            message:
+              'Apakah Anda yakin ingin menghapus catatan lembur pada tanggal ini? Total upah lembur akan dihitung ulang secara otomatis.',
+            itemName: itemSummary,
+            confirmLabel: 'Ya, Hapus',
+            onConfirm: () => {
+              if (onDeleteOvertimeFromCalendar) {
+                if (cutoffRows.length > 0) {
+                  onDeleteOvertimeFromCalendar(
+                    cutoffKey,
+                    cutoffRows.map((r) => r.id)
+                  );
+                }
+                if (calRows.length > 0) {
+                  onDeleteOvertimeFromCalendar(
+                    calKey,
+                    calRows.map((r) => r.id)
+                  );
+                }
+              } else {
+                const idSet = new Set(targetRows.map((r) => r.id));
+                onChange({
+                  ...config,
+                  rows: rows.filter((r) => !idSet.has(r.id)),
+                });
+              }
+              setSelectedCalendarCell(null);
+            },
+          });
         }}
       />
     </div>

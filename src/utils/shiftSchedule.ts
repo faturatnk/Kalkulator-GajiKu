@@ -238,6 +238,8 @@ export function getTodayShiftNotificationInfo(
   if (holiday && !manualShift) {
     const otDur = 0;
     const otConv = 0;
+    const optionalHolidayHours = !isWeekendDate(dateStr) ? 7 : 8;
+    const optionalHolidayConv = computeConversionHours(optionalHolidayHours, true);
     return {
       dateStr,
       shiftCode: 'holiday',
@@ -252,9 +254,9 @@ export function getTodayShiftNotificationInfo(
       autoConversionHours: otConv,
       estimatedPay: 0,
       optionalOtLabel: 'OT Holiday (jika masuk lembur)',
-      optionalOtDuration: 8,
-      optionalOtConversion: computeConversionHours(8, true),
-      optionalOtPay: Math.round(computeConversionHours(8, true) * hourlyRate),
+      optionalOtDuration: optionalHolidayHours,
+      optionalOtConversion: optionalHolidayConv,
+      optionalOtPay: Math.round(optionalHolidayConv * hourlyRate),
       overtimeSuggestionType: 'overtime_holiday',
     };
   }
@@ -409,7 +411,7 @@ export function getAutoOvertimePresetForHolidayDate(
     shift_3: { start: '22:00', end: '06:00' },
   };
   const times = shiftHoursMap[weekShift];
-  const durationHours = 8;
+  const durationHours = !isWeekend && Boolean(holiday) ? 7 : 8;
 
   const reasonLabel = holiday
     ? isPureNationalHoliday(holiday)

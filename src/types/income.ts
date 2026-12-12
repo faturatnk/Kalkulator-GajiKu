@@ -16,6 +16,7 @@ export type AppTab =
   | 'simulasi'
   | 'kalender'
   | 'umk'
+  | 'bandingkan'
   | 'app_settings';
 
 export type ShiftCode = '' | 'shift_1' | 'shift_2' | 'shift_3' | 'ls_1' | 'ls_2' | 'off';
@@ -77,6 +78,12 @@ export interface IncomeItem {
   enabled: boolean;
   isAutoOvertime?: boolean;
   autoRule?: CompanyBenefitRule;
+  prorateByAttendance?: boolean;
+  fullMonthlyAmount?: number;
+  attendedDays?: number;
+  prorateDivisorDays?: number;
+  autoCutByAbsence?: boolean;
+  extraUnattendedDays?: number;
   notes?: string;
 }
 
@@ -95,12 +102,15 @@ export interface DeductionItem {
   name: string;
   type: 'percentage' | 'fixed' | 'pph21_ptkp' | 'absence_daily';
   value: number;
-  basis: 'gaji_pokok' | 'gaji_tetap' | 'bruto';
+  basis: 'gaji_pokok' | 'gaji_dan_transport' | 'gaji_tetap' | 'bruto';
   roleGroup?: 'perusahaan' | 'karyawan';
   maxWageCap?: number;
   ptkpStatus?: PTKPStatus;
-  absenceDays?: number;
+  absenceDays?: number; // Cuti tidak dibayar (Unpaid Leave): memotong gaji & transport
+  paidLeaveDays?: number; // Cuti dibayar (Annual Leave): tidak memotong gaji, hanya memotong transport
   workDaysPerMonth?: number;
+  absenceDivisorMode?: 'cutoff_workdays' | 'cutoff_calendar' | 'manual';
+  absenceBasisAmount?: number;
   enabled: boolean;
   notes?: string;
 }
@@ -126,9 +136,24 @@ export interface MonthlySnapshot {
   byCategory: Record<IncomeCategory, number>;
   itemCount: number;
   savedAt: string;
+  isAutoSaved?: boolean;
   items?: IncomeItem[];
   deductionItems?: DeductionItem[];
   overtimeConfig?: OvertimeConfig;
+}
+
+export interface SnapshotEditSession {
+  snapshotId: string;
+  monthKey: string;
+  label: string;
+  isAutoSaved?: boolean;
+  stashedDraft: {
+    selectedMonth: number;
+    selectedYear: number;
+    items: IncomeItem[];
+    deductions: DeductionItem[];
+    overtimeConfig?: OvertimeConfig;
+  };
 }
 
 export interface AllocationRule {
@@ -155,6 +180,146 @@ export interface AppSettings {
   pinLockEnabled: boolean;
   pinLockHistory: boolean;
   pinCode: string;
+  biometricEnabled?: boolean;
+  biometricCredentialId?: string;
   autoLockMinutes?: 0 | 3 | 5 | 10;
   hasCompletedSetup?: boolean;
+  includeCompanyBpjsInOut?: boolean;
+  companyBpjsDefaultMigrated?: boolean;
+  absenceTransportFormulaMigrated?: boolean;
+  transportLeaveAutoMigrated?: boolean;
+  quickShortcutsDefaultV2Migrated?: boolean;
+  backupReminderIntervalDays?: 0 | 7 | 14 | 30;
+  autoBackupOnArchive?: boolean;
+  lastBackupAt?: string;
+  backupReminderSnoozedUntil?: string;
+  backupReminderBaselineAt?: string;
 }
+
+export type ComparisonBucketKey =
+  | 'gaji_pokok'
+  | 'tunjangan'
+  | 'lembur'
+  | 'bonus'
+  | 'tunjangan_perusahaan'
+  | 'potongan_bpjs_karyawan'
+  | 'potongan_bpjs_kes'
+  | 'potongan_bpjs_jht'
+  | 'potongan_bpjs_jp'
+  | 'potongan_pph21'
+  | 'potongan_perusahaan'
+  | 'potongan_absensi_lainnya';
+
+export interface HrPayslipLineItem {
+  id: string;
+  label: string;
+  amount: number;
+  bucket: ComparisonBucketKey;
+  side: 'income' | 'deduction';
+  rawLine?: string;
+}
+
+export interface HrOvertimeLineItem {
+  id: string;
+  dateText: string;
+  normalizedDate?: string;
+  label: string;
+  workHours?: string;
+  durationHours: number | null;
+  conversionHours: number | null;
+  amount: number;
+}
+
+export interface HrPayslipData {
+  fileName: string;
+  pageCount: number;
+  uploadedAt: string;
+  detectedPeriod?: string;
+  detectedEmployeeName?: string;
+  detectedEmployeeId?: string;
+  detectedCompanyName?: string;
+  detectedOvertimeHours?: number;
+  detectedOvertimeConversionHours?: number;
+  detectedOvertimeHourlyRate?: number;
+  overtimeRows?: HrOvertimeLineItem[];
+  manualOvertimeHoursOverride?: number | null;
+  manualOvertimeConversionOverride?: number | null;
+  manualOvertimeRateOverride?: number | null;
+  items: HrPayslipLineItem[];
+  parsedSummaryBruto: number | null;
+  parsedSummaryDeductions: number | null;
+  parsedSummaryNetto: number | null;
+  useManualSummaryOverride?: boolean;
+  manualBrutoOverride?: number | null;
+  manualDeductionsOverride?: number | null;
+  manualNettoOverride?: number | null;
+  rawLines: string[];
+}
+
+export interface HrComparisonHistoryRecord {
+  monthKey: string;
+  periodLabel: string;
+  sourceType: 'active' | 'snapshot';
+  snapshotId?: string;
+  hrData: HrPayslipData;
+  appBruto: number;
+  appDeductions: number;
+  appNetto: number;
+  hrBruto: number;
+  hrDeductions: number;
+  hrNetto: number;
+  brutoDiff: number;
+  deductionsDiff: number;
+  nettoDiff: number;
+  matchedCount: number;
+  discrepancyCount: number;
+  updatedAt: string;
+}
+
+export type QuickShortcutActionType =
+  | 'navigate'
+  | 'open_payslip'
+  | 'save_month'
+  | 'toggle_privacy'
+  | 'open_setup';
+
+export type QuickShortcutIconKey =
+  | 'clock'
+  | 'calculator'
+  | 'gift'
+  | 'calendar'
+  | 'table'
+  | 'history'
+  | 'sliders'
+  | 'settings'
+  | 'scale'
+  | 'file_text'
+  | 'bookmark'
+  | 'wallet'
+  | 'receipt'
+  | 'eye'
+  | 'user_check'
+  | 'briefcase'
+  | 'shield'
+  | 'trending_up'
+  | 'star';
+
+export type QuickShortcutLayout = 'grid_4' | 'grid_3' | 'cards_2' | 'list';
+
+export interface QuickShortcutItem {
+  id: string;
+  label: string;
+  description?: string;
+  icon: QuickShortcutIconKey;
+  actionType: QuickShortcutActionType;
+  tab?: AppTab;
+  targetId?: string;
+  isCustom?: boolean;
+}
+
+export interface QuickShortcutsConfig {
+  layout: QuickShortcutLayout;
+  items: QuickShortcutItem[];
+}
+
+

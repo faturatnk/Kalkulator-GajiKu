@@ -1,8 +1,23 @@
-import React from 'react';
-import { CheckCircle2, Download, FileDown, Trash2, X } from 'lucide-react';
-import { MonthlySnapshot, PayslipProfile } from '../types/income';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  CheckCircle2,
+  Download,
+  FileDown,
+  Image,
+  Pencil,
+  Share2,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  HrComparisonHistoryRecord,
+  MonthlySnapshot,
+  PayslipProfile,
+} from '../types/income';
 import { exportMonthlyCSV } from '../utils/formatters';
 import { exportPayslipPDF } from '../utils/payslipPdf';
+import { shareOrDownloadPayslipImage } from '../utils/payslipImage';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { MonthMutationReceipt } from './MonthMutationReceipt';
 
@@ -10,22 +25,61 @@ interface MonthDetailModalProps {
   snapshot: MonthlySnapshot | null;
   isUnsavedActive?: boolean;
   payslipProfile: PayslipProfile;
+  hrComparison?: HrComparisonHistoryRecord;
+  onOpenComparison?: (monthKey: string) => void;
+  onExportComparisonPDF?: (
+    record: HrComparisonHistoryRecord,
+    snapshot: MonthlySnapshot
+  ) => void;
+  onShareComparisonImage?: (
+    record: HrComparisonHistoryRecord,
+    snapshot: MonthlySnapshot
+  ) => Promise<void> | void;
   onClose: () => void;
+  onEdit?: () => void;
   onDelete?: (id: string) => void;
   onDownloadedPDF: (label: string) => void;
+  onSharedImage?: (label: string, mode: 'shared' | 'downloaded') => void;
 }
 
 export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
   snapshot,
   isUnsavedActive = false,
   payslipProfile,
+  hrComparison,
+  onOpenComparison,
+  onExportComparisonPDF,
+  onShareComparisonImage,
   onClose,
+  onEdit,
   onDelete,
   onDownloadedPDF,
+  onSharedImage,
 }) => {
   useScrollLock(Boolean(snapshot));
+  const [isSharingImage, setIsSharingImage] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  if (!snapshot) return null;
+  if (!snapshot || typeof document === 'undefined') return null;
+
+  const safeByCategory = {
+    gaji: snapshot.byCategory?.gaji ?? 0,
+    tunjangan: snapshot.byCategory?.tunjangan ?? 0,
+    tunjangan_perusahaan: snapshot.byCategory?.tunjangan_perusahaan ?? 0,
+    lembur: snapshot.byCategory?.lembur ?? 0,
+    bonus: snapshot.byCategory?.bonus ?? 0,
+    lainnya: snapshot.byCategory?.lainnya ?? 0,
+  };
+
+  const savedDate = snapshot.savedAt ? new Date(snapshot.savedAt) : null;
+  const formattedSavedAt =
+    savedDate && !Number.isNaN(savedDate.getTime())
+      ? new Intl.DateTimeFormat('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        }).format(savedDate)
+      : '-';
 
   const hasItemizedData =
     Array.isArray(snapshot.items) &&
@@ -48,47 +102,95 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
     )
     .reduce((sum, i) => sum + i.amount, 0);
 
-  const fixedBase = snapshot.byCategory.gaji + snapshot.byCategory.tunjangan;
+  const fixedBase = safeByCategory.gaji + safeByCategory.tunjangan;
   const taxableBruto = snapshot.taxableBruto ?? snapshot.bruto;
 
   const handleDownloadPDF = () => {
     if (!snapshot.items || !snapshot.deductionItems || !snapshot.overtimeConfig)
       return;
-    exportPayslipPDF({
-      periodLabel: snapshot.label,
-      monthKey: snapshot.monthKey,
-      profile: payslipProfile,
-      items: snapshot.items,
-      deductions: snapshot.deductionItems,
-      overtimeConfig: snapshot.overtimeConfig,
-      byCategory: snapshot.byCategory,
-      baseSalary,
-      fixedAllowances,
-      fixedBase,
-      totalBruto: snapshot.bruto,
-      taxableBruto,
-      totalDeductions: snapshot.deductions,
-      totalNetto: snapshot.netto,
-    });
-    onDownloadedPDF(snapshot.label);
+    setActionError(null);
+    try {
+      exportPayslipPDF({
+        periodLabel: snapshot.label,
+        monthKey: snapshot.monthKey,
+        profile: payslipProfile,
+        items: snapshot.items,
+        deductions: snapshot.deductionItems,
+        overtimeConfig: snapshot.overtimeConfig,
+        byCategory: safeByCategory,
+        baseSalary,
+        fixedAllowances,
+        fixedBase,
+        totalBruto: snapshot.bruto,
+        taxableBruto,
+        totalDeductions: snapshot.deductions,
+        totalNetto: snapshot.netto,
+      });
+      onDownloadedPDF(snapshot.label);
+    } catch {
+      setActionError('Gagal mengunduh PDF slip gaji. Silakan coba lagi.');
+    }
+  };
+
+  const handleShareImage = async () => {
+    if (
+      isSharingImage ||
+      !snapshot.items ||
+      !snapshot.deductionItems ||
+      !snapshot.overtimeConfig
+    ) {
+      return;
+    }
+    setActionError(null);
+    setIsSharingImage(true);
+    try {
+      const mode = await shareOrDownloadPayslipImage({
+        periodLabel: snapshot.label,
+        monthKey: snapshot.monthKey,
+        profile: payslipProfile,
+        items: snapshot.items,
+        deductions: snapshot.deductionItems,
+        overtimeConfig: snapshot.overtimeConfig,
+        byCategory: safeByCategory,
+        baseSalary,
+        fixedAllowances,
+        fixedBase,
+        totalBruto: snapshot.bruto,
+        taxableBruto,
+        totalDeductions: snapshot.deductions,
+        totalNetto: snapshot.netto,
+      });
+      if (mode !== 'cancelled') {
+        onSharedImage?.(snapshot.label, mode);
+      }
+    } catch {
+      setActionError('Gagal menyiapkan gambar slip gaji (.png). Silakan coba lagi.');
+    } finally {
+      setIsSharingImage(false);
+    }
   };
 
   const handleDownloadCSV = () => {
     if (!snapshot.items || !snapshot.deductionItems) return;
-    exportMonthlyCSV(
-      snapshot.label,
-      snapshot.items,
-      snapshot.deductionItems,
-      baseSalary,
-      fixedBase,
-      snapshot.bruto,
-      taxableBruto,
-      snapshot.deductions,
-      snapshot.netto
-    );
+    setActionError(null);
+    try {
+      exportMonthlyCSV(
+        snapshot.label,
+        snapshot.items,
+        snapshot.deductionItems,
+        baseSalary,
+        fixedBase,
+        snapshot.bruto,
+        taxableBruto,
+        snapshot.deductions,
+        snapshot.netto
+      );
+    } catch {
+      setActionError('Gagal mengekspor data CSV bulan ini. Silakan coba lagi.');
+    }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5 bg-slate-900/50 backdrop-blur-xs no-print overscroll-none"
       role="dialog"
@@ -98,7 +200,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[760px] max-h-[88dvh] bg-white border border-sky-200/80 rounded-t-3xl sm:rounded-2xl shadow-xl flex flex-col overflow-hidden overscroll-contain animate-sheet-up">
+      <div className="w-full max-w-[760px] max-h-[88dvh] bg-white border border-sky-200/80 shadow-xl rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden overscroll-contain animate-sheet-up">
         {/* Mobile Drag Handle */}
         <div
           aria-hidden="true"
@@ -124,11 +226,11 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
               <p className="text-[11.5px] sm:text-xs text-slate-500 mt-0.5 leading-snug break-words">
                 {isUnsavedActive
                   ? 'Periode aktif saat ini (belum diarsipkan)'
-                  : `Tersimpan pada ${new Intl.DateTimeFormat('id-ID', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    }).format(new Date(snapshot.savedAt))}`}
+                  : `${
+                      snapshot.isAutoSaved
+                        ? 'Tersimpan otomatis setelah cutoff pada '
+                        : 'Tersimpan pada '
+                    }${formattedSavedAt}`}
               </p>
             </div>
           </div>
@@ -144,12 +246,32 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 sm:p-6 space-y-3">
+          {actionError && (
+            <div
+              role="alert"
+              className="px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700"
+            >
+              {actionError}
+            </div>
+          )}
           <MonthMutationReceipt
             snapshot={snapshot}
             isUnsavedActive={isUnsavedActive}
             payslipProfile={payslipProfile}
+            hrComparison={hrComparison}
+            onOpenComparison={
+              onOpenComparison
+                ? (mk) => {
+                    onClose();
+                    onOpenComparison(mk);
+                  }
+                : undefined
+            }
+            onExportComparisonPDF={onExportComparisonPDF}
+            onShareComparisonImage={onShareComparisonImage}
             onDownloadedPDF={onDownloadedPDF}
+            onSharedImage={onSharedImage}
             showInlineActions={false}
           />
         </div>
@@ -177,8 +299,21 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
               <>
                 <button
                   type="button"
+                  onClick={handleShareImage}
+                  disabled={isSharingImage}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors disabled:opacity-60"
+                >
+                  {isSharingImage ? (
+                    <Image className="w-3.5 h-3.5 text-sky-600 animate-pulse" />
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5 text-sky-600" />
+                  )}
+                  <span>{isSharingImage ? 'Membuat...' : 'Bagikan Gambar'}</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleDownloadCSV}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
                 >
                   <Download className="w-3.5 h-3.5 text-sky-600" />
                   <span>Unduh CSV</span>
@@ -186,23 +321,37 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadPDF}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
                 >
                   <FileDown className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Unduh Slip PDF</span>
+                  <span>Slip PDF</span>
                 </button>
               </>
+            )}
+            {onEdit && (
+              <button
+                type="button"
+                onClick={() => {
+                  onEdit();
+                  onClose();
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>Edit Data</span>
+              </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors"
+              className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors"
             >
               Tutup
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

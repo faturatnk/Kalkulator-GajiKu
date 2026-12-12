@@ -14,6 +14,7 @@ import {
   formatShortExcelDate,
   getPPh21TERInfo,
 } from './formatters';
+import { saveJsPdfDocument } from './nativeFileDownload';
 
 export interface PayslipPdfInput {
   periodLabel: string;
@@ -342,7 +343,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
         ded.type === 'pph21_ptkp' && pphInfo
           ? `${ded.name} (${pphInfo.ptkp} · ${String(pphInfo.ratePct).replace('.', ',')}%)`
           : ded.type === 'absence_daily'
-          ? `${ded.name} (${ded.absenceDays ?? 0} hari)`
+          ? `${ded.name} (${ded.absenceDays ?? 0} hari unpaid)`
           : ded.name;
       deductionRows.push({
         kind: 'item',
@@ -648,5 +649,9 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   );
 
   const safeFilePeriod = periodLabel.toLowerCase().replace(/\s+/g, '-');
-  doc.save(`slip-gaji-${safeFilePeriod}.pdf`);
+  void saveJsPdfDocument(
+    doc,
+    `slip-gaji-${safeFilePeriod}.pdf`,
+    `Slip Gaji ${periodLabel}`
+  );
 }

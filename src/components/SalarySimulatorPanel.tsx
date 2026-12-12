@@ -20,6 +20,7 @@ import {
 } from '../utils/formatters';
 import { DatePicker } from './DatePicker';
 import { ThemedSelect } from './ThemedSelect';
+import { BlueCardBackdrop } from './BlueCardBackdrop';
 import { ResponsiveTableWrapper } from './ResponsiveTableWrapper';
 
 interface SalarySimulatorPanelProps {
@@ -53,19 +54,28 @@ function getTodayDateStr(): string {
   ).padStart(2, '0')}`;
 }
 
-function getDefaultDurationForShift(type: Exclude<OvertimeShiftType, ''>): number {
+function getDefaultDurationForShift(
+  type: Exclude<OvertimeShiftType, ''>,
+  isWeekdayHoliday = false
+): number {
   const preset = OVERTIME_SHIFT_PRESETS[type];
   if (preset.defaultStart && preset.defaultEnd) {
-    const auto = computeAutoDurationHours({
-      id: 'sim-default',
-      date: '',
-      type,
-      startTime: preset.defaultStart,
-      endTime: preset.defaultEnd,
-    });
+    const auto = computeAutoDurationHours(
+      {
+        id: 'sim-default',
+        date: '',
+        type,
+        startTime: preset.defaultStart,
+        endTime: preset.defaultEnd,
+      },
+      isWeekdayHoliday
+    );
     if (auto > 0) return auto;
   }
-  return type === 'overtime_holiday' ? 8 : 4;
+  if (type === 'overtime_holiday') {
+    return isWeekdayHoliday ? 7 : 8;
+  }
+  return 4;
 }
 
 function computeMonthsAndDaysBetween(
@@ -259,19 +269,28 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
 
   const handleChangeSimOtDate = (nextDate: string) => {
     setSimOtDate(nextDate);
+    const isWeekdayHoliday = Boolean(
+      nextDate && !isWeekendDate(nextDate) && holidayMap?.has(nextDate)
+    );
     const isHolidayDate = Boolean(
       nextDate && (isWeekendDate(nextDate) || holidayMap?.has(nextDate))
     );
     setSimOtHoliday(isAutoHolidayShiftType(simOtType) || isHolidayDate);
+    if (simOtType === 'overtime_holiday') {
+      setSimOtDurationInput(String(getDefaultDurationForShift(simOtType, isWeekdayHoliday)));
+    }
   };
 
   const handleSelectSimOtType = (nextType: Exclude<OvertimeShiftType, ''>) => {
     setSimOtType(nextType);
+    const isWeekdayHoliday = Boolean(
+      simOtDate && !isWeekendDate(simOtDate) && holidayMap?.has(simOtDate)
+    );
     const isHolidayDate = Boolean(
       simOtDate && (isWeekendDate(simOtDate) || holidayMap?.has(simOtDate))
     );
     setSimOtHoliday(isAutoHolidayShiftType(nextType) || isHolidayDate);
-    setSimOtDurationInput(String(getDefaultDurationForShift(nextType)));
+    setSimOtDurationInput(String(getDefaultDurationForShift(nextType, isWeekdayHoliday)));
   };
 
   const handleAddSimOvertimeRow = () => {
@@ -583,16 +602,17 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
 
         {/* Kartu Ringkasan Simulasi Gaji di Paling Atas (Kolom Masing-Masing) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-          <div className="bg-gradient-to-br from-sky-700 to-sky-900 text-white rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-sky-200">
+          <div className="relative overflow-hidden bg-gradient-to-br from-sky-500 via-sky-600 to-sky-800 text-white rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2 shadow-xs">
+            <BlueCardBackdrop variant="compact" />
+            <div className="relative space-y-1.5">
+              <p className="text-xs font-medium text-sky-100">
                 Estimasi Take-Home Pay (Bersih)
               </p>
               <p className="font-mono text-2xl sm:text-[26px] font-bold tabular-nums">
                 {formatIDR(salaryMetrics.netto)}
               </p>
             </div>
-            <div className="space-y-0.5 pt-1">
+            <div className="relative space-y-0.5 pt-2 border-t border-white/15">
               {salaryMetrics.diffFromCurrent !== null && (
                 <p className="text-xs font-mono text-sky-100 tabular-nums">
                   {salaryMetrics.diffFromCurrent === 0
@@ -608,7 +628,7 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
             </div>
           </div>
 
-          <div className="bg-white border border-sky-200/70 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
+          <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-slate-500">
                 Total Pendapatan Kotor (Bruto)
@@ -624,7 +644,7 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
             </p>
           </div>
 
-          <div className="bg-white border border-sky-200/70 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
+          <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-slate-500">
                 Total Potongan &amp; Pajak
@@ -651,8 +671,8 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
         {/* Split-View Internet Banking: Parameter Kiri (7 col) & Komposisi/Perbandingan Live Kanan (5 col) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Form Input Simulasi Gaji */}
-          <div className="lg:col-span-7 bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40">
+          <div className="lg:col-span-7 bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35">
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Parameter Gaji Simulasi
             </h3>
@@ -1316,8 +1336,8 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
           </div>
 
           {/* Panel Kanan Split-View: Komposisi & Perbandingan Live */}
-          <aside className="lg:col-span-5 lg:sticky lg:top-20 bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-sky-100 bg-sky-50/40">
+          <aside className="lg:col-span-5 lg:sticky lg:top-20 bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-sky-100/80 bg-sky-50/35">
               <h3 className="font-display text-[15px] font-semibold text-slate-900">
                 Hasil Simulasi &amp; Perbandingan
               </h3>
@@ -1500,21 +1520,22 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
 
         {/* Kartu Ringkasan Simulasi THR di Paling Atas (3 Kolom Sejajar) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-          <div className="bg-gradient-to-br from-sky-700 to-sky-900 text-white rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-sky-200">
+          <div className="relative overflow-hidden bg-gradient-to-br from-sky-500 via-sky-600 to-sky-800 text-white rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2 shadow-xs">
+            <BlueCardBackdrop variant="compact" />
+            <div className="relative space-y-1.5">
+              <p className="text-xs font-medium text-sky-100">
                 Estimasi THR Bersih Diterima
               </p>
               <p className="font-mono text-2xl sm:text-[26px] font-bold tabular-nums">
                 {formatIDR(thrMetrics.nettoThr)}
               </p>
             </div>
-            <p className="text-[11px] sm:text-xs text-sky-100 leading-relaxed pt-1">
+            <p className="relative text-[11px] sm:text-xs text-sky-100/95 leading-relaxed pt-2 border-t border-white/15">
               Khusus pendapatan THR saja (tidak digabung gaji bulanan)
             </p>
           </div>
 
-          <div className="bg-white border border-sky-200/70 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
+          <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-slate-500">
                 Estimasi THR Bruto
@@ -1534,7 +1555,7 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
             </p>
           </div>
 
-          <div className="bg-white border border-sky-200/70 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
+          <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-medium text-slate-500">
@@ -1556,8 +1577,8 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
         </div>
 
         {/* Form Input THR (Lebar Penuh) */}
-        <div className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40">
+        <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35">
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Parameter THR
             </h3>
@@ -1803,21 +1824,22 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
 
         {/* Kartu Ringkasan Simulasi PKWT di Paling Atas (3 Kolom Sejajar) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-          <div className="bg-gradient-to-br from-sky-700 to-sky-900 text-white rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-sky-200">
+          <div className="relative overflow-hidden bg-gradient-to-br from-sky-500 via-sky-600 to-sky-800 text-white rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2 shadow-xs">
+            <BlueCardBackdrop variant="compact" />
+            <div className="relative space-y-1.5">
+              <p className="text-xs font-medium text-sky-100">
                 Estimasi Bonus PKWT Bersih
               </p>
               <p className="font-mono text-2xl sm:text-[26px] font-bold tabular-nums">
                 {formatIDR(pkwtMetrics.nettoPkwt)}
               </p>
             </div>
-            <p className="text-[11px] sm:text-xs text-sky-100 leading-relaxed pt-1">
+            <p className="relative text-[11px] sm:text-xs text-sky-100/95 leading-relaxed pt-2 border-t border-white/15">
               Khusus uang kompensasi PKWT saja (tidak digabung gaji bulanan)
             </p>
           </div>
 
-          <div className="bg-white border border-sky-200/70 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
+          <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-slate-500">
                 Estimasi Bonus PKWT Bruto (PP35)
@@ -1839,7 +1861,7 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
             </p>
           </div>
 
-          <div className="bg-white border border-sky-200/70 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
+          <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-2">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-medium text-slate-500">
@@ -1861,8 +1883,8 @@ export const SalarySimulatorPanel: React.FC<SalarySimulatorPanelProps> = ({
         </div>
 
         {/* Form Input PKWT (Lebar Penuh) */}
-        <div className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40">
+        <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35">
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Parameter Kontrak PKWT
             </h3>

@@ -7,6 +7,7 @@ import {
   OvertimeShiftType,
   PTKPStatus,
 } from '../types/income';
+import { downloadBlobFile } from './nativeFileDownload';
 
 export const CATEGORY_LABELS: Record<IncomeCategory, string> = {
   gaji: 'Gaji Pokok',
@@ -227,19 +228,38 @@ export function computeElapsedHours(startTime: string, endTime: string): number 
  * Menghitung Durasi (jam) lembur efektif sesuai jenis shift, jam mulai/selesai, dan hari.
  * - Longshift Day/Night (≥9 jam span): dikurangi 1 jam istirahat (dibulatkan ke bawah jam penuh)
  *   dan otomatis memakai format Akhir Pekan / Tanggal Merah (seluruh durasi bersih dihitung lembur).
- * - OT Shift 1/2/3, OT Holiday & Backup Man Power: memakai selisih jam (jika ≥9 jam dikurangi 1 jam istirahat).
+ * - Libur nasional / tanggal merah di hari kerja (Overtime Holiday atau shift tanggal merah ≥8 jam):
+ *   dikurangi 1 jam istirahat (misal shift 8 jam 06:00–14:00 / 14:00–22:00 / 22:00–06:00 -> 7 jam kerja).
+ * - OT Shift 1/2/3 & Backup Man Power di hari biasa: memakai selisih jam (jika ≥9 jam dikurangi 1 jam istirahat).
  */
-export function computeAutoDurationHours(row: OvertimeRow): number {
+export function computeAutoDurationHours(
+  row: OvertimeRow,
+  isCalendarHoliday?: boolean
+): number {
   if (!row.type && !row.startTime && !row.endTime) return 0;
 
   const rawHours = computeElapsedHours(row.startTime, row.endTime);
   if (rawHours <= 0) return 0;
 
-  // Potong 1 jam istirahat jika durasi kerja >= 9 jam (misal 17:45-06:15 = 12.5 jam -> 11 jam)
-  const netHours =
-    rawHours >= 9 ? Math.floor(rawHours - 1) : Math.round(rawHours * 2) / 2;
+  const isWeekdayDate = Boolean(row.date) && !isWeekendDate(row.date);
+  const isWeekdayHolidayShift =
+    row.type === 'overtime_holiday' ||
+    (isWeekdayDate && Boolean(isCalendarHoliday || row.isHolidayOverride));
+  const breakThreshold = isWeekdayHolidayShift ? 8 : 9;
 
-  return Math.max(0, netHours);
+  // Potong 1 jam istirahat:
+  // - Libur nasional di hari kerja / Overtime Holiday >= 8 jam (misal 14:00-22:00 = 8 jam -> 7 jam kerja)
+  // - Shift reguler / Longshift >= 9 jam (misal 17:45-06:15 = 12.5 jam -> 11 jam)
+  if (rawHours >= breakThreshold) {
+    const afterBreak = rawHours - 1;
+    const netHours =
+      row.type === 'longshift_day' || row.type === 'longshift_night' || rawHours >= 9
+        ? Math.floor(afterBreak)
+        : Math.round(afterBreak * 2) / 2;
+    return Math.max(0, netHours);
+  }
+
+  return Math.max(0, Math.round(rawHours * 2) / 2);
 }
 
 /**
@@ -344,7 +364,7 @@ export function calculateOvertimeBreakdown(
     const duration =
       typeof row.manualDuration === 'number' && row.manualDuration >= 0
         ? row.manualDuration
-        : computeAutoDurationHours(row);
+        : computeAutoDurationHours(row, isCalendarHoliday);
 
     const conversion = computeConversionHours(duration, isWeekendOrHoliday);
 
@@ -361,7 +381,9 @@ export function calculateOvertimeBreakdown(
   const totalDurationHours = rows.reduce((sum, r) => sum + r.duration, 0);
   const totalConversionHours = rows.reduce((sum, r) => sum + r.conversion, 0);
   const totalPay = config.enabled
-    ? Math.round(totalConversionHours * hourlyRate)
+    ? config.useAutoHourlyRate
+      ? Math.round((baseWage / safeDivisor) * totalConversionHours)
+      : Math.round(totalConversionHours * hourlyRate)
     : 0;
 
   return {
@@ -607,14 +629,355 @@ export function getPPh21TERInfo(ptkp: PTKPStatus = 'TK/0', monthlyTaxableBruto: 
   };
 }
 
+const SHORT_MONTH_NAMES_ID = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+export interface PayrollCutoffPeriodInfo {
+  cutoffDay: number;
+  rangeLabel: string;
+  startDateStr: string;
+  endDateStr: string;
+  calendarDays: number;
+  workingDays5: number;
+  workingDays6: number;
+  baseWorkDays: number;
+  extraOvertimeWorkDays: number;
+  recommendedWorkDays: number;
+}
+
+export function countExtraOvertimeWorkDaysForPeriod(
+  overtimeConfig: OvertimeConfig | undefined,
+  workDaysPerWeek: 5 | 6,
+  startDateStr: string,
+  endDateStr: string,
+  holidayDates?: Set<string>,
+  shiftByDate?: Record<string, string>
+): number {
+  if (
+    !overtimeConfig ||
+    !overtimeConfig.enabled ||
+    !Array.isArray(overtimeConfig.rows) ||
+    overtimeConfig.rows.length === 0
+  ) {
+    return 0;
+  }
+
+  const extraKeys = new Set<string>();
+
+  overtimeConfig.rows.forEach((row) => {
+    const isCalendarHoliday = Boolean(row.date && holidayDates?.has(row.date));
+    const duration =
+      typeof row.manualDuration === 'number' && row.manualDuration >= 0
+        ? row.manualDuration
+        : computeAutoDurationHours(row, isCalendarHoliday);
+    if (duration <= 0) return;
+
+    if (row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+      if (row.date < startDateStr || row.date > endDateStr) return;
+      const parsed = parseDateString(row.date);
+      if (!parsed) return;
+      const dow = parsed.getDay();
+
+      const isWeekendOff =
+        workDaysPerWeek === 6 ? dow === 0 : dow === 0 || dow === 6;
+      const manualShift = shiftByDate?.[row.date];
+      const isManualNonWorkDay =
+        manualShift === 'off' ||
+        (workDaysPerWeek === 6 &&
+          dow === 6 &&
+          (manualShift === 'ls_1' || manualShift === 'ls_2'));
+      const isHolidayOvertime =
+        isCalendarHoliday ||
+        Boolean(row.isHolidayOverride) ||
+        row.type === 'overtime_holiday';
+      const isWeekendLongshift =
+        workDaysPerWeek === 6 &&
+        dow === 6 &&
+        (row.type === 'longshift_day' || row.type === 'longshift_night');
+
+      if (
+        isWeekendOff ||
+        isHolidayOvertime ||
+        isManualNonWorkDay ||
+        isWeekendLongshift
+      ) {
+        extraKeys.add(row.date);
+      }
+      return;
+    }
+
+    if (!row.date && isAutoHolidayShiftType(row.type)) {
+      extraKeys.add(`undated:${row.id}`);
+    }
+  });
+
+  return extraKeys.size;
+}
+
+export function getPayrollCutoffPeriodInfo(
+  selectedYear: number,
+  selectedMonth: number,
+  payrollCutoffDay: number,
+  workDaysPerWeek: 5 | 6 = 5,
+  options?: {
+    overtimeConfig?: OvertimeConfig;
+    holidayDates?: Set<string>;
+    shiftByDate?: Record<string, string>;
+  }
+): PayrollCutoffPeriodInfo {
+  const safeCutoff = Math.max(
+    1,
+    Math.min(31, Math.round(Number(payrollCutoffDay) || 1))
+  );
+
+  let startYear = selectedYear;
+  let startMonth = selectedMonth;
+  let startDay = 1;
+  let endYear = selectedYear;
+  let endMonth = selectedMonth;
+  let endDay = new Date(selectedYear, selectedMonth + 1, 0).getDate();
+
+  if (safeCutoff > 1) {
+    const prevDate = new Date(selectedYear, selectedMonth - 1, 1);
+    startYear = prevDate.getFullYear();
+    startMonth = prevDate.getMonth();
+    const daysInStartMonth = new Date(startYear, startMonth + 1, 0).getDate();
+    startDay = Math.min(safeCutoff, daysInStartMonth);
+
+    endYear = selectedYear;
+    endMonth = selectedMonth;
+    const daysInEndMonth = new Date(endYear, endMonth + 1, 0).getDate();
+    endDay = Math.min(safeCutoff - 1, daysInEndMonth);
+  }
+
+  const startUtc = Date.UTC(startYear, startMonth, startDay);
+  const endUtc = Date.UTC(endYear, endMonth, endDay);
+
+  let calendarDays = 0;
+  let workingDays5 = 0;
+  let workingDays6 = 0;
+
+  for (let ms = startUtc; ms <= endUtc; ms += 86_400_000) {
+    calendarDays += 1;
+    const dow = new Date(ms).getUTCDay();
+    if (dow >= 1 && dow <= 5) {
+      workingDays5 += 1;
+    }
+    if (dow >= 1 && dow <= 6) {
+      workingDays6 += 1;
+    }
+  }
+
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const startDateStr = `${startYear}-${pad2(startMonth + 1)}-${pad2(startDay)}`;
+  const endDateStr = `${endYear}-${pad2(endMonth + 1)}-${pad2(endDay)}`;
+
+  const startShort = `${startDay} ${SHORT_MONTH_NAMES_ID[startMonth]}`;
+  const endShort = `${endDay} ${SHORT_MONTH_NAMES_ID[endMonth]}`;
+  const rangeLabel =
+    startYear === endYear
+      ? `${startShort} – ${endShort} ${endYear}`
+      : `${startShort} ${startYear} – ${endShort} ${endYear}`;
+
+  const baseWorkDays =
+    workDaysPerWeek === 6 ? Math.max(1, workingDays6) : Math.max(1, workingDays5);
+  const extraOvertimeWorkDays = countExtraOvertimeWorkDaysForPeriod(
+    options?.overtimeConfig,
+    workDaysPerWeek,
+    startDateStr,
+    endDateStr,
+    options?.holidayDates,
+    options?.shiftByDate
+  );
+
+  return {
+    cutoffDay: safeCutoff,
+    rangeLabel,
+    startDateStr,
+    endDateStr,
+    calendarDays: Math.max(1, calendarDays),
+    workingDays5: Math.max(1, workingDays5),
+    workingDays6: Math.max(1, workingDays6),
+    baseWorkDays,
+    extraOvertimeWorkDays,
+    recommendedWorkDays: baseWorkDays + extraOvertimeWorkDays,
+  };
+}
+
+export function getPayrollCutoffEndDate(
+  year: number,
+  month: number,
+  payrollCutoffDay: number
+): { year: number; month: number; day: number } {
+  const safeCutoff = Math.max(
+    1,
+    Math.min(31, Math.round(Number(payrollCutoffDay) || 1))
+  );
+  const daysInEndMonth = new Date(year, month + 1, 0).getDate();
+  const day =
+    safeCutoff <= 1
+      ? daysInEndMonth
+      : Math.min(safeCutoff - 1, daysInEndMonth);
+
+  return { year, month, day };
+}
+
+export function hasPeriodPassedCutoff(
+  year: number,
+  month: number,
+  payrollCutoffDay: number,
+  referenceDate: Date = new Date()
+): boolean {
+  const end = getPayrollCutoffEndDate(year, month, payrollCutoffDay);
+  const refKey =
+    referenceDate.getFullYear() * 10000 +
+    (referenceDate.getMonth() + 1) * 100 +
+    referenceDate.getDate();
+  const endKey = end.year * 10000 + (end.month + 1) * 100 + end.day;
+  return refKey > endKey;
+}
+
+export function getActiveCutoffPeriodForDate(
+  referenceDate: Date,
+  payrollCutoffDay: number
+): { month: number; year: number } {
+  const curYear = referenceDate.getFullYear();
+  const curMonth = referenceDate.getMonth();
+  if (hasPeriodPassedCutoff(curYear, curMonth, payrollCutoffDay, referenceDate)) {
+    return curMonth === 11
+      ? { month: 0, year: curYear + 1 }
+      : { month: curMonth + 1, year: curYear };
+  }
+  return { month: curMonth, year: curYear };
+}
+
+export function getCutoffPeriodForDateStr(
+  dateStr: string,
+  payrollCutoffDay: number
+): { month: number; year: number; monthKey: string; label: string } | null {
+  const parsed = parseDateString(dateStr);
+  if (!parsed) return null;
+  const period = getActiveCutoffPeriodForDate(parsed, payrollCutoffDay);
+  const monthKey = `${period.year}-${String(period.month + 1).padStart(2, '0')}`;
+  const label = MONTH_NAMES[period.month]
+    ? `${MONTH_NAMES[period.month]} ${period.year}`
+    : monthKey;
+  return {
+    month: period.month,
+    year: period.year,
+    monthKey,
+    label,
+  };
+}
+
+export function getCutoffMonthKeyForDateStr(
+  dateStr: string,
+  payrollCutoffDay: number,
+  fallbackMonthKey = ''
+): string {
+  const period = getCutoffPeriodForDateStr(dateStr, payrollCutoffDay);
+  if (period) return period.monthKey;
+  if (dateStr && /^\d{4}-\d{2}/.test(dateStr)) {
+    return dateStr.slice(0, 7);
+  }
+  return fallbackMonthKey;
+}
+
+export function reconcileOvertimeByMonthForCutoff(
+  overtimeByMonth: Record<string, OvertimeConfig>,
+  payrollCutoffDay: number,
+  lockedMonthKeys: Set<string> = new Set()
+): { next: Record<string, OvertimeConfig>; changed: boolean } {
+  let changed = false;
+  const result: Record<string, OvertimeConfig> = {};
+
+  Object.entries(overtimeByMonth).forEach(([key, cfg]) => {
+    result[key] = {
+      ...cfg,
+      rows: Array.isArray(cfg.rows) ? cfg.rows.map((r) => ({ ...r })) : [],
+    };
+  });
+
+  Object.entries(overtimeByMonth).forEach(([srcKey, srcCfg]) => {
+    if (lockedMonthKeys.has(srcKey) || !Array.isArray(srcCfg.rows)) return;
+
+    const keptRows: OvertimeRow[] = [];
+    srcCfg.rows.forEach((row) => {
+      if (!row.date || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+        keptRows.push(row);
+        return;
+      }
+      const targetKey = getCutoffMonthKeyForDateStr(row.date, payrollCutoffDay, srcKey);
+      if (targetKey === srcKey || lockedMonthKeys.has(targetKey)) {
+        keptRows.push(row);
+        return;
+      }
+
+      changed = true;
+      const existingTarget = result[targetKey] ?? {
+        enabled: true,
+        useAutoHourlyRate: srcCfg.useAutoHourlyRate,
+        includeFixedAllowancesInBase: false,
+        customHourlyRate: srcCfg.customHourlyRate,
+        rows: [],
+      };
+      const alreadyExists = existingTarget.rows.some((r) => r.id === row.id);
+      if (!alreadyExists) {
+        existingTarget.rows = [...existingTarget.rows, { ...row }].sort((a, b) =>
+          (a.date || '').localeCompare(b.date || '')
+        );
+      }
+      existingTarget.enabled = true;
+      result[targetKey] = existingTarget;
+    });
+
+    if (keptRows.length !== srcCfg.rows.length) {
+      result[srcKey] = {
+        ...result[srcKey],
+        rows: keptRows,
+      };
+    }
+  });
+
+  return changed ? { next: result, changed: true } : { next: overtimeByMonth, changed: false };
+}
+
+export function calculateProratedAllowance(
+  fullMonthlyAmount: number,
+  attendedDays: number,
+  divisorDays: number
+): number {
+  const safeFull = Math.max(0, fullMonthlyAmount);
+  const safeDiv = Math.max(1, divisorDays || 22);
+  const safeAttended = Math.max(0, Math.min(safeDiv, attendedDays));
+  return Math.round((safeAttended / safeDiv) * safeFull);
+}
+
 export function calculateDailyWage(
   baseSalary: number,
   fixedSalaryAndAllowances: number,
-  basis: DeductionItem['basis'] = 'gaji_pokok',
-  workDaysPerMonth = 21
+  basis: DeductionItem['basis'] = 'gaji_dan_transport',
+  workDaysPerMonth = 21,
+  explicitBasisAmount?: number
 ): number {
   const basisAmount =
-    basis === 'gaji_tetap' ? fixedSalaryAndAllowances : baseSalary;
+    typeof explicitBasisAmount === 'number' && Number.isFinite(explicitBasisAmount)
+      ? Math.max(0, explicitBasisAmount)
+      : basis === 'gaji_tetap' || basis === 'gaji_dan_transport'
+      ? fixedSalaryAndAllowances
+      : baseSalary;
   const safeDivisor =
     Number.isFinite(workDaysPerMonth) && workDaysPerMonth > 0
       ? workDaysPerMonth
@@ -636,13 +999,18 @@ export function calculateDeductionAmount(
   if (deduction.type === 'absence_daily') {
     const days = Math.max(0, deduction.absenceDays ?? 0);
     if (days <= 0) return 0;
-    const dailyWage = calculateDailyWage(
-      baseSalary,
-      fixedSalaryAndAllowances,
-      deduction.basis,
-      deduction.workDaysPerMonth ?? 21
-    );
-    return Math.max(0, Math.round(dailyWage * days));
+    const basisAmount =
+      typeof deduction.absenceBasisAmount === 'number' &&
+      Number.isFinite(deduction.absenceBasisAmount)
+        ? Math.max(0, deduction.absenceBasisAmount)
+        : deduction.basis === 'gaji_tetap' || deduction.basis === 'gaji_dan_transport'
+        ? fixedSalaryAndAllowances
+        : baseSalary;
+    const rawDivisor = deduction.workDaysPerMonth ?? 21;
+    const safeDivisor =
+      Number.isFinite(rawDivisor) && rawDivisor > 0 ? rawDivisor : 21;
+    if (basisAmount <= 0) return 0;
+    return Math.max(0, Math.round((basisAmount * days) / safeDivisor));
   }
   if (deduction.type === 'fixed') {
     return Math.max(0, Math.round(deduction.value));
@@ -650,7 +1018,7 @@ export function calculateDeductionAmount(
   const rawBasis =
     deduction.basis === 'gaji_pokok'
       ? baseSalary
-      : deduction.basis === 'gaji_tetap'
+      : deduction.basis === 'gaji_tetap' || deduction.basis === 'gaji_dan_transport'
       ? fixedSalaryAndAllowances
       : taxableBruto;
 
@@ -742,12 +1110,9 @@ export function exportMonthlyCSV(
 
   const csvContent = '\uFEFF' + rows.join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `ringkasan-pendapatan-${periodLabel.toLowerCase().replace(/\s+/g, '-')}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  const fileName = `ringkasan-pendapatan-${periodLabel.toLowerCase().replace(/\s+/g, '-')}.csv`;
+  void downloadBlobFile(blob, fileName, {
+    saveToDocuments: true,
+    shareTitle: `Ringkasan Pendapatan ${periodLabel}`,
+  });
 }

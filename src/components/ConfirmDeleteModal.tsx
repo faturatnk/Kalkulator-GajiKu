@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Check, HardDriveUpload, Trash2, X } from 'lucide-react';
 import { useScrollLock } from '../hooks/useScrollLock';
 
@@ -36,11 +37,11 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onCancel]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const isPrimary = tone === 'primary';
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs no-print overscroll-none"
       role="alertdialog"
@@ -54,7 +55,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
         aria-hidden="true"
       />
 
-      <div className="relative w-full max-w-md max-h-[85dvh] bg-white border border-sky-200 rounded-2xl shadow-xl flex flex-col overflow-hidden overscroll-contain">
+      <div className="relative w-full max-w-md max-h-[85dvh] bg-white border border-sky-200/80 shadow-xl rounded-2xl flex flex-col overflow-hidden overscroll-contain">
         <div
           className={`px-4 sm:px-5 py-3.5 sm:py-4 border-b border-sky-100 flex items-center justify-between gap-3 shrink-0 ${
             isPrimary ? 'bg-sky-50/60' : 'bg-rose-50/50'
@@ -118,8 +119,8 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
           <button
             type="button"
             onClick={() => {
-              onConfirm();
               onCancel();
+              onConfirm();
             }}
             className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-[13px] font-semibold text-white rounded-xl transition-colors shadow-xs ${
               isPrimary
@@ -136,6 +137,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

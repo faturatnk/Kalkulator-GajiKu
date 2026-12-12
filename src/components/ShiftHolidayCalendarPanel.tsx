@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
-  CalendarDays,
   Check,
   Clock,
   Pencil,
@@ -37,15 +37,14 @@ import {
 } from '../utils/shiftSchedule';
 import { DatePicker } from './DatePicker';
 import { MonthlyShiftCalendarGrid } from './MonthlyShiftCalendarGrid';
-import { ThemedSelect } from './ThemedSelect';
 import { useScrollLock } from '../hooks/useScrollLock';
+import { getDynamicYearOptions, useRealtimeNow } from '../hooks/useRealtimeNow';
 
 interface ShiftHolidayCalendarPanelProps {
   config: ShiftCalendarConfig;
   onChange: (next: ShiftCalendarConfig) => void;
-  selectedMonth: number;
-  selectedYear: number;
   overtimeByMonth: Record<string, OvertimeConfig>;
+  payrollCutoffDay?: number;
   onRequestConfirm: (confirm: {
     title: string;
     message: string;
@@ -56,18 +55,36 @@ interface ShiftHolidayCalendarPanelProps {
   }) => void;
 }
 
-const YEAR_OPTIONS = [2024, 2025, 2026, 2027, 2028];
-
 export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps> = ({
   config,
   onChange,
-  selectedMonth,
-  selectedYear,
   overtimeByMonth,
+  payrollCutoffDay = 1,
   onRequestConfirm,
 }) => {
-  const [viewMonth, setViewMonth] = useState<number>(selectedMonth);
-  const [viewYear, setViewYear] = useState<number>(selectedYear);
+  const today = useRealtimeNow();
+  const liveMonth = today.getMonth();
+  const liveYear = today.getFullYear();
+
+  const [viewMonth, setViewMonth] = useState<number>(() => new Date().getMonth());
+  const [viewYear, setViewYear] = useState<number>(() => new Date().getFullYear());
+  const prevLiveMonthKeyRef = useRef<string>(`${liveYear}-${liveMonth}`);
+
+  useEffect(() => {
+    const nextKey = `${liveYear}-${liveMonth}`;
+    const prevKey = prevLiveMonthKeyRef.current;
+    if (nextKey !== prevKey) {
+      const [prevY, prevM] = prevKey.split('-').map(Number);
+      if (viewYear === prevY && viewMonth === prevM) {
+        setViewMonth(liveMonth);
+        setViewYear(liveYear);
+      }
+      prevLiveMonthKeyRef.current = nextKey;
+    }
+  }, [liveMonth, liveYear, viewMonth, viewYear]);
+
+  const yearOptions = useMemo(() => getDynamicYearOptions(liveYear), [liveYear]);
+
   const [customHolidayDate, setCustomHolidayDate] = useState<string>('');
   const [customHolidayName, setCustomHolidayName] = useState<string>('');
   const [pendingShiftToApply, setPendingShiftToApply] =
@@ -78,7 +95,6 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
 
   const showShiftSelector = !config.isShiftLocked || isEditingShift;
 
-  const today = new Date();
   const currentWeekMondayStr = getMondayStr(today);
   const currentWeekSundayStr = useMemo(() => {
     const m = parseDateString(currentWeekMondayStr);
@@ -198,13 +214,17 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
 
   const handleRestoreOfficialHolidays = () => {
     const targetList = officialHolidaysForViewYear ?? ALL_OFFICIAL_HOLIDAYS;
-    const yearLabel = officialHolidaysForViewYear ? String(viewYear) : '2026–2027';
+    const yearLabel = officialHolidaysForViewYear ? String(viewYear) : '2026–2028';
 
     onRequestConfirm({
       title: `Pulihkan Libur Nasional ${yearLabel}?`,
       message: officialHolidaysForViewYear
-        ? `Daftar tanggal merah tahun ${viewYear} akan memulihkan seluruh ${targetList.length} hari Libur Nasional & Cuti Bersama ${viewYear} (SKB 3 Menteri) tanpa menghapus hari libur kustom atau tahun lainnya.`
-        : 'Daftar tanggal merah akan memulihkan seluruh hari Libur Nasional & Cuti Bersama 2026–2027 (SKB 3 Menteri) tanpa menghapus hari libur kustom Anda.',
+        ? `Daftar tanggal merah tahun ${viewYear} akan memulihkan seluruh ${targetList.length} hari Libur Nasional${
+            viewYear === 2028
+              ? ' 2028 (Kalender Nasional; Cuti Bersama dapat ditambah manual setelah SKB 3 Menteri terbit)'
+              : ` & Cuti Bersama ${viewYear} (SKB 3 Menteri)`
+          } tanpa menghapus hari libur kustom atau tahun lainnya.`
+        : 'Daftar tanggal merah akan memulihkan seluruh hari Libur Nasional & Cuti Bersama 2026–2028 tanpa menghapus hari libur kustom Anda.',
       confirmLabel: 'Ya, Pulihkan',
       tone: 'primary',
       onConfirm: () => {
@@ -223,8 +243,8 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
   return (
     <div className="space-y-6">
       {/* Header & Kontrol Shift Minggu Berjalan */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-        <div className="px-6 py-4.5 border-b border-sky-100 flex flex-wrap items-center justify-between gap-4">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <div className="px-6 py-4.5 border-b border-sky-100/80">
           <div>
             <h2 className="font-display text-[15px] font-semibold text-slate-900">
               Kalender Shift & Tanggal Merah · {MONTH_NAMES[viewMonth]} {viewYear}
@@ -232,32 +252,6 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
             <p className="text-xs text-slate-500 mt-0.5">
               Rotasi mingguan Senin–Jumat (Shift 1 → Shift 3 → Shift 2) beserta lembur akhir pekan (LS1/LS2/Libur) & deteksi tanggal merah otomatis
             </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <CalendarDays className="w-4 h-4 text-sky-600 shrink-0" />
-            <ThemedSelect
-              ariaLabel="Pilih bulan kalender"
-              popupTitle="Pilih Bulan Kalender"
-              value={String(viewMonth)}
-              onChange={(val) => setViewMonth(Number(val))}
-              options={MONTH_NAMES.map((name, idx) => ({
-                value: String(idx),
-                label: name,
-              }))}
-              className="h-9 px-3 text-xs font-medium bg-sky-50/50 hover:bg-white border border-sky-200 rounded-lg text-slate-900 focus:outline-none focus:border-sky-600 transition-colors"
-            />
-            <ThemedSelect
-              ariaLabel="Pilih tahun kalender"
-              popupTitle="Pilih Tahun Kalender"
-              value={String(viewYear)}
-              onChange={(val) => setViewYear(Number(val))}
-              options={YEAR_OPTIONS.map((yr) => ({
-                value: String(yr),
-                label: String(yr),
-              }))}
-              className="h-9 px-3 text-xs font-mono font-medium tabular-nums bg-sky-50/50 hover:bg-white border border-sky-200 rounded-lg text-slate-900 focus:outline-none focus:border-sky-600 transition-colors"
-            />
           </div>
         </div>
 
@@ -389,23 +383,31 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
         viewYear={viewYear}
         shiftCalendar={config}
         overtimeByMonth={overtimeByMonth}
+        payrollCutoffDay={payrollCutoffDay}
         allowQuickAdd={false}
+        onChangeMonth={setViewMonth}
+        onChangeYear={setViewYear}
+        yearOptions={yearOptions}
         onSelectToday={() => {
-          setViewMonth(today.getMonth());
-          setViewYear(today.getFullYear());
+          const now = new Date();
+          setViewMonth(now.getMonth());
+          setViewYear(now.getFullYear());
         }}
       />
 
       {/* Daftar Hari Libur Nasional & Tambah Libur Kustom */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Jadwal Tanggal Merah {viewYear} ({holidaysInViewYear.length} hari)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Acuan resmi Libur Nasional &amp; Cuti Bersama{' '}
-              {officialHolidaysForViewYear ? viewYear : '2026–2027'} (SKB 3 Menteri)
+              {viewYear === 2028
+                ? 'Acuan Kalender Nasional 2028 (Cuti Bersama menyusul SKB 3 Menteri)'
+                : `Acuan resmi Libur Nasional & Cuti Bersama ${
+                    officialHolidaysForViewYear ? viewYear : '2026–2028'
+                  } (SKB 3 Menteri)`}
             </p>
           </div>
 
@@ -418,7 +420,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
             <span>
               {officialHolidaysForViewYear
                 ? `Pulihkan Libur Resmi ${viewYear}`
-                : 'Pulihkan Libur Resmi 2026–2027'}
+                : 'Pulihkan Libur Resmi 2026–2028'}
             </span>
           </button>
         </div>
@@ -587,14 +589,16 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
         </form>
       </section>
 
-      {pendingShiftToApply && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overscroll-none"
+      {pendingShiftToApply &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overscroll-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby="apply-shift-modal-title"
         >
-          <div className="w-full max-w-sm max-h-[85dvh] bg-white border border-sky-200 rounded-2xl shadow-xl flex flex-col overflow-hidden overscroll-contain">
+          <div className="w-full max-w-sm max-h-[85dvh] bg-white border border-sky-200/80 shadow-xl rounded-2xl flex flex-col overflow-hidden overscroll-contain">
             <div className="px-4 py-3.5 bg-sky-600 text-white flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <Clock className="w-4 h-4 text-sky-100 shrink-0" />
@@ -658,7 +662,8 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

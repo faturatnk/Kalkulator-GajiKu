@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MapPin, X } from 'lucide-react';
 import { IncomeCategory, IncomeItem } from '../types/income';
 import {
@@ -95,7 +96,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
     []
   );
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const computedCommission = Math.round((salesBase * commissionPct) / 100);
   const finalAmount = inputMode === 'commission' ? computedCommission : amount;
@@ -128,14 +129,14 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-xs overscroll-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="add-income-title"
     >
-      <div className="w-full max-w-lg max-h-[85dvh] sm:max-h-[88dvh] bg-white border border-sky-200/80 rounded-2xl shadow-xl flex flex-col overflow-hidden overscroll-contain">
+      <div className="w-full max-w-lg max-h-[85dvh] sm:max-h-[88dvh] bg-white border border-sky-200/80 shadow-xl rounded-2xl flex flex-col overflow-hidden overscroll-contain">
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-sky-100 bg-sky-50/40 shrink-0">
           <h2 id="add-income-title" className="font-display text-sm sm:text-base font-semibold text-slate-900 leading-snug break-words">
             Tambah Sumber Pendapatan Baru
@@ -401,6 +402,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

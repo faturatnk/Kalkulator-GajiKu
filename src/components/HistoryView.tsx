@@ -10,25 +10,59 @@ import {
   Plus,
   Wallet,
 } from 'lucide-react';
-import { MonthlySnapshot, PayslipProfile } from '../types/income';
+import {
+  AppTab,
+  HrComparisonHistoryRecord,
+  MonthlySnapshot,
+  PayslipProfile,
+} from '../types/income';
 import { formatCompactIDR, formatIDR } from '../utils/formatters';
+import { formatLastBackupSummary } from '../utils/autoBackupFile';
+import { downloadBlobFile } from '../utils/nativeFileDownload';
 import { MonthDetailModal } from './MonthDetailModal';
 import { MonthMutationReceipt } from './MonthMutationReceipt';
+import {
+  OnboardingFlowEmptyState,
+  WorkflowCompletionState,
+} from './OnboardingFlowEmptyState';
 
 interface HistoryViewProps {
   snapshots: MonthlySnapshot[];
   currentSnapshot: MonthlySnapshot;
   payslipProfile: PayslipProfile;
+  hrComparisonsByMonth?: Record<string, HrComparisonHistoryRecord>;
+  payrollCutoffDay?: number;
+  focusMonthKey?: string | null;
   compactNumbers?: boolean;
   isDetailLocked?: boolean;
   isDetailLockActive?: boolean;
   onRequestUnlockDetail?: (onSuccess?: () => void) => void;
   onLockDetail?: () => void;
   onSaveCurrentSnapshot: () => void;
+  onEditSnapshot: (snapshot: MonthlySnapshot) => void;
+  onEditUnsavedActive: () => void;
   onDeleteSnapshot: (id: string) => void;
   onExportBackup: () => void;
   onRequestRestoreBackup: (rawData: unknown, fileName: string) => void;
   onDownloadedPDF: (label: string) => void;
+  onSharedImage?: (label: string, mode: 'shared' | 'downloaded') => void;
+  onOpenComparison?: (monthKey: string) => void;
+  onExportComparisonPDF?: (
+    record: HrComparisonHistoryRecord,
+    snapshot: MonthlySnapshot
+  ) => void;
+  onShareComparisonImage?: (
+    record: HrComparisonHistoryRecord,
+    snapshot: MonthlySnapshot
+  ) => Promise<void> | void;
+  onNavigateTab?: (tab: AppTab, targetElementId?: string) => void;
+  isDemoMode?: boolean;
+  onLoadDemoSample?: () => void;
+  onClearDemoSample?: () => void;
+  workflowCompletion?: WorkflowCompletionState;
+  lastBackupAt?: string;
+  autoBackupOnArchive?: boolean;
+  linkedBackupFileName?: string | null;
 }
 
 interface ListedMonth {
@@ -45,16 +79,33 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   snapshots,
   currentSnapshot,
   payslipProfile,
+  hrComparisonsByMonth = {},
+  payrollCutoffDay = 1,
+  focusMonthKey,
   compactNumbers = false,
   isDetailLocked = false,
   isDetailLockActive = false,
   onRequestUnlockDetail,
   onLockDetail,
   onSaveCurrentSnapshot,
+  onEditSnapshot,
+  onEditUnsavedActive,
   onDeleteSnapshot,
   onExportBackup,
   onRequestRestoreBackup,
   onDownloadedPDF,
+  onSharedImage,
+  onOpenComparison,
+  onExportComparisonPDF,
+  onShareComparisonImage,
+  onNavigateTab,
+  isDemoMode = false,
+  onLoadDemoSample,
+  onClearDemoSample,
+  workflowCompletion,
+  lastBackupAt,
+  autoBackupOnArchive = false,
+  linkedBackupFileName = null,
 }) => {
   const [modalEntry, setModalEntry] = useState<ListedMonth | null>(null);
   const [selectedDesktopKey, setSelectedDesktopKey] = useState<string | null>(null);
@@ -97,6 +148,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       ].sort((a, b) => b.snapshot.monthKey.localeCompare(a.snapshot.monthKey)),
     [hasSavedCurrent, currentSnapshot, savedSorted]
   );
+
+  useEffect(() => {
+    if (!focusMonthKey) return;
+    const match = listEntries.find(
+      (entry) => entry.snapshot.monthKey === focusMonthKey
+    );
+    if (match) {
+      setSelectedDesktopKey(getEntryKey(match));
+    }
+  }, [focusMonthKey, listEntries]);
 
   const availableYears = useMemo(() => {
     const set = new Set<string>();
@@ -184,51 +245,52 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   };
 
   const handleExportRecapCSV = () => {
-    const escapeCSV = (val: string) => `"${val.replace(/"/g, '""')}"`;
-    const header = [
-      'Periode',
-      'Status',
-      'Pendapatan Bruto (IDR)',
-      'Upah Lembur (IDR)',
-      'Bonus & Lainnya (IDR)',
-      'Total Potongan & Pajak (IDR)',
-      'Pendapatan Bersih Netto (IDR)',
-    ]
-      .map(escapeCSV)
-      .join(',');
-
-    const dataRows = listEntries.map((entry) => {
-      const { snapshot, isUnsavedActive, isCurrentPeriod } = entry;
-      const status = isUnsavedActive
-        ? 'Periode aktif (belum diarsipkan)'
-        : isCurrentPeriod
-        ? 'Periode aktif (tersimpan)'
-        : 'Tersimpan';
-
-      return [
-        snapshot.label,
-        status,
-        String(snapshot.bruto),
-        String(snapshot.overtimeTotal),
-        String(snapshot.bonusTotal),
-        String(snapshot.deductions),
-        String(snapshot.netto),
+    setRestoreError(null);
+    try {
+      const escapeCSV = (val: string) => `"${val.replace(/"/g, '""')}"`;
+      const header = [
+        'Periode',
+        'Status',
+        'Pendapatan Bruto (IDR)',
+        'Upah Lembur (IDR)',
+        'Bonus & Lainnya (IDR)',
+        'Total Potongan & Pajak (IDR)',
+        'Pendapatan Bersih Netto (IDR)',
       ]
         .map(escapeCSV)
         .join(',');
-    });
 
-    const csvContent = '\uFEFF' + [header, ...dataRows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    link.download = `rekap-gaji-per-bulan-${dateStamp}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+      const dataRows = listEntries.map((entry) => {
+        const { snapshot, isUnsavedActive, isCurrentPeriod } = entry;
+        const status = isUnsavedActive
+          ? 'Periode aktif (belum diarsipkan)'
+          : isCurrentPeriod
+          ? 'Periode aktif (tersimpan)'
+          : 'Tersimpan';
+
+        return [
+          snapshot.label,
+          status,
+          String(snapshot.bruto),
+          String(snapshot.overtimeTotal),
+          String(snapshot.bonusTotal),
+          String(snapshot.deductions),
+          String(snapshot.netto),
+        ]
+          .map(escapeCSV)
+          .join(',');
+      });
+
+      const csvContent = '\uFEFF' + [header, ...dataRows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      void downloadBlobFile(blob, `rekap-gaji-per-bulan-${dateStamp}.csv`, {
+        saveToDocuments: true,
+        shareTitle: 'Rekap Gaji Per Bulan (CSV)',
+      });
+    } catch {
+      setRestoreError('Gagal mengekspor rekap CSV bulanan. Silakan coba lagi.');
+    }
   };
 
   const handleRestoreFileChange = async (
@@ -252,8 +314,33 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {/* Panduan Alur & Contoh Data Uji Coba saat belum ada arsip bulanan tersimpan */}
+      {snapshots.length === 0 && (
+        <OnboardingFlowEmptyState
+          title="Belum Ada Arsip Riwayat Gaji Bulanan"
+          description="Periode berjalan saat ini ditampilkan sementara di daftar di bawah. Arsipkan bulan saat gajian agar tren dan slip PDF tiap bulan tersimpan permanen."
+          completion={
+            workflowCompletion ?? {
+              hasBaseSalary: currentSnapshot.bruto > 0,
+              hasOvertime: currentSnapshot.overtimeTotal > 0,
+              hasHrComparison: Object.keys(hrComparisonsByMonth).length > 0,
+              hasHistorySnapshots: false,
+            }
+          }
+          onNavigateTab={onNavigateTab}
+          primaryAction={{
+            label: `Simpan ${currentSnapshot.label}`,
+            onClick: onSaveCurrentSnapshot,
+          }}
+          isDemoMode={isDemoMode}
+          onLoadDemoSample={onLoadDemoSample}
+          onClearDemoSample={onClearDemoSample}
+          compact
+        />
+      )}
+
       {/* Baris Filter Tahun & Simpan Bulan + Strip Rata-rata Bersih ala m-Banking */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
         <div className="px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
           {/* Filter Tahun */}
           <div
@@ -306,12 +393,21 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
           </button>
         </div>
 
-        {/* Strip Rata-rata Bersih */}
+        {/* Strip Rata-rata Bersih & Info Auto-Cutoff */}
         <div className="px-4 sm:px-6 py-3 bg-sky-50/65 border-t border-sky-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-slate-600">
-            Rata-rata Bersih{' '}
-            <span className="text-slate-400">({filteredEntries.length} bln)</span>
-          </span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <span className="font-medium text-slate-600">
+              Rata-rata Bersih{' '}
+              <span className="text-slate-400">({filteredEntries.length} bln)</span>
+            </span>
+            <span className="text-[11px] text-sky-700">
+              · Tersimpan otomatis tiap lewat cutoff (
+              {payrollCutoffDay <= 1
+                ? 'akhir bulan'
+                : `tgl ${payrollCutoffDay - 1}`}
+              )
+            </span>
+          </div>
           <span className="font-mono font-bold text-slate-900 tabular-nums">
             {formatIDR(avgNetto)} / bln
           </span>
@@ -321,7 +417,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       {/* Master-Detail Mutasi Bulanan: List Bersih (Mobile & Kiri Desktop) + Resi Detail (Kanan Desktop) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Daftar Mutasi Bulanan */}
-        <section className="lg:col-span-6 bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
+        <section className="lg:col-span-6 bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
           {groupedByYear.length === 0 ? (
             <div className="px-4 sm:px-6 py-10 text-center text-xs text-slate-500">
               Belum ada data mutasi untuk periode ini.
@@ -350,6 +446,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         desktopSelectedEntry &&
                         getEntryKey(desktopSelectedEntry) === entryKey;
 
+                      const hrRec = hrComparisonsByMonth[snapshot.monthKey];
+                      const hrMatched =
+                        hrRec &&
+                        hrRec.nettoDiff === 0 &&
+                        hrRec.discrepancyCount === 0;
+                      const hrDiffStr = hrRec
+                        ? hrRec.nettoDiff === 0
+                          ? `${hrRec.discrepancyCount} komponen beda`
+                          : `${hrRec.nettoDiff > 0 ? '+' : '-'}${formatCompactIDR(
+                              Math.abs(hrRec.nettoDiff)
+                            )}`
+                        : '';
+
                       return (
                         <button
                           key={entryKey}
@@ -357,8 +466,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                           onClick={() => handleSelectMutationRow(entry)}
                           className={`w-full text-left px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 transition-colors ${
                             isDesktopSelected
-                              ? 'bg-sky-50/70 lg:bg-sky-50/90 hover:bg-sky-100/60'
-                              : 'bg-white hover:bg-sky-50/55 active:bg-sky-50/80'
+                              ? 'bg-sky-50/75 lg:bg-sky-50/90 hover:bg-sky-100/60'
+                              : 'bg-white/40 hover:bg-sky-50/60 active:bg-sky-50/80'
                           }`}
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -389,7 +498,27 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                                 {snapshot.deductions > 0
                                   ? `-${formatCompactIDR(snapshot.deductions)}`
                                   : formatCompactIDR(0)}
-                                {isUnsavedActive ? ' · Belum disimpan' : ''}
+                                {isUnsavedActive
+                                  ? ' · Belum disimpan'
+                                  : snapshot.isAutoSaved
+                                  ? ' · Auto cutoff'
+                                  : ''}
+                                {hrRec && (
+                                  <span
+                                    className={`font-semibold ${
+                                      hrMatched
+                                        ? 'text-emerald-700'
+                                        : hrRec.nettoDiff < 0
+                                        ? 'text-rose-600'
+                                        : 'text-sky-700'
+                                    }`}
+                                  >
+                                    {' · '}
+                                    {hrMatched
+                                      ? 'Slip HR: Cocok'
+                                      : `Slip HR: Selisih ${hrDiffStr}`}
+                                  </span>
+                                )}
                               </p>
                             </div>
                           </div>
@@ -421,7 +550,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </section>
 
         {/* Panel Kanan (Desktop Only): Resi Rincian Mutasi Terpilih */}
-        <section className="hidden lg:block lg:col-span-6 min-w-0 bg-white border border-sky-200/70 rounded-2xl overflow-hidden lg:sticky lg:top-24">
+        <section className="hidden lg:block lg:col-span-6 min-w-0 bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden lg:sticky lg:top-24">
           {desktopSelectedEntry ? (
             isDetailLocked ? (
               <div className="p-8 text-center space-y-4">
@@ -459,13 +588,22 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     <p className="text-xs text-slate-500 mt-0.5 leading-snug break-words">
                       {desktopSelectedEntry.isUnsavedActive
                         ? 'Periode aktif saat ini (belum diarsipkan)'
-                        : `Tersimpan pada ${new Intl.DateTimeFormat('id-ID', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric',
-                          }).format(
-                            new Date(desktopSelectedEntry.snapshot.savedAt)
-                          )}`}
+                        : `${
+                            desktopSelectedEntry.snapshot.isAutoSaved
+                              ? 'Tersimpan otomatis setelah cutoff pada '
+                              : 'Tersimpan pada '
+                          }${(() => {
+                            const d = desktopSelectedEntry.snapshot.savedAt
+                              ? new Date(desktopSelectedEntry.snapshot.savedAt)
+                              : null;
+                            return d && !Number.isNaN(d.getTime())
+                              ? new Intl.DateTimeFormat('id-ID', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                }).format(d)
+                              : '-';
+                          })()}`}
                     </p>
                   </div>
 
@@ -486,7 +624,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     snapshot={desktopSelectedEntry.snapshot}
                     isUnsavedActive={desktopSelectedEntry.isUnsavedActive}
                     payslipProfile={payslipProfile}
+                    hrComparison={
+                      hrComparisonsByMonth[desktopSelectedEntry.snapshot.monthKey]
+                    }
+                    onOpenComparison={onOpenComparison}
+                    onExportComparisonPDF={onExportComparisonPDF}
+                    onShareComparisonImage={onShareComparisonImage}
                     onDownloadedPDF={onDownloadedPDF}
+                    onSharedImage={onSharedImage}
+                    onEdit={() =>
+                      desktopSelectedEntry.isUnsavedActive
+                        ? onEditUnsavedActive()
+                        : onEditSnapshot(desktopSelectedEntry.snapshot)
+                    }
                     onDelete={
                       !desktopSelectedEntry.isUnsavedActive
                         ? () => onDeleteSnapshot(desktopSelectedEntry.snapshot.id)
@@ -506,7 +656,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       {/* Grafik Tren Bruto vs Bersih (Selalu Ditampilkan) */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
         <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BarChart3 className="w-4 h-4 text-sky-700 shrink-0" />
@@ -578,14 +728,24 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </section>
 
       {/* Cadangkan, Pulihkan & Ekspor Data (Paling Bawah) */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40">
-          <h3 className="font-display text-[15px] font-semibold text-slate-900">
-            Cadangkan &amp; Ekspor
-          </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Unduh rekap CSV untuk Excel atau buat file backup agar seluruh riwayat aman
-          </p>
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-[15px] font-semibold text-slate-900">
+              Cadangkan &amp; Ekspor
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Terakhir dicadangkan:{' '}
+              <span className="font-semibold text-slate-700">
+                {formatLastBackupSummary(lastBackupAt)}
+              </span>
+              {linkedBackupFileName
+                ? ` · Auto-sync: ${linkedBackupFileName}`
+                : autoBackupOnArchive
+                ? ' · Auto-backup aktif saat arsip bulan'
+                : ''}
+            </p>
+          </div>
         </div>
 
         <div className="p-4 sm:p-6 space-y-3">
@@ -646,9 +806,26 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         snapshot={isDetailLocked ? null : modalEntry?.snapshot ?? null}
         isUnsavedActive={modalEntry?.isUnsavedActive}
         payslipProfile={payslipProfile}
+        hrComparison={
+          modalEntry
+            ? hrComparisonsByMonth[modalEntry.snapshot.monthKey]
+            : undefined
+        }
+        onOpenComparison={onOpenComparison}
+        onExportComparisonPDF={onExportComparisonPDF}
+        onShareComparisonImage={onShareComparisonImage}
         onClose={() => setModalEntry(null)}
+        onEdit={
+          modalEntry
+            ? () =>
+                modalEntry.isUnsavedActive
+                  ? onEditUnsavedActive()
+                  : onEditSnapshot(modalEntry.snapshot)
+            : undefined
+        }
         onDelete={onDeleteSnapshot}
         onDownloadedPDF={onDownloadedPDF}
+        onSharedImage={onSharedImage}
       />
     </div>
   );

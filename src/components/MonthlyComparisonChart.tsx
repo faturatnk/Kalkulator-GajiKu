@@ -199,8 +199,8 @@ export const MonthlyComparisonChart: React.FC<MonthlyComparisonChartProps> = ({
       </div>
 
       <div className="p-5 sm:p-6">
-        <div className="w-full h-[270px] sm:h-[300px]">
-          <ResponsiveContainer width="100%" height="100%">
+        <div className="w-full h-[270px] sm:h-[300px] select-none [&_*]:outline-none">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
             <BarChart
               data={chartData}
               margin={{ top: 10, right: 8, left: 4, bottom: 4 }}

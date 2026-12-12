@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <defs>
-    <linearGradient id="kasgaji-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+    <linearGradient id="kalkulator-gajiku-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#0EA5E9" />
       <stop offset="50%" stop-color="#0284C7" />
       <stop offset="100%" stop-color="#0891B2" />
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#kasgaji-bg)" />
+  <rect width="512" height="512" rx="112" fill="url(#kalkulator-gajiku-bg)" />
   <rect x="96" y="136" width="320" height="240" rx="48" stroke="#FFFFFF" stroke-width="32" />
   <path d="M96 212H416" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" />
   <path d="M168 296H268" stroke="#FFFFFF" stroke-width="32" stroke-linecap="round" />

@@ -4,9 +4,14 @@ import {
   ChevronUp,
   Download,
   FileDown,
+  Image,
+  Pencil,
+  Scale,
+  Share2,
   Trash2,
 } from 'lucide-react';
 import {
+  HrComparisonHistoryRecord,
   IncomeCategory,
   MonthlySnapshot,
   PayslipProfile,
@@ -23,6 +28,7 @@ import {
   getPPh21TERInfo,
 } from '../utils/formatters';
 import { exportPayslipPDF } from '../utils/payslipPdf';
+import { shareOrDownloadPayslipImage } from '../utils/payslipImage';
 import { ResponsiveTableWrapper } from './ResponsiveTableWrapper';
 
 const CATEGORY_ORDER: IncomeCategory[] = [
@@ -38,7 +44,19 @@ interface MonthMutationReceiptProps {
   snapshot: MonthlySnapshot;
   isUnsavedActive?: boolean;
   payslipProfile: PayslipProfile;
+  hrComparison?: HrComparisonHistoryRecord;
+  onOpenComparison?: (monthKey: string) => void;
+  onExportComparisonPDF?: (
+    record: HrComparisonHistoryRecord,
+    snapshot: MonthlySnapshot
+  ) => void;
+  onShareComparisonImage?: (
+    record: HrComparisonHistoryRecord,
+    snapshot: MonthlySnapshot
+  ) => Promise<void> | void;
   onDownloadedPDF: (label: string) => void;
+  onSharedImage?: (label: string, mode: 'shared' | 'downloaded') => void;
+  onEdit?: () => void;
   onDelete?: () => void;
   showInlineActions?: boolean;
 }
@@ -47,11 +65,20 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
   snapshot,
   isUnsavedActive = false,
   payslipProfile,
+  hrComparison,
+  onOpenComparison,
+  onExportComparisonPDF,
+  onShareComparisonImage,
   onDownloadedPDF,
+  onSharedImage,
+  onEdit,
   onDelete,
   showInlineActions = true,
 }) => {
   const [showOvertimeTable, setShowOvertimeTable] = useState(false);
+  const [isSharingImage, setIsSharingImage] = useState(false);
+  const [isSharingCompImage, setIsSharingCompImage] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const hasItemizedData =
     Array.isArray(snapshot.items) &&
@@ -81,7 +108,16 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
     )
     .reduce((sum, i) => sum + i.amount, 0);
 
-  const fixedBase = snapshot.byCategory.gaji + snapshot.byCategory.tunjangan;
+  const safeByCategory = {
+    gaji: snapshot.byCategory?.gaji ?? 0,
+    tunjangan: snapshot.byCategory?.tunjangan ?? 0,
+    tunjangan_perusahaan: snapshot.byCategory?.tunjangan_perusahaan ?? 0,
+    lembur: snapshot.byCategory?.lembur ?? 0,
+    bonus: snapshot.byCategory?.bonus ?? 0,
+    lainnya: snapshot.byCategory?.lainnya ?? 0,
+  };
+
+  const fixedBase = safeByCategory.gaji + safeByCategory.tunjangan;
   const taxableBruto = snapshot.taxableBruto ?? snapshot.bruto;
 
   const overtimeResult = snapshot.overtimeConfig
@@ -100,38 +136,86 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
   const handleDownloadPDF = () => {
     if (!snapshot.items || !snapshot.deductionItems || !snapshot.overtimeConfig)
       return;
-    exportPayslipPDF({
-      periodLabel: snapshot.label,
-      monthKey: snapshot.monthKey,
-      profile: payslipProfile,
-      items: snapshot.items,
-      deductions: snapshot.deductionItems,
-      overtimeConfig: snapshot.overtimeConfig,
-      byCategory: snapshot.byCategory,
-      baseSalary,
-      fixedAllowances,
-      fixedBase,
-      totalBruto: snapshot.bruto,
-      taxableBruto,
-      totalDeductions: snapshot.deductions,
-      totalNetto: snapshot.netto,
-    });
-    onDownloadedPDF(snapshot.label);
+    setActionError(null);
+    try {
+      exportPayslipPDF({
+        periodLabel: snapshot.label,
+        monthKey: snapshot.monthKey,
+        profile: payslipProfile,
+        items: snapshot.items,
+        deductions: snapshot.deductionItems,
+        overtimeConfig: snapshot.overtimeConfig,
+        byCategory: safeByCategory,
+        baseSalary,
+        fixedAllowances,
+        fixedBase,
+        totalBruto: snapshot.bruto,
+        taxableBruto,
+        totalDeductions: snapshot.deductions,
+        totalNetto: snapshot.netto,
+      });
+      onDownloadedPDF(snapshot.label);
+    } catch {
+      setActionError('Gagal mengunduh PDF slip gaji. Silakan coba lagi.');
+    }
+  };
+
+  const handleShareImage = async () => {
+    if (
+      isSharingImage ||
+      !snapshot.items ||
+      !snapshot.deductionItems ||
+      !snapshot.overtimeConfig
+    ) {
+      return;
+    }
+    setActionError(null);
+    setIsSharingImage(true);
+    try {
+      const mode = await shareOrDownloadPayslipImage({
+        periodLabel: snapshot.label,
+        monthKey: snapshot.monthKey,
+        profile: payslipProfile,
+        items: snapshot.items,
+        deductions: snapshot.deductionItems,
+        overtimeConfig: snapshot.overtimeConfig,
+        byCategory: safeByCategory,
+        baseSalary,
+        fixedAllowances,
+        fixedBase,
+        totalBruto: snapshot.bruto,
+        taxableBruto,
+        totalDeductions: snapshot.deductions,
+        totalNetto: snapshot.netto,
+      });
+      if (mode !== 'cancelled') {
+        onSharedImage?.(snapshot.label, mode);
+      }
+    } catch {
+      setActionError('Gagal menyiapkan gambar slip gaji (.png). Silakan coba lagi.');
+    } finally {
+      setIsSharingImage(false);
+    }
   };
 
   const handleDownloadCSV = () => {
     if (!snapshot.items || !snapshot.deductionItems) return;
-    exportMonthlyCSV(
-      snapshot.label,
-      snapshot.items,
-      snapshot.deductionItems,
-      baseSalary,
-      fixedBase,
-      snapshot.bruto,
-      taxableBruto,
-      snapshot.deductions,
-      snapshot.netto
-    );
+    setActionError(null);
+    try {
+      exportMonthlyCSV(
+        snapshot.label,
+        snapshot.items,
+        snapshot.deductionItems,
+        baseSalary,
+        fixedBase,
+        snapshot.bruto,
+        taxableBruto,
+        snapshot.deductions,
+        snapshot.netto
+      );
+    } catch {
+      setActionError('Gagal mengekspor data CSV bulan ini. Silakan coba lagi.');
+    }
   };
 
   return (
@@ -149,7 +233,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                   {item.name}
                 </p>
                 <p className="text-[11px] text-slate-400">
-                  {CATEGORY_LABELS[item.category]}
+                  {CATEGORY_LABELS[item.category] ?? item.category}
                 </p>
               </div>
               <span className="font-mono font-semibold text-emerald-700 tabular-nums whitespace-nowrap shrink-0">
@@ -208,7 +292,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
       ) : (
         <div className="divide-y divide-sky-100/80 text-[13px] sm:text-[13.5px]">
           {CATEGORY_ORDER.map((cat) => {
-            const val = snapshot.byCategory[cat] ?? 0;
+            const val = safeByCategory[cat] ?? 0;
             if (val === 0 && cat === 'tunjangan_perusahaan') return null;
             return (
               <div
@@ -216,7 +300,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                 className="py-2.5 flex items-center justify-between gap-4"
               >
                 <span className="text-slate-700 font-medium">
-                  {CATEGORY_LABELS[cat]}
+                  {CATEGORY_LABELS[cat] ?? cat}
                 </span>
                 <span className="font-mono font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
                   +{formatIDR(val)}
@@ -254,44 +338,186 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
             {formatIDR(snapshot.netto)}
           </span>
         </div>
+
+        {/* Status Rekonsiliasi Slip HR Per Bulan (jika pernah dibandingkan) */}
+        {hrComparison && (() => {
+          const isMatched =
+            hrComparison.nettoDiff === 0 && hrComparison.discrepancyCount === 0;
+          const isNegative = hrComparison.nettoDiff < 0;
+          const signedDiffStr =
+            hrComparison.nettoDiff === 0
+              ? formatIDR(0)
+              : `${hrComparison.nettoDiff > 0 ? '+' : '-'}${formatIDR(
+                  Math.abs(hrComparison.nettoDiff)
+                )}`;
+
+          return (
+            <div
+              className={`px-3.5 py-3 rounded-xl border space-y-2.5 ${
+                isMatched
+                  ? 'bg-emerald-50/60 border-emerald-200/80'
+                  : isNegative
+                  ? 'bg-rose-50/60 border-rose-200/80'
+                  : 'bg-sky-50/60 border-sky-200/80'
+              }`}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-slate-900">
+                    Rekonsiliasi Slip HR ·{' '}
+                    <span
+                      className={
+                        isMatched
+                          ? 'text-emerald-700'
+                          : isNegative
+                          ? 'text-rose-700'
+                          : 'text-sky-700'
+                      }
+                    >
+                      {isMatched
+                        ? 'Cocok 100%'
+                        : hrComparison.nettoDiff === 0
+                        ? `${hrComparison.discrepancyCount} komponen selisih`
+                        : `Selisih ${signedDiffStr}`}
+                    </span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                    {hrComparison.hrData.fileName} · HR Netto{' '}
+                    <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                      {formatIDR(hrComparison.hrNetto)}
+                    </span>
+                  </p>
+                </div>
+
+                {onOpenComparison && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenComparison(snapshot.monthKey)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Scale className="w-3 h-3 text-sky-600" />
+                    <span>Buka Bandingkan</span>
+                  </button>
+                )}
+              </div>
+
+              {(onExportComparisonPDF || onShareComparisonImage) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/60">
+                  {onExportComparisonPDF && (
+                    <button
+                      type="button"
+                      onClick={() => onExportComparisonPDF(hrComparison, snapshot)}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] font-semibold text-sky-900 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Laporan Selisih PDF</span>
+                    </button>
+                  )}
+                  {onShareComparisonImage && (
+                    <button
+                      type="button"
+                      disabled={isSharingCompImage}
+                      onClick={async () => {
+                        if (isSharingCompImage) return;
+                        setIsSharingCompImage(true);
+                        try {
+                          await onShareComparisonImage(hrComparison, snapshot);
+                        } finally {
+                          setIsSharingCompImage(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] font-semibold text-sky-900 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>
+                        {isSharingCompImage ? 'Membuat...' : 'Gambar Selisih'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* Aksi Resi Inline (Desktop Split Panel) */}
-      {showInlineActions &&
-        (hasItemizedData || (!isUnsavedActive && onDelete)) && (
-          <div className="pt-2 flex flex-wrap items-center justify-between gap-2.5">
-            {hasItemizedData && (
-              <div className="flex-1 grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleDownloadPDF}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-sky-700 shrink-0" />
-                  <span>Slip Gaji PDF</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadCSV}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                  <span>Ekspor CSV</span>
-                </button>
-              </div>
-            )}
+      {actionError && (
+        <div
+          role="alert"
+          className="px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700"
+        >
+          {actionError}
+        </div>
+      )}
 
-            {!isUnsavedActive && onDelete && (
+      {showInlineActions &&
+        (onEdit || hasItemizedData || (!isUnsavedActive && onDelete)) && (
+          <div className="pt-2 space-y-2.5">
+            {onEdit && (
               <button
                 type="button"
-                onClick={onDelete}
-                aria-label="Hapus arsip bulan ini"
-                title="Hapus arsip bulan ini"
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-rose-700 bg-rose-50/70 hover:bg-rose-100/80 border border-rose-200/80 rounded-xl transition-colors shrink-0"
+                onClick={onEdit}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors shadow-xs"
               >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Hapus</span>
+                <Pencil className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {isUnsavedActive
+                    ? 'Edit Data Bulan Ini'
+                    : 'Edit Data Bulanan (Potongan, Lemburan, Gaji)'}
+                </span>
               </button>
+            )}
+
+            {(hasItemizedData || (!isUnsavedActive && onDelete)) && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                {hasItemizedData && (
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={handleShareImage}
+                      disabled={isSharingImage}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
+                    >
+                      {isSharingImage ? (
+                        <Image className="w-3.5 h-3.5 text-sky-700 shrink-0 animate-pulse" />
+                      ) : (
+                        <Share2 className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                      )}
+                      <span>{isSharingImage ? 'Membuat...' : 'Bagikan Gambar'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadPDF}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      <FileDown className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+                      <span>Slip PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadCSV}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap"
+                    >
+                      <Download className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Ekspor CSV</span>
+                    </button>
+                  </div>
+                )}
+
+                {!isUnsavedActive && onDelete && (
+                  <button
+                    type="button"
+                    onClick={onDelete}
+                    aria-label="Hapus arsip bulan ini"
+                    title="Hapus arsip bulan ini"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-rose-700 bg-rose-50/70 hover:bg-rose-100/80 border border-rose-200/80 rounded-xl transition-colors shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Hapus</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

@@ -1,20 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   Calculator,
   Calendar,
   CalendarRange,
   Check,
   ChevronDown,
   Clock,
-  Eye,
-  EyeOff,
+  HardDriveDownload,
   LayoutDashboard,
   Lock,
   Menu,
+  Pencil,
   Receipt,
   RotateCcw,
+  Scale,
   Settings,
-  Settings2,
   SlidersHorizontal,
   TableProperties,
   Wallet,
@@ -24,33 +25,58 @@ import {
   AppSettings,
   AppTab,
   DeductionItem,
+  HrComparisonHistoryRecord,
+  HrPayslipData,
   IncomeCategory,
   IncomeItem,
   MonthlySnapshot,
   OvertimeConfig,
-  OvertimeRow,
   PTKPStatus,
   PayslipProfile,
+  QuickShortcutItem,
+  QuickShortcutsConfig,
   ShiftCalendarConfig,
+  SnapshotEditSession,
 } from './types/income';
+import {
+  DEFAULT_QUICK_SHORTCUTS_CONFIG,
+  sanitizeQuickShortcutsConfig,
+} from './data/shortcutsCatalog';
+import {
+  PreDemoBackupStash,
+  createDemoSampleDataset,
+} from './data/demoSample';
 import {
   DEFAULT_DEDUCTIONS,
   DEFAULT_OVERTIME_CONFIG,
   DEFAULT_SHIFT_CALENDAR,
   INITIAL_HISTORY_SNAPSHOTS,
   OFFICIAL_HOLIDAYS_2027,
+  OFFICIAL_HOLIDAYS_2028,
   PRESET_EMPLOYEE_ITEMS,
 } from './data/presets';
 import {
+  BPJS_JP_MAX_WAGE_2026,
+  BPJS_KES_MAX_WAGE,
   MONTH_NAMES,
+  OVERTIME_SHIFT_PRESETS,
   calculateCompanyBenefitAmount,
   calculateDeductionAmount,
   calculateOvertimeBreakdown,
+  calculateProratedAllowance,
   formatIDR,
+  formatShortExcelDate,
+  getActiveCutoffPeriodForDate,
+  getCutoffPeriodForDateStr,
+  getPayrollCutoffPeriodInfo,
+  hasPeriodPassedCutoff,
+  reconcileOvertimeByMonthForCutoff,
 } from './utils/formatters';
 import { getUmkDatasetForYear } from './data/umkData';
 import { getMondayStr } from './utils/shiftSchedule';
 import { BrandLogo } from './components/BrandLogo';
+import { BlueCardBackdrop } from './components/BlueCardBackdrop';
+import { SidebarTakeHomeCard } from './components/SidebarTakeHomeCard';
 import { SummaryStrip } from './components/SummaryStrip';
 import { DashboardOverview } from './components/DashboardOverview';
 import { IncomeLedgerTable } from './components/IncomeLedgerTable';
@@ -62,15 +88,43 @@ import { SalarySimulatorPanel } from './components/SalarySimulatorPanel';
 import { ShiftHolidayCalendarPanel } from './components/ShiftHolidayCalendarPanel';
 import { UmkTablePanel } from './components/UmkTablePanel';
 import { useScrollLock } from './hooks/useScrollLock';
+import { useRealtimeNow } from './hooks/useRealtimeNow';
 import { AddIncomeModal } from './components/AddIncomeModal';
 import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
 import { PayslipPreviewModal } from './components/PayslipPreviewModal';
 import { PayslipDocument } from './components/PayslipDocument';
+import { PayslipComparisonPanel } from './components/PayslipComparisonPanel';
 import { AppSettingsPanel } from './components/AppSettingsPanel';
 import { InitialSetupModal, InitialSetupResult } from './components/InitialSetupModal';
+import { WelcomeScreenModal } from './components/WelcomeScreenModal';
+import { QuickShortcutsModal } from './components/QuickShortcutsModal';
 import { PinLockOverlay } from './components/PinLockOverlay';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import {
+  AppOvertimeLineDetail,
+  NormalizedAppSource,
+  buildNormalizedAppSourceFromSnapshot,
+  computePayslipComparison,
+  reconcileHrPayslipItems,
+} from './utils/hrPayslipParser';
+import {
+  exportComparisonReportPDF,
+  shareOrDownloadComparisonReportImage,
+} from './utils/comparisonReportExport';
+import {
+  LinkedAutoBackupFileInfo,
+  formatLastBackupSummary,
+  getBackupReminderStatus,
+  getLinkedAutoBackupFileInfo,
+  pickAndLinkAutoBackupFile,
+  requestPersistentBrowserStorage,
+  supportsAutoBackupFileSync,
+  syncLinkedAutoBackupFile,
+  unlinkAutoBackupFile,
+} from './utils/autoBackupFile';
+import { App as CapacitorApp } from '@capacitor/app';
+import { downloadBlobFile, isCapacitorNative } from './utils/nativeFileDownload';
 
 interface DeleteConfirmState {
   title: string;
@@ -83,6 +137,25 @@ interface DeleteConfirmState {
 
 const STORAGE_KEY = 'kasgaji_state_v6';
 const PREV_STORAGE_KEYS = ['kasgaji_state_v5', 'kasgaji_state_v4', 'kasgaji_state_v3'];
+const HR_COMPARISON_STORAGE_KEY = 'kasgaji_hr_payslip_v1';
+const STANDALONE_SETUP_PROMPTED_KEY = 'kasgaji_standalone_setup_prompted_v1';
+const WELCOME_SEEN_KEY = 'kasgaji_welcome_seen_v11';
+
+function hasSeenWelcomeScreen(): boolean {
+  try {
+    return localStorage.getItem(WELCOME_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markWelcomeScreenSeen(): void {
+  try {
+    localStorage.setItem(WELCOME_SEEN_KEY, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const DEFAULT_PAYSLIP_PROFILE: PayslipProfile = {
   companyName: '',
@@ -99,12 +172,114 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   overtimeDivisor: 173,
   payrollCutoffDay: 1,
   workDaysPerWeek: 5,
+  includeCompanyBpjsInOut: true,
+  companyBpjsDefaultMigrated: true,
+  absenceTransportFormulaMigrated: true,
+  transportLeaveAutoMigrated: true,
+  quickShortcutsDefaultV2Migrated: true,
   pinLockEnabled: false,
   pinLockHistory: false,
   pinCode: '',
+  biometricEnabled: false,
+  biometricCredentialId: '',
   autoLockMinutes: 0,
   hasCompletedSetup: false,
+  backupReminderIntervalDays: 14,
+  autoBackupOnArchive: true,
 };
+
+const COMPANY_BPJS_INCOME_SPECS: {
+  id: string;
+  autoRule: NonNullable<IncomeItem['autoRule']>;
+  name: string;
+  notes: string;
+}[] = [
+  {
+    id: 'inc-co-bpjs-jht',
+    autoRule: 'bpjs_jht_company',
+    name: 'JHT Perusahaan (3,7%)',
+    notes: 'Tunjangan iuran JHT perusahaan 3,7% × Gaji Pokok (Standar Slip HR)',
+  },
+  {
+    id: 'inc-co-bpjs-jkk',
+    autoRule: 'bpjs_jkk_company',
+    name: 'JKK Perusahaan (0,24%)',
+    notes: 'Tunjangan iuran JKK perusahaan 0,24% × Gaji Pokok (Standar Slip HR)',
+  },
+  {
+    id: 'inc-co-bpjs-jkm',
+    autoRule: 'bpjs_jkm_company',
+    name: 'JKM Perusahaan (0,3%)',
+    notes: 'Tunjangan iuran JKM perusahaan 0,3% × Gaji Pokok (Standar Slip HR)',
+  },
+  {
+    id: 'inc-co-bpjs-jp',
+    autoRule: 'bpjs_jp_company',
+    name: 'JP Perusahaan (2%)',
+    notes: 'Tunjangan iuran JP perusahaan 2% × Gaji Pokok (Standar Slip HR)',
+  },
+  {
+    id: 'inc-co-bpjs-kes',
+    autoRule: 'bpjs_kes_company',
+    name: 'BPJS Kes C (Perusahaan 4%)',
+    notes: 'Tunjangan iuran BPJS Kesehatan perusahaan 4% × Gaji Pokok (Standar Slip HR)',
+  },
+];
+
+const COMPANY_BPJS_DEDUCTION_SPECS: DeductionItem[] = [
+  {
+    id: 'ded-co-bpjs-kes',
+    name: 'Potongan BPJS Kes 4% (Perusahaan)',
+    type: 'percentage',
+    value: 4,
+    basis: 'gaji_pokok',
+    maxWageCap: BPJS_KES_MAX_WAGE,
+    roleGroup: 'perusahaan',
+    enabled: true,
+    notes: 'Penyeimbang BPJS Kesehatan porsi perusahaan 4% (Standar Slip HR)',
+  },
+  {
+    id: 'ded-co-bpjs-jht',
+    name: 'Potongan JHT 3,7% (Perusahaan)',
+    type: 'percentage',
+    value: 3.7,
+    basis: 'gaji_pokok',
+    roleGroup: 'perusahaan',
+    enabled: true,
+    notes: 'Penyeimbang JHT porsi perusahaan 3,7% (Standar Slip HR)',
+  },
+  {
+    id: 'ded-co-bpjs-jkk',
+    name: 'Potongan JKK 0,24% (Perusahaan)',
+    type: 'percentage',
+    value: 0.24,
+    basis: 'gaji_pokok',
+    roleGroup: 'perusahaan',
+    enabled: true,
+    notes: 'Penyeimbang JKK porsi perusahaan 0,24% (Standar Slip HR)',
+  },
+  {
+    id: 'ded-co-bpjs-jkm',
+    name: 'Potongan JKM 0,3% (Perusahaan)',
+    type: 'percentage',
+    value: 0.3,
+    basis: 'gaji_pokok',
+    roleGroup: 'perusahaan',
+    enabled: true,
+    notes: 'Penyeimbang JKM porsi perusahaan 0,3% (Standar Slip HR)',
+  },
+  {
+    id: 'ded-co-bpjs-jp',
+    name: 'Potongan JP 2% (Perusahaan)',
+    type: 'percentage',
+    value: 2,
+    basis: 'gaji_pokok',
+    maxWageCap: BPJS_JP_MAX_WAGE_2026,
+    roleGroup: 'perusahaan',
+    enabled: true,
+    notes: 'Penyeimbang Jaminan Pensiun porsi perusahaan 2% (Standar Slip HR)',
+  },
+];
 
 function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
   if (!raw || typeof raw !== 'object') return DEFAULT_APP_SETTINGS;
@@ -125,15 +300,61 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
     raw.autoLockMinutes === 10
       ? raw.autoLockMinutes
       : 0;
+  const hasMigratedCompanyDefault = raw.companyBpjsDefaultMigrated === true;
+  const includeCompanyBpjsInOut = hasMigratedCompanyDefault
+    ? Boolean(raw.includeCompanyBpjsInOut)
+    : true;
+  const biometricCredentialId =
+    typeof raw.biometricCredentialId === 'string'
+      ? raw.biometricCredentialId.trim()
+      : '';
+  const biometricEnabled =
+    hasValidPin && Boolean(biometricCredentialId)
+      ? Boolean(raw.biometricEnabled)
+      : false;
+  const backupReminderIntervalDays: 0 | 7 | 14 | 30 =
+    raw.backupReminderIntervalDays === 0 ||
+    raw.backupReminderIntervalDays === 7 ||
+    raw.backupReminderIntervalDays === 14 ||
+    raw.backupReminderIntervalDays === 30
+      ? raw.backupReminderIntervalDays
+      : 14;
+  const autoBackupOnArchive =
+    typeof raw.autoBackupOnArchive === 'boolean'
+      ? raw.autoBackupOnArchive
+      : true;
   return {
     ...DEFAULT_APP_SETTINGS,
     ...raw,
     payrollCutoffDay,
+    includeCompanyBpjsInOut,
+    companyBpjsDefaultMigrated: true,
+    absenceTransportFormulaMigrated: true,
+    transportLeaveAutoMigrated: true,
+    quickShortcutsDefaultV2Migrated: true,
     pinCode: cleanedPin,
     pinLockEnabled: hasValidPin ? Boolean(raw.pinLockEnabled) : false,
     pinLockHistory: hasValidPin ? Boolean(raw.pinLockHistory) : false,
+    biometricEnabled,
+    biometricCredentialId: hasValidPin ? biometricCredentialId : '',
     autoLockMinutes,
     hasCompletedSetup: Boolean(raw.hasCompletedSetup),
+    backupReminderIntervalDays,
+    autoBackupOnArchive,
+    lastBackupAt:
+      typeof raw.lastBackupAt === 'string' && raw.lastBackupAt.trim()
+        ? raw.lastBackupAt
+        : undefined,
+    backupReminderSnoozedUntil:
+      typeof raw.backupReminderSnoozedUntil === 'string' &&
+      raw.backupReminderSnoozedUntil.trim()
+        ? raw.backupReminderSnoozedUntil
+        : undefined,
+    backupReminderBaselineAt:
+      typeof raw.backupReminderBaselineAt === 'string' &&
+      raw.backupReminderBaselineAt.trim()
+        ? raw.backupReminderBaselineAt
+        : new Date().toISOString(),
   };
 }
 
@@ -149,6 +370,36 @@ interface StoredState {
   shiftCalendar?: ShiftCalendarConfig;
   selectedWorkUmkId?: string;
   appSettings?: AppSettings;
+  quickShortcuts?: QuickShortcutsConfig;
+  autoClosedMonthKeys?: string[];
+  editingSnapshotSession?: SnapshotEditSession | null;
+  hrComparisonsByMonth?: Record<string, HrComparisonHistoryRecord>;
+  isDemoMode?: boolean;
+  preDemoStash?: PreDemoBackupStash | null;
+}
+
+function sanitizeHrComparisonsMap(
+  raw?: unknown
+): Record<string, HrComparisonHistoryRecord> {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: Record<string, HrComparisonHistoryRecord> = {};
+  Object.entries(raw as Record<string, unknown>).forEach(([mk, rec]) => {
+    if (
+      rec &&
+      typeof rec === 'object' &&
+      'hrData' in rec &&
+      (rec as HrComparisonHistoryRecord).hrData &&
+      Array.isArray((rec as HrComparisonHistoryRecord).hrData.items)
+    ) {
+      const typed = rec as HrComparisonHistoryRecord;
+      result[mk] = {
+        ...typed,
+        monthKey: typed.monthKey || mk,
+        hrData: reconcileHrPayslipItems(typed.hrData),
+      };
+    }
+  });
+  return result;
 }
 
 function sanitizeOvertimeConfig(rawOvertime?: Partial<OvertimeConfig>): OvertimeConfig {
@@ -209,10 +460,11 @@ function loadInitialState(): StoredState {
         Array.isArray(parsed.deductions) &&
         Array.isArray(parsed.snapshots)
       ) {
+        const now = new Date();
         const selectedMonth =
-          typeof parsed.selectedMonth === 'number' ? parsed.selectedMonth : 10;
+          typeof parsed.selectedMonth === 'number' ? parsed.selectedMonth : now.getMonth();
         const selectedYear =
-          typeof parsed.selectedYear === 'number' ? parsed.selectedYear : 2026;
+          typeof parsed.selectedYear === 'number' ? parsed.selectedYear : now.getFullYear();
         const activeMonthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
 
         const overtimeByMonth: Record<string, OvertimeConfig> = {};
@@ -230,6 +482,28 @@ function loadInitialState(): StoredState {
         if (!overtimeByMonth[activeMonthKey]) {
           overtimeByMonth[activeMonthKey] = migratedOvertimeConfig;
         }
+
+        const needsAbsenceFormulaMigration =
+          parsed.appSettings?.absenceTransportFormulaMigrated !== true;
+        const needsTransportLeaveAutoMigration =
+          parsed.appSettings?.transportLeaveAutoMigrated !== true;
+
+        const migratedItems = parsed.items.map((item) => {
+          if (item.category === 'tunjangan' && /transport/i.test(item.name)) {
+            return {
+              ...item,
+              fullMonthlyAmount: item.fullMonthlyAmount ?? item.amount,
+              autoCutByAbsence: true,
+              ...(needsTransportLeaveAutoMigration
+                ? {
+                    prorateByAttendance: false,
+                    extraUnattendedDays: 0,
+                  }
+                : {}),
+            };
+          }
+          return item;
+        });
 
         const migratedDeductions = parsed.deductions.map((ded) => {
           if (ded.id === 'ded-pph21' && ded.type === 'percentage') {
@@ -261,6 +535,23 @@ function loadInitialState(): StoredState {
               notes: 'Iuran Jaminan Pensiun 1% (plafon upah maks. Rp 11.086.300 per Maret 2026)',
             };
           }
+          if (ded.type === 'absence_daily') {
+            return {
+              ...ded,
+              enabled: true,
+              paidLeaveDays: ded.paidLeaveDays ?? 0,
+              ...(needsAbsenceFormulaMigration
+                ? {
+                    basis:
+                      ded.basis === 'gaji_tetap' || ded.basis === 'gaji_pokok'
+                        ? ('gaji_dan_transport' as const)
+                        : ded.basis,
+                    absenceDivisorMode:
+                      ded.absenceDivisorMode ?? ('cutoff_workdays' as const),
+                  }
+                : {}),
+            };
+          }
           return ded;
         });
 
@@ -284,19 +575,34 @@ function loadInitialState(): StoredState {
           Array.isArray(parsed.shiftCalendar.holidays)
             ? (() => {
                 const existingHolidays = parsed.shiftCalendar.holidays;
+                const existingDates = new Set(existingHolidays.map((h) => h.date));
+                let mergedHolidays = [...existingHolidays];
+
                 const has2027Official = existingHolidays.some(
                   (h) => h.date.startsWith('2027-') && h.isNational
                 );
-                let mergedHolidays = existingHolidays;
                 if (!has2027Official) {
-                  const existingDates = new Set(existingHolidays.map((h) => h.date));
                   const missing2027 = OFFICIAL_HOLIDAYS_2027.filter(
                     (h) => !existingDates.has(h.date)
                   );
                   if (missing2027.length > 0) {
-                    mergedHolidays = [...existingHolidays, ...missing2027];
+                    mergedHolidays = [...mergedHolidays, ...missing2027];
+                    missing2027.forEach((h) => existingDates.add(h.date));
                   }
                 }
+
+                const has2028Official = existingHolidays.some(
+                  (h) => h.date.startsWith('2028-') && h.isNational
+                );
+                if (!has2028Official) {
+                  const missing2028 = OFFICIAL_HOLIDAYS_2028.filter(
+                    (h) => !existingDates.has(h.date)
+                  );
+                  if (missing2028.length > 0) {
+                    mergedHolidays = [...mergedHolidays, ...missing2028];
+                  }
+                }
+
                 return {
                   shiftByDate:
                     parsed.shiftCalendar.shiftByDate &&
@@ -322,10 +628,24 @@ function loadInitialState(): StoredState {
                   )
               );
 
+        const needsQuickShortcutsV2Migration =
+          parsed.appSettings?.quickShortcutsDefaultV2Migrated !== true;
+        const sanitizedShortcuts = sanitizeQuickShortcutsConfig(
+          parsed.quickShortcuts
+        );
+        const migratedQuickShortcuts = needsQuickShortcutsV2Migration
+          ? {
+              layout: sanitizedShortcuts.layout,
+              items: DEFAULT_QUICK_SHORTCUTS_CONFIG.items.map((item) => ({
+                ...item,
+              })),
+            }
+          : sanitizedShortcuts;
+
         return {
           selectedMonth,
           selectedYear,
-          items: parsed.items,
+          items: migratedItems,
           overtimeConfig: migratedOvertimeConfig,
           overtimeByMonth,
           deductions: migratedDeductions,
@@ -342,6 +662,24 @@ function loadInitialState(): StoredState {
             ...sanitizeAppSettings(parsed.appSettings),
             hasCompletedSetup: inferredSetupDone,
           },
+          quickShortcuts: migratedQuickShortcuts,
+          autoClosedMonthKeys: Array.isArray(parsed.autoClosedMonthKeys)
+            ? parsed.autoClosedMonthKeys.filter((k): k is string => typeof k === 'string')
+            : [],
+          editingSnapshotSession:
+            parsed.editingSnapshotSession &&
+            typeof parsed.editingSnapshotSession === 'object' &&
+            parsed.editingSnapshotSession.snapshotId
+              ? parsed.editingSnapshotSession
+              : null,
+          hrComparisonsByMonth: sanitizeHrComparisonsMap(
+            parsed.hrComparisonsByMonth
+          ),
+          isDemoMode: Boolean(parsed.isDemoMode),
+          preDemoStash:
+            parsed.preDemoStash && typeof parsed.preDemoStash === 'object'
+              ? parsed.preDemoStash
+              : null,
         };
       }
     }
@@ -349,25 +687,84 @@ function loadInitialState(): StoredState {
     // Fallback to clean defaults if localStorage is unavailable or malformed
   }
 
+  const now = new Date();
+  const initialPeriod = getActiveCutoffPeriodForDate(
+    now,
+    DEFAULT_APP_SETTINGS.payrollCutoffDay
+  );
+  const initialMonth = initialPeriod.month;
+  const initialYear = initialPeriod.year;
+  const initialMonthKey = `${initialYear}-${String(initialMonth + 1).padStart(2, '0')}`;
+
   return {
-    selectedMonth: 10, // November
-    selectedYear: 2026,
+    selectedMonth: initialMonth,
+    selectedYear: initialYear,
     items: PRESET_EMPLOYEE_ITEMS,
     overtimeConfig: DEFAULT_OVERTIME_CONFIG,
-    overtimeByMonth: { '2026-11': DEFAULT_OVERTIME_CONFIG },
+    overtimeByMonth: { [initialMonthKey]: DEFAULT_OVERTIME_CONFIG },
     deductions: DEFAULT_DEDUCTIONS,
     snapshots: INITIAL_HISTORY_SNAPSHOTS,
     payslipProfile: inheritedProfile,
     shiftCalendar: DEFAULT_SHIFT_CALENDAR,
     selectedWorkUmkId: '',
     appSettings: DEFAULT_APP_SETTINGS,
+    quickShortcuts: DEFAULT_QUICK_SHORTCUTS_CONFIG,
+    autoClosedMonthKeys: [],
+    editingSnapshotSession: null,
+    hrComparisonsByMonth: {},
+    isDemoMode: false,
+    preDemoStash: null,
   };
+}
+
+const BOTTOM_SLIDE_ORDER: AppTab[] = [
+  'ringkasan',
+  'pemasukan',
+  'lembur',
+  'riwayat',
+];
+
+function getPrimarySlideIndex(tab: AppTab): number {
+  if (tab === 'ringkasan') return 0;
+  if (tab === 'pemasukan' || tab === 'potongan' || tab === 'pengaturan') return 1;
+  if (tab === 'lembur') return 2;
+  if (tab === 'riwayat') return 3;
+  return -1;
+}
+
+function isInteractiveOrHorizontalScroll(target: EventTarget | null): boolean {
+  let node = target instanceof HTMLElement ? target : null;
+  while (node && node.tagName !== 'MAIN') {
+    const tag = node.tagName;
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      tag === 'OPTION' ||
+      node.hasAttribute('data-no-tab-swipe')
+    ) {
+      return true;
+    }
+    const overflowX = window.getComputedStyle(node).overflowX;
+    if (
+      (overflowX === 'auto' || overflowX === 'scroll') &&
+      node.scrollWidth > node.clientWidth + 6
+    ) {
+      return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
 }
 
 export default function App() {
   const [initial] = useState<StoredState>(() => loadInitialState());
+  const today = useRealtimeNow();
 
   const [activeTab, setActiveTab] = useState<AppTab>('ringkasan');
+  const [tabMotionDir, setTabMotionDir] = useState<'next' | 'prev' | 'fade'>('fade');
+  const mainTouchRef = useRef<{ x: number; y: number } | null>(null);
+  const dockTouchRef = useRef<{ x: number; y: number; swiped: boolean } | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<number>(initial.selectedMonth);
   const [selectedYear, setSelectedYear] = useState<number>(initial.selectedYear);
   const [items, setItems] = useState<IncomeItem[]>(initial.items);
@@ -380,6 +777,14 @@ export default function App() {
   );
   const [deductions, setDeductions] = useState<DeductionItem[]>(initial.deductions);
   const [snapshots, setSnapshots] = useState<MonthlySnapshot[]>(initial.snapshots);
+  const [autoClosedMonthKeys, setAutoClosedMonthKeys] = useState<string[]>(
+    initial.autoClosedMonthKeys ?? []
+  );
+  const [editingSnapshotSession, setEditingSnapshotSession] =
+    useState<SnapshotEditSession | null>(initial.editingSnapshotSession ?? null);
+  const [focusedHistoryMonthKey, setFocusedHistoryMonthKey] = useState<string | null>(null);
+  const [comparisonFocusMonthKey, setComparisonFocusMonthKey] = useState<string | null>(null);
+  const manualPastBrowseRef = useRef<boolean>(false);
   const [payslipProfile, setPayslipProfile] = useState<PayslipProfile>(
     initial.payslipProfile ?? DEFAULT_PAYSLIP_PROFILE
   );
@@ -391,6 +796,18 @@ export default function App() {
   );
   const [appSettings, setAppSettings] = useState<AppSettings>(
     initial.appSettings ?? DEFAULT_APP_SETTINGS
+  );
+  const [quickShortcuts, setQuickShortcuts] = useState<QuickShortcutsConfig>(
+    initial.quickShortcuts ?? DEFAULT_QUICK_SHORTCUTS_CONFIG
+  );
+  const [hrComparisonsByMonth, setHrComparisonsByMonth] = useState<
+    Record<string, HrComparisonHistoryRecord>
+  >(() => initial.hrComparisonsByMonth ?? {});
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(
+    Boolean(initial.isDemoMode)
+  );
+  const [preDemoStash, setPreDemoStash] = useState<PreDemoBackupStash | null>(
+    initial.preDemoStash ?? null
   );
   const [isAppLocked, setIsAppLocked] = useState<boolean>(
     Boolean(
@@ -408,16 +825,129 @@ export default function App() {
   const otherMenuRef = useRef<HTMLDivElement | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isPayslipModalOpen, setIsPayslipModalOpen] = useState(false);
-  const [isSetupModalOpen, setIsSetupModalOpen] = useState<boolean>(
-    !initial.appSettings?.hasCompletedSetup
+  const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState(false);
+  const hasPassedWelcomeRef = useRef<boolean>(
+    Boolean(initial.appSettings?.hasCompletedSetup) && hasSeenWelcomeScreen()
   );
+  const [isWelcomeOpen, setIsWelcomeOpen] = useState<boolean>(
+    () => !initial.appSettings?.hasCompletedSetup || !hasSeenWelcomeScreen()
+  );
+  const [isSetupModalOpen, setIsSetupModalOpen] = useState<boolean>(false);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [linkedBackupFile, setLinkedBackupFile] =
+    useState<LinkedAutoBackupFileInfo | null>(null);
+  const isAutoBackupFileSupported = useMemo(
+    () => supportsAutoBackupFileSync(),
+    []
+  );
+  const lastAutoSyncFingerprintRef = useRef<string>('');
   const [isAmountsHidden, setIsAmountsHidden] = useState<boolean>(
     Boolean(initial.appSettings?.hideAmountsByDefault)
   );
+  const [hrPayslipData, setHrPayslipData] = useState<HrPayslipData | null>(() => {
+    const activeMk = `${initial.selectedYear}-${String(
+      initial.selectedMonth + 1
+    ).padStart(2, '0')}`;
+    const savedForActive = initial.hrComparisonsByMonth?.[activeMk]?.hrData;
+    if (savedForActive) return savedForActive;
+
+    try {
+      const raw = localStorage.getItem(HR_COMPARISON_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as HrPayslipData;
+      return parsed && Array.isArray(parsed.items)
+        ? reconcileHrPayslipItems(parsed)
+        : null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      if (hrPayslipData) {
+        localStorage.setItem(
+          HR_COMPARISON_STORAGE_KEY,
+          JSON.stringify(hrPayslipData)
+        );
+      } else {
+        localStorage.removeItem(HR_COMPARISON_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [hrPayslipData]);
 
   useScrollLock(isMobileMenuOpen);
+
+  useEffect(() => {
+    if (!appSettings.hasCompletedSetup && !isAppLocked) {
+      if (hasPassedWelcomeRef.current) {
+        setIsSetupModalOpen(true);
+      } else {
+        setIsWelcomeOpen(true);
+      }
+    }
+  }, [appSettings.hasCompletedSetup, isAppLocked]);
+
+  useEffect(() => {
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+    const hasBaseSalary = items.some(
+      (i) => i.category === 'gaji' && i.enabled && i.amount > 0
+    );
+    const hasEmptyCoreData =
+      !hasBaseSalary &&
+      !payslipProfile.employeeName.trim() &&
+      !selectedWorkUmkId &&
+      snapshots.length === 0;
+
+    if (isStandalone) {
+      try {
+        const alreadyChecked = localStorage.getItem(STANDALONE_SETUP_PROMPTED_KEY);
+        if (!alreadyChecked) {
+          localStorage.setItem(STANDALONE_SETUP_PROMPTED_KEY, '1');
+          if (!appSettings.hasCompletedSetup || hasEmptyCoreData) {
+            if (hasPassedWelcomeRef.current) {
+              setIsSetupModalOpen(true);
+            } else {
+              setIsWelcomeOpen(true);
+            }
+          }
+        }
+      } catch {
+        if (!appSettings.hasCompletedSetup || hasEmptyCoreData) {
+          if (hasPassedWelcomeRef.current) {
+            setIsSetupModalOpen(true);
+          } else {
+            setIsWelcomeOpen(true);
+          }
+        }
+      }
+    }
+
+    const handleAppInstalled = () => {
+      if (!appSettings.hasCompletedSetup || hasEmptyCoreData) {
+        if (hasPassedWelcomeRef.current) {
+          setIsSetupModalOpen(true);
+        } else {
+          setIsWelcomeOpen(true);
+        }
+      }
+    };
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, [
+    appSettings.hasCompletedSetup,
+    items,
+    payslipProfile.employeeName,
+    selectedWorkUmkId,
+    snapshots.length,
+  ]);
 
   useEffect(() => {
     setIsAmountsHidden(Boolean(appSettings.hideAmountsByDefault));
@@ -492,6 +1022,40 @@ export default function App() {
     }));
   };
 
+  const handleManualChangeMonth = (nextMonth: number) => {
+    if (editingSnapshotSession) return;
+    manualPastBrowseRef.current = hasPeriodPassedCutoff(
+      selectedYear,
+      nextMonth,
+      appSettings.payrollCutoffDay,
+      today
+    );
+    setSelectedMonth(nextMonth);
+  };
+
+  const handleManualChangeYear = (nextYear: number) => {
+    if (editingSnapshotSession) return;
+    manualPastBrowseRef.current = hasPeriodPassedCutoff(
+      nextYear,
+      selectedMonth,
+      appSettings.payrollCutoffDay,
+      today
+    );
+    setSelectedYear(nextYear);
+  };
+
+  const handleManualChangePeriod = (nextMonth: number, nextYear: number) => {
+    if (editingSnapshotSession) return;
+    manualPastBrowseRef.current = hasPeriodPassedCutoff(
+      nextYear,
+      nextMonth,
+      appSettings.payrollCutoffDay,
+      today
+    );
+    setSelectedMonth(nextMonth);
+    setSelectedYear(nextYear);
+  };
+
   const statePayload: StoredState = useMemo(
     () => ({
       selectedMonth,
@@ -505,6 +1069,12 @@ export default function App() {
       shiftCalendar,
       selectedWorkUmkId,
       appSettings,
+      quickShortcuts,
+      autoClosedMonthKeys,
+      editingSnapshotSession,
+      hrComparisonsByMonth,
+      isDemoMode,
+      preDemoStash,
     }),
     [
       selectedMonth,
@@ -518,6 +1088,12 @@ export default function App() {
       shiftCalendar,
       selectedWorkUmkId,
       appSettings,
+      quickShortcuts,
+      autoClosedMonthKeys,
+      editingSnapshotSession,
+      hrComparisonsByMonth,
+      isDemoMode,
+      preDemoStash,
     ]
   );
 
@@ -527,6 +1103,143 @@ export default function App() {
   useEffect(() => {
     persistState(statePayload);
   }, [statePayload]);
+
+  // Minta perlindungan penyimpanan persisten browser & cek file auto-backup tertaut
+  useEffect(() => {
+    void requestPersistentBrowserStorage();
+    if (!appSettings.backupReminderBaselineAt) {
+      setAppSettings((prev) =>
+        prev.backupReminderBaselineAt
+          ? prev
+          : { ...prev, backupReminderBaselineAt: new Date().toISOString() }
+      );
+    }
+    if (isAutoBackupFileSupported) {
+      void getLinkedAutoBackupFileInfo().then((info) => {
+        setLinkedBackupFile(info);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAutoBackupFileSupported]);
+
+  // Fingerprint konten data (tanpa timestamp lastBackupAt/snooze agar tidak memicu loop tulis)
+  const autoSyncFingerprint = useMemo(() => {
+    const {
+      lastBackupAt: _lb,
+      backupReminderSnoozedUntil: _sn,
+      ...restSettings
+    } = statePayload.appSettings ?? DEFAULT_APP_SETTINGS;
+    return JSON.stringify({
+      ...statePayload,
+      appSettings: restSettings,
+    });
+  }, [statePayload]);
+
+  // Sinkronkan file JSON tertaut secara otomatis (debounced) saat ada perubahan data
+  useEffect(() => {
+    if (
+      !isAutoBackupFileSupported ||
+      !linkedBackupFile ||
+      linkedBackupFile.needsReconnect ||
+      isDemoMode
+    ) {
+      return;
+    }
+    if (!lastAutoSyncFingerprintRef.current) {
+      lastAutoSyncFingerprintRef.current = autoSyncFingerprint;
+      return;
+    }
+    if (lastAutoSyncFingerprintRef.current === autoSyncFingerprint) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const nowIso = new Date().toISOString();
+      const backupPayload = {
+        app: 'Kalkulator GajiKu',
+        version: 6,
+        exportedAt: nowIso,
+        ...latestPayloadRef.current,
+        appSettings: {
+          ...(latestPayloadRef.current.appSettings ?? DEFAULT_APP_SETTINGS),
+          lastBackupAt: nowIso,
+          backupReminderSnoozedUntil: undefined,
+        },
+      };
+      const jsonContent = JSON.stringify(backupPayload, null, 2);
+      void syncLinkedAutoBackupFile(jsonContent, false).then((result) => {
+        if (result === 'written') {
+          lastAutoSyncFingerprintRef.current = autoSyncFingerprint;
+          setAppSettings((prev) => ({
+            ...prev,
+            lastBackupAt: nowIso,
+            backupReminderSnoozedUntil: undefined,
+          }));
+        } else if (result === 'permission_needed') {
+          setLinkedBackupFile((prev) =>
+            prev ? { ...prev, needsReconnect: true } : null
+          );
+        }
+      });
+    }, 2500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    autoSyncFingerprint,
+    isAutoBackupFileSupported,
+    linkedBackupFile,
+    isDemoMode,
+  ]);
+
+  useEffect(() => {
+    if (!isCapacitorNative()) return;
+    let active = true;
+    let removeListener: (() => Promise<void>) | null = null;
+
+    void CapacitorApp.addListener('backButton', () => {
+      if (deleteConfirm) {
+        setDeleteConfirm(null);
+        return;
+      }
+      if (isPayslipModalOpen) {
+        setIsPayslipModalOpen(false);
+        return;
+      }
+      if (isSetupModalOpen) {
+        setIsSetupModalOpen(false);
+        return;
+      }
+      if (isHistoryUnlockPromptOpen) {
+        setIsHistoryUnlockPromptOpen(false);
+        pendingHistoryUnlockRef.current = null;
+        return;
+      }
+      if (activeTab !== 'ringkasan') {
+        setActiveTab('ringkasan');
+        return;
+      }
+      void CapacitorApp.exitApp();
+    }).then((handle) => {
+      if (!active) {
+        void handle.remove();
+      } else {
+        removeListener = () => handle.remove();
+      }
+    });
+
+    return () => {
+      active = false;
+      if (removeListener) {
+        void removeListener();
+      }
+    };
+  }, [
+    activeTab,
+    deleteConfirm,
+    isPayslipModalOpen,
+    isSetupModalOpen,
+    isHistoryUnlockPromptOpen,
+  ]);
 
   useEffect(() => {
     if (activeTab !== 'riwayat') {
@@ -555,17 +1268,50 @@ export default function App() {
     };
   }, []);
 
-  const showToast = (msg: string) => {
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
     setFeedbackMessage(msg);
-    window.setTimeout(() => {
-      setFeedbackMessage((curr) => (curr === msg ? null : curr));
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setFeedbackMessage(null);
+      toastTimerRef.current = null;
     }, 2600);
-  };
+  }, []);
 
   const handleNavigateTab = (tab: AppTab, targetElementId?: string) => {
+    const prevIdx = getPrimarySlideIndex(activeTab);
+    const nextIdx = getPrimarySlideIndex(tab);
+    if (prevIdx !== -1 && nextIdx !== -1 && prevIdx !== nextIdx) {
+      setTabMotionDir(nextIdx > prevIdx ? 'next' : 'prev');
+    } else if (activeTab !== tab) {
+      setTabMotionDir('fade');
+    }
+
     setActiveTab(tab);
     setIsMobileMenuOpen(false);
     setIsOtherMenuOpen(false);
+    if (targetElementId === 'kelola-sec-thp') {
+      setActiveKelolaSection('thp');
+    } else if (tab === 'potongan' || targetElementId === 'kelola-sec-potongan') {
+      setActiveKelolaSection('potongan');
+    } else if (
+      tab === 'pemasukan' ||
+      tab === 'pengaturan' ||
+      targetElementId === 'kelola-sec-pemasukan'
+    ) {
+      setActiveKelolaSection('pemasukan');
+    }
     if (targetElementId) {
       window.setTimeout(() => {
         const el = document.getElementById(targetElementId);
@@ -575,6 +1321,109 @@ export default function App() {
       }, 80);
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleMainTouchStart = (event: React.TouchEvent<HTMLElement>) => {
+    if (event.touches.length !== 1) return;
+    if (getPrimarySlideIndex(activeTab) === -1) return;
+    if (isInteractiveOrHorizontalScroll(event.target)) {
+      mainTouchRef.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    mainTouchRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleMainTouchEnd = (event: React.TouchEvent<HTMLElement>) => {
+    const start = mainTouchRef.current;
+    mainTouchRef.current = null;
+    if (!start || event.changedTouches.length === 0) return;
+
+    const currentIdx = getPrimarySlideIndex(activeTab);
+    if (currentIdx === -1) return;
+
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - start.x;
+    const deltaY = touch.clientY - start.y;
+    if (Math.abs(deltaX) < 58 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.35) {
+      return;
+    }
+
+    const nextIdx = deltaX < 0 ? currentIdx + 1 : currentIdx - 1;
+    if (nextIdx >= 0 && nextIdx < BOTTOM_SLIDE_ORDER.length) {
+      handleNavigateTab(BOTTOM_SLIDE_ORDER[nextIdx]);
+    }
+  };
+
+  const handleDockTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    dockTouchRef.current = { x: touch.clientX, y: touch.clientY, swiped: false };
+  };
+
+  const handleDockTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
+    const state = dockTouchRef.current;
+    if (!state || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const deltaX = touch.clientX - state.x;
+    const deltaY = touch.clientY - state.y;
+    if (Math.abs(deltaX) < 10 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
+
+    const hitEl = document.elementFromPoint(touch.clientX, touch.clientY);
+    const tabBtn = hitEl?.closest<HTMLElement>('[data-bottom-tab]');
+    const targetTab = tabBtn?.dataset.bottomTab as AppTab | undefined;
+    if (targetTab) {
+      const currentIdx = getPrimarySlideIndex(activeTab);
+      const targetIdx = getPrimarySlideIndex(targetTab);
+      if (targetIdx !== -1 && targetIdx !== currentIdx) {
+        state.swiped = true;
+        handleNavigateTab(targetTab);
+      }
+    }
+  };
+
+  const handleDockTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    const state = dockTouchRef.current;
+    dockTouchRef.current = null;
+    if (!state || state.swiped || event.changedTouches.length === 0) return;
+
+    const currentIdx = getPrimarySlideIndex(activeTab);
+    if (currentIdx === -1) return;
+
+    const touch = event.changedTouches[0];
+    const deltaX = touch.clientX - state.x;
+    const deltaY = touch.clientY - state.y;
+    if (Math.abs(deltaX) < 30 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.2) {
+      return;
+    }
+
+    const nextIdx = deltaX > 0 ? currentIdx + 1 : currentIdx - 1;
+    if (nextIdx >= 0 && nextIdx < BOTTOM_SLIDE_ORDER.length) {
+      handleNavigateTab(BOTTOM_SLIDE_ORDER[nextIdx]);
+    }
+  };
+
+  const handleExecuteShortcut = (shortcut: QuickShortcutItem) => {
+    switch (shortcut.actionType) {
+      case 'open_payslip':
+        setIsPayslipModalOpen(true);
+        break;
+      case 'save_month':
+        handleSaveAndResetMonth();
+        break;
+      case 'toggle_privacy':
+        setIsAmountsHidden((prev) => !prev);
+        break;
+      case 'open_setup':
+        setIsSetupModalOpen(true);
+        break;
+      case 'navigate':
+      default:
+        if (shortcut.tab) {
+          handleNavigateTab(shortcut.tab, shortcut.targetId);
+        }
+        break;
     }
   };
 
@@ -593,16 +1442,114 @@ export default function App() {
     }
   };
 
-  const { baseSalary, fixedAllowances } = useMemo(() => {
+  const cutoffPeriodInfo = useMemo(
+    () =>
+      getPayrollCutoffPeriodInfo(
+        selectedYear,
+        selectedMonth,
+        appSettings.payrollCutoffDay,
+        appSettings.workDaysPerWeek,
+        {
+          overtimeConfig,
+          holidayDates: holidayDateSet,
+          shiftByDate: shiftCalendar.shiftByDate,
+        }
+      ),
+    [
+      selectedYear,
+      selectedMonth,
+      appSettings.payrollCutoffDay,
+      appSettings.workDaysPerWeek,
+      overtimeConfig,
+      holidayDateSet,
+      shiftCalendar.shiftByDate,
+    ]
+  );
+
+  const absenceConfigInfo = useMemo(() => {
+    const abs = deductions.find((d) => d.type === 'absence_daily');
+    const mode = abs?.absenceDivisorMode ?? 'cutoff_workdays';
+    const divisor =
+      mode === 'cutoff_workdays'
+        ? cutoffPeriodInfo.recommendedWorkDays
+        : mode === 'cutoff_calendar'
+        ? cutoffPeriodInfo.calendarDays
+        : abs?.workDaysPerMonth ?? 21;
+    const days = Math.max(0, abs?.absenceDays ?? 0);
+    const paidLeaveDays = Math.max(0, abs?.paidLeaveDays ?? 0);
+    return {
+      divisor: Math.max(1, divisor),
+      days,
+      paidLeaveDays,
+      transportCutDays: days + paidLeaveDays,
+    };
+  }, [deductions, cutoffPeriodInfo]);
+
+  const {
+    baseSalary,
+    fixedAllowances,
+    fullTransportAllowances,
+    proratedItemsMap,
+  } = useMemo(() => {
     let gaji = 0;
     let tunjangan = 0;
+    let transportUtuh = 0;
+    const amountMap = new Map<string, number>();
+
     items.forEach((item) => {
-      if (!item.enabled || item.isAutoOvertime || item.autoRule) return;
-      if (item.category === 'gaji') gaji += item.amount;
-      if (item.category === 'tunjangan') tunjangan += item.amount;
+      if (item.isAutoOvertime || item.autoRule) return;
+      let effectiveAmount = item.amount;
+      const fullAmt = item.fullMonthlyAmount ?? item.amount;
+      const isTransportByName = /transport/i.test(item.name);
+      const isManualProrated = !isTransportByName && Boolean(item.prorateByAttendance);
+      const isAutoAbsenceCut =
+        item.category === 'tunjangan' &&
+        !isManualProrated &&
+        (isTransportByName || Boolean(item.autoCutByAbsence));
+
+      if (item.category === 'tunjangan' && isManualProrated) {
+        const divisorDays = Math.max(
+          1,
+          item.prorateDivisorDays ?? absenceConfigInfo.divisor
+        );
+        const attendedDays = item.attendedDays ?? divisorDays;
+        effectiveAmount = calculateProratedAllowance(
+          fullAmt,
+          attendedDays,
+          divisorDays
+        );
+      } else if (isAutoAbsenceCut) {
+        // Selalu ikuti pembagi hari cut-off & total hari absen (Unpaid + Annual Leave)
+        const divisorDays = Math.max(1, absenceConfigInfo.divisor);
+        const totalMissed = absenceConfigInfo.transportCutDays;
+        effectiveAmount =
+          totalMissed > 0
+            ? calculateProratedAllowance(
+                fullAmt,
+                Math.max(0, divisorDays - totalMissed),
+                divisorDays
+              )
+            : fullAmt;
+      }
+      amountMap.set(item.id, effectiveAmount);
+
+      if (!item.enabled) return;
+      if (item.category === 'gaji') gaji += effectiveAmount;
+      if (item.category === 'tunjangan') {
+        tunjangan += effectiveAmount;
+        if (isTransportByName || isAutoAbsenceCut) {
+          transportUtuh += fullAmt;
+        }
+      }
     });
-    return { baseSalary: gaji, fixedAllowances: tunjangan };
-  }, [items]);
+
+    return {
+      baseSalary: gaji,
+      fixedAllowances: tunjangan,
+      fullTransportAllowances: transportUtuh,
+      proratedItemsMap: amountMap,
+    };
+  }, [items, absenceConfigInfo]);
 
   const overtimeResult = useMemo(() => {
     return calculateOvertimeBreakdown(
@@ -622,12 +1569,19 @@ export default function App() {
           ...item,
           amount: overtimeResult.totalPay,
           enabled: overtimeConfig.enabled,
+          notes: `Dihitung otomatis dari tarif 1/${appSettings.overtimeDivisor} × Gaji Pokok`,
         };
       }
       if (item.autoRule) {
         return {
           ...item,
           amount: calculateCompanyBenefitAmount(item.autoRule, baseSalary),
+        };
+      }
+      if (item.category === 'tunjangan') {
+        return {
+          ...item,
+          amount: proratedItemsMap.get(item.id) ?? item.amount,
         };
       }
       return item;
@@ -641,12 +1595,34 @@ export default function App() {
         amount: overtimeResult.totalPay,
         enabled: overtimeConfig.enabled,
         isAutoOvertime: true,
-        notes: 'Dihitung otomatis dari tarif 1/173 × Gaji Pokok',
+        notes: `Dihitung otomatis dari tarif 1/${appSettings.overtimeDivisor} × Gaji Pokok`,
       });
     }
 
+    COMPANY_BPJS_INCOME_SPECS.forEach((spec) => {
+      if (!mapped.some((m) => m.autoRule === spec.autoRule)) {
+        mapped.push({
+          id: spec.id,
+          name: spec.name,
+          category: 'tunjangan_perusahaan',
+          amount: calculateCompanyBenefitAmount(spec.autoRule, baseSalary),
+          enabled: Boolean(appSettings.includeCompanyBpjsInOut),
+          autoRule: spec.autoRule,
+          notes: spec.notes,
+        });
+      }
+    });
+
     return mapped;
-  }, [items, overtimeResult.totalPay, overtimeConfig.enabled, baseSalary]);
+  }, [
+    items,
+    overtimeResult.totalPay,
+    overtimeConfig.enabled,
+    baseSalary,
+    proratedItemsMap,
+    appSettings.overtimeDivisor,
+    appSettings.includeCompanyBpjsInOut,
+  ]);
 
   const nonOvertimeItems = useMemo(
     () =>
@@ -663,6 +1639,53 @@ export default function App() {
       ),
     [resolvedItems]
   );
+
+  const resolvedDeductions = useMemo(() => {
+    const mapped = deductions.map((ded) => {
+      if (ded.type !== 'absence_daily') return ded;
+      const mode = ded.absenceDivisorMode ?? 'cutoff_workdays';
+      const workDaysPerMonth =
+        mode === 'cutoff_workdays'
+          ? cutoffPeriodInfo.recommendedWorkDays
+          : mode === 'cutoff_calendar'
+          ? cutoffPeriodInfo.calendarDays
+          : ded.workDaysPerMonth ?? 21;
+      const absenceBasisAmount = baseSalary + fullTransportAllowances;
+
+      return {
+        ...ded,
+        enabled: true,
+        basis: 'gaji_dan_transport' as const,
+        absenceDivisorMode: mode,
+        workDaysPerMonth,
+        absenceBasisAmount,
+      };
+    });
+
+    COMPANY_BPJS_DEDUCTION_SPECS.forEach((spec) => {
+      const alreadyExists = mapped.some(
+        (d) =>
+          d.id === spec.id ||
+          (d.roleGroup === 'perusahaan' && d.value === spec.value)
+      );
+      if (!alreadyExists) {
+        mapped.push({
+          ...spec,
+          enabled: Boolean(appSettings.includeCompanyBpjsInOut),
+        });
+      }
+    });
+
+    return mapped;
+  }, [
+    deductions,
+    cutoffPeriodInfo,
+    baseSalary,
+    fullTransportAllowances,
+    appSettings.includeCompanyBpjsInOut,
+  ]);
+
+  const activeAbsenceDivisor = absenceConfigInfo.divisor;
 
   const financials = useMemo(() => {
     const byCategory: Record<IncomeCategory, number> = {
@@ -693,9 +1716,19 @@ export default function App() {
       }
     });
 
-    const taxableBruto = Math.max(0, totalBruto - nonTaxableEmployerBenefits);
     const fixedBase = byCategory.gaji + byCategory.tunjangan;
-    const totalDeductions = deductions.reduce(
+    const absenceDeductionTotal = resolvedDeductions
+      .filter((d) => d.type === 'absence_daily')
+      .reduce(
+        (sum, ded) => sum + calculateDeductionAmount(ded, baseSalary, fixedBase, 0),
+        0
+      );
+
+    const taxableBruto = Math.max(
+      0,
+      totalBruto - nonTaxableEmployerBenefits - absenceDeductionTotal
+    );
+    const totalDeductions = resolvedDeductions.reduce(
       (sum, ded) =>
         sum + calculateDeductionAmount(ded, baseSalary, fixedBase, taxableBruto),
       0
@@ -717,12 +1750,116 @@ export default function App() {
       overtimeSharePct,
       activeCount,
     };
-  }, [resolvedItems, deductions, baseSalary]);
+  }, [resolvedItems, resolvedDeductions, baseSalary]);
+
+  const activeAppSource: NormalizedAppSource = useMemo(
+    () => ({
+      monthKey,
+      sourceLabel: periodLabel,
+      items: resolvedItems,
+      deductions: resolvedDeductions,
+      baseSalary,
+      fixedBase: financials.fixedBase,
+      totalBruto: financials.totalBruto,
+      taxableBruto: financials.taxableBruto,
+      totalDeductions: financials.totalDeductions,
+      totalNetto: financials.totalNetto,
+      overtimeHours: overtimeResult.totalDurationHours,
+      overtimeConversionHours: overtimeResult.totalConversionHours,
+      overtimeHourlyRate: overtimeResult.hourlyRate,
+      overtimeDivisor: appSettings.overtimeDivisor,
+      overtimePayAuto: overtimeResult.totalPay,
+      overtimePayManual: manualOvertimeItems
+        .filter((i) => i.enabled)
+        .reduce((s, i) => s + i.amount, 0),
+      overtimePayTotal: financials.overtimePay,
+      overtimeRows: overtimeResult.rows.map(
+        ({ row, dayName, duration, conversion }, idx): AppOvertimeLineDetail => {
+          const preset = row.type ? OVERTIME_SHIFT_PRESETS[row.type] : null;
+          return {
+            id: row.id,
+            date: row.date || '',
+            formattedDate: row.date
+              ? `${dayName ? `${dayName}, ` : ''}${formatShortExcelDate(row.date)}`
+              : `Catatan #${idx + 1}`,
+            shiftLabel: preset ? `${preset.shortCode} · ${preset.label}` : 'Lembur',
+            workHours:
+              row.startTime && row.endTime ? `${row.startTime} – ${row.endTime}` : '-',
+            durationHours: duration,
+            conversionHours: conversion,
+            amount: overtimeConfig.enabled
+              ? Math.round(conversion * overtimeResult.hourlyRate)
+              : 0,
+          };
+        }
+      ),
+    }),
+    [
+      monthKey,
+      periodLabel,
+      resolvedItems,
+      resolvedDeductions,
+      baseSalary,
+      financials,
+      overtimeResult,
+      appSettings.overtimeDivisor,
+      manualOvertimeItems,
+      overtimeConfig.enabled,
+    ]
+  );
+
+  const workflowCompletion = useMemo(
+    () => ({
+      hasBaseSalary: baseSalary > 0,
+      hasOvertime:
+        overtimeResult.rows.length > 0 ||
+        snapshots.some((s) => (s.overtimeConfig?.rows.length ?? 0) > 0),
+      hasHrComparison:
+        Object.keys(hrComparisonsByMonth).length > 0 || Boolean(hrPayslipData),
+      hasHistorySnapshots: snapshots.length > 0,
+    }),
+    [baseSalary, overtimeResult.rows.length, snapshots, hrComparisonsByMonth, hrPayslipData]
+  );
 
   const isEditorView =
     activeTab === 'pemasukan' ||
     activeTab === 'potongan' ||
     activeTab === 'pengaturan';
+
+  const [activeKelolaSection, setActiveKelolaSection] = useState<
+    'pemasukan' | 'potongan' | 'thp'
+  >('pemasukan');
+
+  useEffect(() => {
+    if (!isEditorView) return;
+    const handleScroll = () => {
+      const thpEl = document.getElementById('kelola-sec-thp');
+      const potonganEl = document.getElementById('kelola-sec-potongan');
+      if (thpEl && thpEl.getBoundingClientRect().top <= 240) {
+        setActiveKelolaSection('thp');
+      } else if (potonganEl && potonganEl.getBoundingClientRect().top <= 240) {
+        setActiveKelolaSection('potongan');
+      } else {
+        setActiveKelolaSection('pemasukan');
+      }
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [isEditorView]);
+
+  const jumpToKelolaSection = (section: 'pemasukan' | 'potongan' | 'thp') => {
+    setActiveKelolaSection(section);
+    const targetId =
+      section === 'thp'
+        ? 'kelola-sec-thp'
+        : section === 'potongan'
+        ? 'kelola-sec-potongan'
+        : 'kelola-sec-pemasukan';
+    const el = document.getElementById(targetId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   const handleSelectWorkLocation = (umkId: string) => {
     setSelectedWorkUmkId(umkId);
@@ -771,7 +1908,7 @@ export default function App() {
 
     // Update Gaji Pokok & Tunjangan Rutin secara otomatis
     setItems((prev) => {
-      let next = [...prev];
+      const next = [...prev];
       const baseIdx = next.findIndex(
         (item) => item.id === 'inc-gaji-pokok' || item.category === 'gaji'
       );
@@ -807,7 +1944,9 @@ export default function App() {
           next[existingIdx] = {
             ...next[existingIdx],
             amount,
+            fullMonthlyAmount: amount,
             enabled: amount > 0,
+            ...(keyword === 'transport' ? { autoCutByAbsence: true } : {}),
           };
         } else if (amount > 0) {
           next.push({
@@ -815,6 +1954,8 @@ export default function App() {
             name: defaultName,
             category: 'tunjangan',
             amount,
+            fullMonthlyAmount: amount,
+            ...(keyword === 'transport' ? { autoCutByAbsence: true } : {}),
             enabled: true,
             notes,
           });
@@ -839,80 +1980,190 @@ export default function App() {
         result.shiftAllowance,
         'Tunjangan pergantian shift kerja'
       );
+      upsertAllowance(
+        'jabatan',
+        'Tunjangan Jabatan',
+        result.positionAllowance,
+        'Tunjangan jabatan bulanan'
+      );
 
       return next;
     });
 
-    // Terapkan jadwal shift saat ini & rotasi mingguan otomatis
+    // Terapkan pilihan shift saat ini & rotasi mingguan (atau non-shift reguler)
     const currentMondayStr = getMondayStr(new Date());
-    setShiftCalendar((prev) => ({
-      ...prev,
-      isShiftLocked: true,
-      rotation: {
-        enabled: true,
-        anchorMonday: currentMondayStr,
-        anchorShift: result.currentShift,
-      },
-    }));
+    setShiftCalendar((prev) => {
+      if (result.currentShift === 'reguler') {
+        return {
+          ...prev,
+          isShiftLocked: false,
+          rotation: {
+            enabled: false,
+            anchorMonday: currentMondayStr,
+            anchorShift: 'shift_1',
+          },
+        };
+      }
+      return {
+        ...prev,
+        isShiftLocked: result.autoRotateShift,
+        rotation: {
+          enabled: result.autoRotateShift,
+          anchorMonday: currentMondayStr,
+          anchorShift: result.currentShift,
+        },
+      };
+    });
 
-    // Terapkan PTKP, pola hari kerja untuk absensi, & potongan wajib
+    const livePeriod = !editingSnapshotSession
+      ? getActiveCutoffPeriodForDate(new Date(), result.payrollCutoffDay)
+      : { month: selectedMonth, year: selectedYear };
+
+    // Terapkan PTKP & pola hari kerja untuk absensi tanpa mengubah status aktif potongan
     setDeductions((prev) =>
       prev.map((d) => {
-        if (d.id === 'ded-bpjs-kes') return { ...d, enabled: result.includeBpjsKes };
-        if (d.id === 'ded-bpjs-jht') return { ...d, enabled: result.includeBpjsJht };
-        if (d.id === 'ded-bpjs-jp') return { ...d, enabled: result.includeBpjsJp };
         if (d.type === 'pph21_ptkp') {
           return {
             ...d,
-            enabled: result.includePph21,
             ptkpStatus: result.ptkpStatus,
           };
         }
         if (d.type === 'absence_daily') {
+          const liveMonthKey = `${livePeriod.year}-${String(livePeriod.month + 1).padStart(2, '0')}`;
+          const setupCutoffInfo = getPayrollCutoffPeriodInfo(
+            livePeriod.year,
+            livePeriod.month,
+            result.payrollCutoffDay,
+            result.workDaysPerWeek,
+            {
+              overtimeConfig: overtimeByMonth[liveMonthKey],
+              holidayDates: holidayDateSet,
+              shiftByDate: shiftCalendar.shiftByDate,
+            }
+          );
           return {
             ...d,
-            workDaysPerMonth: result.workDaysPerWeek === 6 ? 25 : 21,
+            workDaysPerMonth:
+              d.absenceDivisorMode === 'manual'
+                ? d.workDaysPerMonth
+                : setupCutoffInfo.recommendedWorkDays,
           };
         }
         return d;
       })
     );
 
-    // Terapkan pengaturan kerja, privasi & PIN
+    // Reconcile lembur yang belum diarsipkan sesuai tanggal cut-off baru
+    const lockedKeys = new Set([
+      ...snapshots.map((s) => s.monthKey),
+      ...autoClosedMonthKeys,
+    ]);
+    setOvertimeByMonth((prev) => {
+      const { next, changed } = reconcileOvertimeByMonthForCutoff(
+        prev,
+        result.payrollCutoffDay,
+        lockedKeys
+      );
+      return changed ? next : prev;
+    });
+
+    // Terapkan pengaturan kerja & rekomendasi tambahan tanpa mengubah privasi/PIN
     setAppSettings((prev) => ({
       ...prev,
       workDaysPerWeek: result.workDaysPerWeek,
       payrollCutoffDay: result.payrollCutoffDay,
       overtimeDivisor: result.overtimeDivisor,
-      hideAmountsByDefault: result.hideAmountsByDefault,
       showTodayShiftBanner: result.showTodayShiftBanner,
-      pinCode: result.pinCode || prev.pinCode,
-      pinLockEnabled: result.pinCode.length === 6 ? true : prev.pinLockEnabled,
+      compactHistoryNumbers: result.compactHistoryNumbers,
       hasCompletedSetup: true,
     }));
-    setIsAmountsHidden(result.hideAmountsByDefault);
+    if (!editingSnapshotSession) {
+      manualPastBrowseRef.current = false;
+      setSelectedMonth(livePeriod.month);
+      setSelectedYear(livePeriod.year);
+    }
     setIsSetupModalOpen(false);
-    showToast('Profil karyawan, gaji pokok & shift berhasil diterapkan otomatis!');
+    showToast('Setup awal berhasil disimpan ke seluruh data gaji & jadwal kerja');
   };
 
   // Handlers
   const handleToggleIncome = (id: string) => {
+    if (id.startsWith('inc-co-bpjs-')) {
+      setItems((prev) => {
+        const next = [...prev];
+        COMPANY_BPJS_INCOME_SPECS.forEach((spec) => {
+          if (!next.some((m) => m.id === spec.id || m.autoRule === spec.autoRule)) {
+            next.push({
+              id: spec.id,
+              name: spec.name,
+              category: 'tunjangan_perusahaan',
+              amount: calculateCompanyBenefitAmount(spec.autoRule, baseSalary),
+              enabled: Boolean(appSettings.includeCompanyBpjsInOut),
+              autoRule: spec.autoRule,
+              notes: spec.notes,
+            });
+          }
+        });
+        return next.map((item) =>
+          item.id === id ? { ...item, enabled: !item.enabled } : item
+        );
+      });
+      return;
+    }
+    const targetItem = items.find((item) => item.id === id);
+    if (!targetItem) return;
+    if (targetItem.isAutoOvertime) {
+      const nextEnabled = !overtimeConfig.enabled;
+      handleUpdateOvertimeConfig({ ...overtimeConfig, enabled: nextEnabled });
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, enabled: nextEnabled } : item
+        )
+      );
+      return;
+    }
     setItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        if (item.isAutoOvertime) {
-          const nextEnabled = !overtimeConfig.enabled;
-          handleUpdateOvertimeConfig({ ...overtimeConfig, enabled: nextEnabled });
-          return { ...item, enabled: nextEnabled };
-        }
-        return { ...item, enabled: !item.enabled };
-      })
+      prev.map((item) =>
+        item.id === id ? { ...item, enabled: !item.enabled } : item
+      )
+    );
+  };
+
+  const handleToggleIncomeGroup = (ids: string[], enabled: boolean) => {
+    const idSet = new Set(ids);
+    const includesCompanyBpjs = ids.some((id) => id.startsWith('inc-co-bpjs-'));
+    if (includesCompanyBpjs) {
+      setAppSettings((prev) => ({
+        ...prev,
+        includeCompanyBpjsInOut: enabled,
+        companyBpjsDefaultMigrated: true,
+      }));
+      setItems((prev) => prev.filter((item) => !item.id.startsWith('inc-co-bpjs-')));
+      setDeductions((prev) => prev.filter((d) => !d.id.startsWith('ded-co-bpjs-')));
+      showToast(
+        enabled
+          ? 'Tunjangan & Potongan BPJS Perusahaan diaktifkan'
+          : 'Tunjangan & Potongan BPJS Perusahaan dinonaktifkan'
+      );
+      return;
+    }
+    setItems((prev) =>
+      prev.map((item) => (idSet.has(item.id) ? { ...item, enabled } : item))
     );
   };
 
   const handleUpdateIncomeAmount = (id: string, amount: number) => {
     setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, amount } : item))
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              amount,
+              fullMonthlyAmount: amount,
+              ...(item.prorateByAttendance ? { prorateByAttendance: false } : {}),
+            }
+          : item
+      )
     );
   };
 
@@ -922,7 +2173,64 @@ export default function App() {
     );
   };
 
+  const handleUpdateIncomeProrate = (
+    id: string,
+    patch: Partial<
+      Pick<
+        IncomeItem,
+        | 'prorateByAttendance'
+        | 'autoCutByAbsence'
+        | 'extraUnattendedDays'
+        | 'fullMonthlyAmount'
+        | 'attendedDays'
+        | 'prorateDivisorDays'
+      >
+    >
+  ) => {
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const nextItem = { ...item, ...patch };
+        if (nextItem.prorateByAttendance) {
+          const fullAmt = nextItem.fullMonthlyAmount ?? item.amount;
+          const divDays = nextItem.prorateDivisorDays ?? absenceConfigInfo.divisor;
+          const attDays = nextItem.attendedDays ?? divDays;
+          return {
+            ...nextItem,
+            fullMonthlyAmount: fullAmt,
+            prorateDivisorDays: divDays,
+            attendedDays: attDays,
+            amount: calculateProratedAllowance(fullAmt, attDays, divDays),
+          };
+        }
+        if (
+          patch.fullMonthlyAmount !== undefined ||
+          patch.autoCutByAbsence !== undefined ||
+          patch.extraUnattendedDays !== undefined
+        ) {
+          const fullAmt = nextItem.fullMonthlyAmount ?? item.amount;
+          return {
+            ...nextItem,
+            fullMonthlyAmount: fullAmt,
+            amount: fullAmt,
+          };
+        }
+        if (patch.prorateByAttendance === false && item.fullMonthlyAmount !== undefined) {
+          return {
+            ...nextItem,
+            amount: item.fullMonthlyAmount,
+          };
+        }
+        return nextItem;
+      })
+    );
+  };
+
   const handleDeleteIncome = (id: string) => {
+    if (id.startsWith('inc-co-bpjs-')) {
+      handleToggleIncomeGroup([id], false);
+      return;
+    }
     const target = items.find((item) => item.id === id);
     if (!target) return;
     setDeleteConfirm({
@@ -939,13 +2247,48 @@ export default function App() {
 
   const handleAddIncome = (newItem: Omit<IncomeItem, 'id'>) => {
     const id = `inc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setItems((prev) => [...prev, { ...newItem, id }]);
+    const isTransport =
+      newItem.category === 'tunjangan' && /transport/i.test(newItem.name);
+    setItems((prev) => [
+      ...prev,
+      {
+        ...newItem,
+        id,
+        ...(isTransport
+          ? {
+              autoCutByAbsence: newItem.autoCutByAbsence ?? true,
+              fullMonthlyAmount: newItem.fullMonthlyAmount ?? newItem.amount,
+            }
+          : {}),
+      },
+    ]);
     showToast(`"${newItem.name}" ditambahkan ke daftar pendapatan`);
   };
 
   const handleToggleDeduction = (id: string) => {
+    if (id.startsWith('ded-co-bpjs-')) {
+      setDeductions((prev) => {
+        const next = [...prev];
+        COMPANY_BPJS_DEDUCTION_SPECS.forEach((spec) => {
+          if (!next.some((d) => d.id === spec.id)) {
+            next.push({
+              ...spec,
+              enabled: Boolean(appSettings.includeCompanyBpjsInOut),
+            });
+          }
+        });
+        return next.map((d) => (d.id === id ? { ...d, enabled: !d.enabled } : d));
+      });
+      return;
+    }
     setDeductions((prev) =>
       prev.map((d) => (d.id === id ? { ...d, enabled: !d.enabled } : d))
+    );
+  };
+
+  const handleUpdateDeductionName = (id: string, name: string) => {
+    setDeductions((prev) =>
+      prev.map((d) => (d.id === id ? { ...d, name } : d))
     );
   };
 
@@ -961,10 +2304,56 @@ export default function App() {
     );
   };
 
+  const handleUpdateDeductionBasis = (
+    id: string,
+    basis: DeductionItem['basis']
+  ) => {
+    setDeductions((prev) =>
+      prev.map((d) => (d.id === id ? { ...d, basis } : d))
+    );
+  };
+
+  const handleSetMandatoryBasisGajiPokok = () => {
+    const mandatoryIds = new Set([
+      'ded-bpjs-kes',
+      'ded-bpjs-jht',
+      'ded-bpjs-jp',
+    ]);
+    setDeductions((prev) =>
+      prev.map((d) =>
+        mandatoryIds.has(d.id) ? { ...d, basis: 'gaji_pokok' } : d
+      )
+    );
+    showToast('Basis iuran BPJS karyawan disamakan ke Gaji Pokok (standar slip HR)');
+  };
+
+  const handleToggleCompanyBpjsGroup = (enabled: boolean) => {
+    setAppSettings((prev) => ({
+      ...prev,
+      includeCompanyBpjsInOut: enabled,
+      companyBpjsDefaultMigrated: true,
+    }));
+    setItems((prev) => prev.filter((item) => !item.id.startsWith('inc-co-bpjs-')));
+    setDeductions((prev) => prev.filter((d) => !d.id.startsWith('ded-co-bpjs-')));
+    showToast(
+      enabled
+        ? 'Potongan & Tunjangan BPJS Perusahaan diaktifkan'
+        : 'Potongan & Tunjangan BPJS Perusahaan dinonaktifkan'
+    );
+  };
+
   const handleUpdateAbsence = (
     id: string,
     patch: Partial<
-      Pick<DeductionItem, 'absenceDays' | 'workDaysPerMonth' | 'basis' | 'enabled'>
+      Pick<
+        DeductionItem,
+        | 'absenceDays'
+        | 'paidLeaveDays'
+        | 'workDaysPerMonth'
+        | 'absenceDivisorMode'
+        | 'basis'
+        | 'enabled'
+      >
     >
   ) => {
     setDeductions((prev) =>
@@ -1036,7 +2425,7 @@ export default function App() {
       itemCount: financials.activeCount,
       savedAt: new Date().toISOString(),
       items: resolvedItems,
-      deductionItems: deductions,
+      deductionItems: resolvedDeductions,
       overtimeConfig,
     }),
     [
@@ -1044,95 +2433,478 @@ export default function App() {
       periodLabel,
       financials,
       resolvedItems,
-      deductions,
+      resolvedDeductions,
       overtimeConfig,
     ]
   );
 
-  const createClonedSnapshot = (): MonthlySnapshot => ({
+  const cloneOvertimeConfigData = (cfg: OvertimeConfig): OvertimeConfig => ({
+    ...cfg,
+    rows: Array.isArray(cfg.rows) ? cfg.rows.map((r) => ({ ...r })) : [],
+  });
+
+  const createClonedSnapshot = (isAutoSaved = false): MonthlySnapshot => ({
     ...currentSnapshot,
+    isAutoSaved,
     byCategory: { ...currentSnapshot.byCategory },
     items: resolvedItems.map((item) => ({ ...item })),
-    deductionItems: deductions.map((d) => ({ ...d })),
-    overtimeConfig: {
-      ...overtimeConfig,
-      rows: overtimeConfig.rows.map((r) => ({ ...r })),
-    },
+    deductionItems: resolvedDeductions.map((d) => ({ ...d })),
+    overtimeConfig: cloneOvertimeConfigData(overtimeConfig),
     savedAt: new Date().toISOString(),
   });
 
-  const handleSaveSnapshot = () => {
-    const snapshot = createClonedSnapshot();
+  const createRolloverItemsAndDeductions = (
+    sourceItems: IncomeItem[],
+    sourceDeductions: DeductionItem[]
+  ) => {
+    const nextItems = sourceItems.map((item) => {
+      if (item.category === 'lembur' && !item.isAutoOvertime) {
+        return { ...item, amount: 0 };
+      }
+      if (item.category === 'tunjangan') {
+        const fullAmt = item.fullMonthlyAmount ?? item.amount;
+        if (
+          item.prorateByAttendance ||
+          (item.extraUnattendedDays ?? 0) > 0 ||
+          typeof item.attendedDays === 'number'
+        ) {
+          return {
+            ...item,
+            amount: fullAmt,
+            fullMonthlyAmount: fullAmt,
+            prorateByAttendance: false,
+            attendedDays: undefined,
+            extraUnattendedDays: 0,
+          };
+        }
+        return { ...item };
+      }
+      return { ...item };
+    });
+
+    const nextDeductions = sourceDeductions
+      .filter(
+        (d) =>
+          [
+            'ded-bpjs-kes',
+            'ded-bpjs-jht',
+            'ded-bpjs-jp',
+            'ded-pph21',
+            'ded-absensi',
+          ].includes(d.id) ||
+          d.roleGroup === 'perusahaan' ||
+          d.type === 'pph21_ptkp' ||
+          d.type === 'absence_daily'
+      )
+      .map((d) =>
+        d.type === 'absence_daily'
+          ? { ...d, absenceDays: 0, paidLeaveDays: 0, enabled: true }
+          : { ...d }
+      );
+
+    return { nextItems, nextDeductions };
+  };
+
+  const handleStartEditSnapshot = (snapshot: MonthlySnapshot) => {
+    const snapYear = Number(snapshot.monthKey.slice(0, 4));
+    const snapMonth = Number(snapshot.monthKey.slice(5, 7)) - 1;
+    if (
+      !Number.isFinite(snapYear) ||
+      !Number.isFinite(snapMonth) ||
+      snapMonth < 0 ||
+      snapMonth > 11
+    ) {
+      return;
+    }
+
+    const baseDraft = editingSnapshotSession
+      ? editingSnapshotSession.stashedDraft
+      : {
+          selectedMonth,
+          selectedYear,
+          items: items.map((item) => ({ ...item })),
+          deductions: deductions.map((d) => ({ ...d })),
+          overtimeConfig: overtimeByMonth[snapshot.monthKey]
+            ? cloneOvertimeConfigData(overtimeByMonth[snapshot.monthKey])
+            : undefined,
+        };
+
+    const nextStashedDraft = editingSnapshotSession
+      ? {
+          ...baseDraft,
+          overtimeConfig: overtimeByMonth[snapshot.monthKey]
+            ? cloneOvertimeConfigData(overtimeByMonth[snapshot.monthKey])
+            : undefined,
+        }
+      : baseDraft;
+
+    const nextItemsToEdit =
+      Array.isArray(snapshot.items) && snapshot.items.length > 0
+        ? snapshot.items.map((item) => ({ ...item }))
+        : items.map((item) => ({ ...item }));
+
+    const nextDeductionsToEdit =
+      Array.isArray(snapshot.deductionItems) && snapshot.deductionItems.length > 0
+        ? snapshot.deductionItems.map((d) => ({ ...d }))
+        : deductions.map((d) => ({ ...d }));
+
+    const prevEditKey = editingSnapshotSession?.monthKey;
+    const prevEditOvertime = editingSnapshotSession?.stashedDraft.overtimeConfig;
+
+    setOvertimeByMonth((prev) => {
+      const updated = { ...prev };
+      if (prevEditKey && prevEditKey !== snapshot.monthKey) {
+        if (prevEditOvertime) {
+          updated[prevEditKey] = cloneOvertimeConfigData(prevEditOvertime);
+        } else {
+          delete updated[prevEditKey];
+        }
+      }
+      if (snapshot.overtimeConfig) {
+        updated[snapshot.monthKey] = cloneOvertimeConfigData(snapshot.overtimeConfig);
+      }
+      return updated;
+    });
+
+    manualPastBrowseRef.current = false;
+    setSelectedYear(snapYear);
+    setSelectedMonth(snapMonth);
+    setItems(nextItemsToEdit);
+    setDeductions(nextDeductionsToEdit);
+    setEditingSnapshotSession({
+      snapshotId: snapshot.id,
+      monthKey: snapshot.monthKey,
+      label: snapshot.label,
+      isAutoSaved: snapshot.isAutoSaved,
+      stashedDraft: nextStashedDraft,
+    });
+    handleNavigateTab('pemasukan');
+    showToast(`Mode edit rekap ${snapshot.label} aktif`);
+  };
+
+  const handleCommitEditSnapshot = () => {
+    if (!editingSnapshotSession) return;
+    const updatedSnapshot: MonthlySnapshot = {
+      ...createClonedSnapshot(Boolean(editingSnapshotSession.isAutoSaved)),
+      id: editingSnapshotSession.snapshotId,
+      monthKey: editingSnapshotSession.monthKey,
+      label: editingSnapshotSession.label,
+    };
 
     setSnapshots((prev) => {
-      const filtered = prev.filter((s) => s.monthKey !== monthKey);
-      return [...filtered, snapshot];
+      const exists = prev.some(
+        (s) =>
+          s.id === editingSnapshotSession.snapshotId ||
+          s.monthKey === editingSnapshotSession.monthKey
+      );
+      if (exists) {
+        return prev.map((s) =>
+          s.id === editingSnapshotSession.snapshotId ||
+          s.monthKey === editingSnapshotSession.monthKey
+            ? updatedSnapshot
+            : s
+        );
+      }
+      return [...prev, updatedSnapshot];
     });
-    showToast(`Data ${periodLabel} berhasil disimpan ke Riwayat Gaji Bulanan`);
+
+    const draft = editingSnapshotSession.stashedDraft;
+    const draftMonthKey = `${draft.selectedYear}-${String(
+      draft.selectedMonth + 1
+    ).padStart(2, '0')}`;
+
+    if (draftMonthKey !== editingSnapshotSession.monthKey) {
+      setSelectedMonth(draft.selectedMonth);
+      setSelectedYear(draft.selectedYear);
+      setItems(draft.items.map((item) => ({ ...item })));
+      setDeductions(draft.deductions.map((d) => ({ ...d })));
+    }
+
+    setFocusedHistoryMonthKey(editingSnapshotSession.monthKey);
+    const savedLabel = editingSnapshotSession.label;
+    setEditingSnapshotSession(null);
+    handleNavigateTab('riwayat');
+    showToast(`Rekap ${savedLabel} berhasil diperbarui`);
+  };
+
+  const handleCancelEditSnapshot = () => {
+    if (!editingSnapshotSession) return;
+    const draft = editingSnapshotSession.stashedDraft;
+    const targetMonthKey = editingSnapshotSession.monthKey;
+    const canceledLabel = editingSnapshotSession.label;
+
+    setSelectedMonth(draft.selectedMonth);
+    setSelectedYear(draft.selectedYear);
+    setItems(draft.items.map((item) => ({ ...item })));
+    setDeductions(draft.deductions.map((d) => ({ ...d })));
+    setOvertimeByMonth((prev) => {
+      const updated = { ...prev };
+      if (draft.overtimeConfig) {
+        updated[targetMonthKey] = cloneOvertimeConfigData(draft.overtimeConfig);
+      } else {
+        delete updated[targetMonthKey];
+      }
+      return updated;
+    });
+
+    setFocusedHistoryMonthKey(targetMonthKey);
+    setEditingSnapshotSession(null);
+    handleNavigateTab('riwayat');
+    showToast(`Edit rekap ${canceledLabel} dibatalkan`);
+  };
+
+  const latestCutoffAutoContextRef = useRef({
+    monthKey,
+    periodLabel,
+    selectedMonth,
+    selectedYear,
+    financials,
+    overtimeConfig,
+    overtimeByMonth,
+    snapshots,
+    items,
+    deductions,
+    createClonedSnapshot,
+    createRolloverItemsAndDeductions,
+  });
+  latestCutoffAutoContextRef.current = {
+    monthKey,
+    periodLabel,
+    selectedMonth,
+    selectedYear,
+    financials,
+    overtimeConfig,
+    overtimeByMonth,
+    snapshots,
+    items,
+    deductions,
+    createClonedSnapshot,
+    createRolloverItemsAndDeductions,
+  };
+
+  useEffect(() => {
+    if (
+      editingSnapshotSession ||
+      manualPastBrowseRef.current ||
+      activeTab === 'app_settings' ||
+      isSetupModalOpen ||
+      isWelcomeOpen
+    ) {
+      return;
+    }
+
+    const ctx = latestCutoffAutoContextRef.current;
+    const lockedKeys = new Set([
+      ...ctx.snapshots.map((s) => s.monthKey),
+      ...autoClosedMonthKeys,
+    ]);
+    const reconciled = reconcileOvertimeByMonthForCutoff(
+      ctx.overtimeByMonth,
+      appSettings.payrollCutoffDay,
+      lockedKeys
+    );
+    if (reconciled.changed) {
+      setOvertimeByMonth(reconciled.next);
+      return;
+    }
+
+    if (
+      !hasPeriodPassedCutoff(
+        ctx.selectedYear,
+        ctx.selectedMonth,
+        appSettings.payrollCutoffDay,
+        today
+      )
+    ) {
+      return;
+    }
+
+    const nextLivePeriod = getActiveCutoffPeriodForDate(
+      today,
+      appSettings.payrollCutoffDay
+    );
+
+    if (autoClosedMonthKeys.includes(ctx.monthKey)) {
+      if (
+        nextLivePeriod.month !== ctx.selectedMonth ||
+        nextLivePeriod.year !== ctx.selectedYear
+      ) {
+        setSelectedMonth(nextLivePeriod.month);
+        setSelectedYear(nextLivePeriod.year);
+      }
+      return;
+    }
+
+    const hasMeaningfulData =
+      ctx.financials.totalBruto > 0 || ctx.overtimeConfig.rows.length > 0;
+
+    setAutoClosedMonthKeys((prev) =>
+      prev.includes(ctx.monthKey) ? prev : [...prev, ctx.monthKey]
+    );
+
+    if (hasMeaningfulData) {
+      const autoSnapshot = ctx.createClonedSnapshot(true);
+      setSnapshots((prev) => {
+        const filtered = prev.filter((s) => s.monthKey !== ctx.monthKey);
+        return [...filtered, autoSnapshot];
+      });
+
+      const { nextItems, nextDeductions } = ctx.createRolloverItemsAndDeductions(
+        ctx.items,
+        ctx.deductions
+      );
+      setItems(nextItems);
+      setDeductions(nextDeductions);
+      setSelectedMonth(nextLivePeriod.month);
+      setSelectedYear(nextLivePeriod.year);
+      showToast(
+        `Melewati tanggal cutoff — Rekap ${ctx.periodLabel} otomatis tersimpan ke Riwayat Gaji Bulanan`
+      );
+    } else if (
+      nextLivePeriod.month !== ctx.selectedMonth ||
+      nextLivePeriod.year !== ctx.selectedYear
+    ) {
+      setSelectedMonth(nextLivePeriod.month);
+      setSelectedYear(nextLivePeriod.year);
+    }
+  }, [
+    today,
+    selectedMonth,
+    selectedYear,
+    appSettings.payrollCutoffDay,
+    activeTab,
+    isSetupModalOpen,
+    isWelcomeOpen,
+    editingSnapshotSession,
+    autoClosedMonthKeys,
+    overtimeByMonth,
+  ]);
+
+  const triggerJsonBackupDownload = (
+    payloadSource: StoredState,
+    filePrefix = 'kalkulator-gajiku-backup',
+    options?: { silentNative?: boolean }
+  ) => {
+    const nowIso = new Date().toISOString();
+    const backupPayload = {
+      app: 'Kalkulator GajiKu',
+      version: 6,
+      exportedAt: nowIso,
+      ...payloadSource,
+      appSettings: {
+        ...(payloadSource.appSettings ?? DEFAULT_APP_SETTINGS),
+        lastBackupAt: nowIso,
+        backupReminderSnoozedUntil: undefined,
+      },
+    };
+    const blob = new Blob([JSON.stringify(backupPayload, null, 2)], {
+      type: 'application/json;charset=utf-8;',
+    });
+    const fileName = `${filePrefix}-${nowIso.slice(0, 10)}.json`;
+    void downloadBlobFile(blob, fileName, {
+      saveToDocuments: true,
+      shareTitle: options?.silentNative
+        ? undefined
+        : 'Cadangan Data Kalkulator GajiKu (JSON)',
+    });
+    setAppSettings((prev) => ({
+      ...prev,
+      lastBackupAt: nowIso,
+      backupReminderSnoozedUntil: undefined,
+    }));
   };
 
   const handleSaveAndResetMonth = () => {
-    const snapshot = createClonedSnapshot();
+    if (editingSnapshotSession) {
+      handleCommitEditSnapshot();
+      return;
+    }
+    const snapshot = createClonedSnapshot(false);
+    const nextSnapshots = [
+      ...snapshots.filter((s) => s.monthKey !== monthKey),
+      snapshot,
+    ];
+    const nextAutoClosed = autoClosedMonthKeys.includes(monthKey)
+      ? autoClosedMonthKeys
+      : [...autoClosedMonthKeys, monthKey];
 
-    setSnapshots((prev) => {
-      const filtered = prev.filter((s) => s.monthKey !== monthKey);
-      return [...filtered, snapshot];
-    });
+    setSnapshots(nextSnapshots);
+    setAutoClosedMonthKeys(nextAutoClosed);
 
-    // Reset semua hitungan menjadi 0 kecuali Gaji Pokok dan Tunjangan Transportasi
-    setItems((prev) =>
-      prev.map((item) => {
-        const lowerName = item.name.toLowerCase();
-        const isBaseSalary =
-          item.id === 'inc-gaji-pokok' ||
-          item.category === 'gaji' ||
-          lowerName.includes('gaji pokok');
-        const isTransportAllowance = lowerName.includes('transport');
-
-        if (isBaseSalary || isTransportAllowance) {
-          return item;
-        }
-        return {
-          ...item,
-          amount: 0,
-        };
-      })
+    const { nextItems, nextDeductions } = createRolloverItemsAndDeductions(
+      items,
+      deductions
     );
+    setItems(nextItems);
+    setDeductions(nextDeductions);
 
-    setOvertimeByMonth((prev) => ({
-      ...prev,
+    const nextOvertimeByMonth: Record<string, OvertimeConfig> = {
+      ...overtimeByMonth,
       [monthKey]: {
-        ...(prev[monthKey] ?? DEFAULT_OVERTIME_CONFIG),
+        ...(overtimeByMonth[monthKey] ?? DEFAULT_OVERTIME_CONFIG),
         customHourlyRate: 0,
         rows: [],
       },
-    }));
+    };
+    setOvertimeByMonth(nextOvertimeByMonth);
 
-    setDeductions((prev) =>
-      prev
-        .filter(
-          (d) =>
-            [
-              'ded-bpjs-kes',
-              'ded-bpjs-jht',
-              'ded-bpjs-jp',
-              'ded-pph21',
-              'ded-absensi',
-            ].includes(d.id) ||
-            d.type === 'pph21_ptkp' ||
-            d.type === 'absence_daily'
-        )
-        .map((d) => {
-          if (d.type === 'absence_daily') {
-            return { ...d, absenceDays: 0, enabled: false };
-          }
-          return d;
-        })
-    );
+    let nextMonthVal = selectedMonth;
+    let nextYearVal = selectedYear;
+    if (
+      hasPeriodPassedCutoff(
+        selectedYear,
+        selectedMonth,
+        appSettings.payrollCutoffDay,
+        today
+      )
+    ) {
+      const nextPeriod = getActiveCutoffPeriodForDate(
+        today,
+        appSettings.payrollCutoffDay
+      );
+      manualPastBrowseRef.current = false;
+      nextMonthVal = nextPeriod.month;
+      nextYearVal = nextPeriod.year;
+      setSelectedMonth(nextPeriod.month);
+      setSelectedYear(nextPeriod.year);
+    }
+
+    let autoBackedUp = false;
+    if (appSettings.autoBackupOnArchive && !isDemoMode) {
+      try {
+        triggerJsonBackupDownload(
+          {
+            ...statePayload,
+            selectedMonth: nextMonthVal,
+            selectedYear: nextYearVal,
+            items: nextItems,
+            deductions: nextDeductions,
+            overtimeByMonth: nextOvertimeByMonth,
+            overtimeConfig:
+              nextOvertimeByMonth[
+                `${nextYearVal}-${String(nextMonthVal + 1).padStart(2, '0')}`
+              ] ?? DEFAULT_OVERTIME_CONFIG,
+            snapshots: nextSnapshots,
+            autoClosedMonthKeys: nextAutoClosed,
+          },
+          'kalkulator-gajiku-backup',
+          { silentNative: true }
+        );
+        autoBackedUp = true;
+      } catch {
+        // Abaikan jika browser memblokir unduhan otomatis
+      }
+    }
 
     showToast(
-      `Data ${periodLabel} disimpan ke Riwayat Gaji Bulanan. Hitungan direset ke Rp 0 kecuali Gaji Pokok & Tunjangan Transportasi.`
+      autoBackedUp
+        ? `Data ${periodLabel} diarsipkan & file backup otomatis (.json) berhasil diunduh.`
+        : `Data ${periodLabel} tersimpan. Hitungan lembur, potongan absen & potongan lainnya direset (data pribadi, gaji pokok, tunjangan & status pajak tetap).`
     );
+  };
+
+  const handleSaveSnapshot = () => {
+    handleSaveAndResetMonth();
   };
 
   const handleDeleteSnapshot = (id: string) => {
@@ -1145,33 +2917,145 @@ export default function App() {
       itemName: target.label,
       onConfirm: () => {
         setSnapshots((prev) => prev.filter((s) => s.id !== id));
+        if (editingSnapshotSession?.snapshotId === id) {
+          const draft = editingSnapshotSession.stashedDraft;
+          setSelectedMonth(draft.selectedMonth);
+          setSelectedYear(draft.selectedYear);
+          setItems(draft.items.map((item) => ({ ...item })));
+          setDeductions(draft.deductions.map((d) => ({ ...d })));
+          setEditingSnapshotSession(null);
+        }
         showToast(`Data ${target.label} dihapus dari Riwayat Gaji Bulanan`);
       },
     });
   };
 
   const handleExportBackup = () => {
-    const backupPayload = {
-      app: 'Kalkulator GajiKu',
-      version: 6,
-      exportedAt: new Date().toISOString(),
-      ...statePayload,
-    };
-    const blob = new Blob([JSON.stringify(backupPayload, null, 2)], {
-      type: 'application/json;charset=utf-8;',
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `kalkulator-gajiku-backup-${new Date()
-      .toISOString()
-      .slice(0, 10)}.json`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    showToast('File backup (.json) berhasil diunduh');
+    try {
+      triggerJsonBackupDownload(statePayload);
+      showToast('File backup (.json) berhasil diunduh');
+    } catch {
+      showToast('Gagal mengekspor file backup. Coba muat ulang halaman.');
+    }
   };
+
+  const handleSnoozeBackupReminder = () => {
+    const snoozeUntil = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    setAppSettings((prev) => ({
+      ...prev,
+      backupReminderSnoozedUntil: snoozeUntil,
+    }));
+    showToast('Pengingat backup ditunda selama 3 hari');
+  };
+
+  const handleLinkAutoBackupFile = async () => {
+    const nowIso = new Date().toISOString();
+    const jsonContent = JSON.stringify(
+      {
+        app: 'Kalkulator GajiKu',
+        version: 6,
+        exportedAt: nowIso,
+        ...statePayload,
+        appSettings: {
+          ...appSettings,
+          lastBackupAt: nowIso,
+          backupReminderSnoozedUntil: undefined,
+        },
+      },
+      null,
+      2
+    );
+    const result = await pickAndLinkAutoBackupFile(jsonContent);
+    if (result.status === 'linked' && result.fileName) {
+      lastAutoSyncFingerprintRef.current = autoSyncFingerprint;
+      setLinkedBackupFile({ name: result.fileName, needsReconnect: false });
+      setAppSettings((prev) => ({
+        ...prev,
+        lastBackupAt: nowIso,
+        backupReminderSnoozedUntil: undefined,
+      }));
+      showToast(
+        `Auto-backup tertaut ke "${result.fileName}". Perubahan data akan otomatis disimpan ke file ini.`
+      );
+    } else if (result.status === 'unsupported') {
+      showToast(
+        'Browser ini belum mendukung penulisan file otomatis. Gunakan pengingat berkala atau auto-backup saat arsip bulan.'
+      );
+    } else if (result.status === 'error') {
+      showToast('Gagal menautkan file auto-backup. Silakan coba lagi.');
+    }
+  };
+
+  const handleSyncAutoBackupFileNow = async () => {
+    const nowIso = new Date().toISOString();
+    const jsonContent = JSON.stringify(
+      {
+        app: 'Kalkulator GajiKu',
+        version: 6,
+        exportedAt: nowIso,
+        ...statePayload,
+        appSettings: {
+          ...appSettings,
+          lastBackupAt: nowIso,
+          backupReminderSnoozedUntil: undefined,
+        },
+      },
+      null,
+      2
+    );
+    const res = await syncLinkedAutoBackupFile(jsonContent, true);
+    if (res === 'written') {
+      lastAutoSyncFingerprintRef.current = autoSyncFingerprint;
+      setLinkedBackupFile((prev) =>
+        prev ? { ...prev, needsReconnect: false } : prev
+      );
+      setAppSettings((prev) => ({
+        ...prev,
+        lastBackupAt: nowIso,
+        backupReminderSnoozedUntil: undefined,
+      }));
+      showToast('File auto-backup JSON berhasil diperbarui');
+    } else if (res === 'permission_needed') {
+      showToast('Izin tulis file belum diberikan oleh browser');
+    } else if (res === 'unlinked') {
+      setLinkedBackupFile(null);
+      showToast('Tautan file auto-backup tidak ditemukan');
+    } else {
+      showToast('Gagal menyinkronkan file auto-backup');
+    }
+  };
+
+  const handleUnlinkAutoBackupFile = async () => {
+    await unlinkAutoBackupFile();
+    setLinkedBackupFile(null);
+    showToast('Tautan file auto-backup diputuskan');
+  };
+
+  const backupReminderStatus = useMemo(
+    () =>
+      getBackupReminderStatus({
+        intervalDays: appSettings.backupReminderIntervalDays ?? 14,
+        lastBackupAt: appSettings.lastBackupAt,
+        snoozedUntil: appSettings.backupReminderSnoozedUntil,
+        baselineAt: appSettings.backupReminderBaselineAt,
+        snapshotCount: snapshots.length,
+        hasActiveUserData:
+          Boolean(appSettings.hasCompletedSetup) &&
+          (baseSalary > 0 || overtimeResult.rows.length > 0),
+        nowMs: today.getTime(),
+      }),
+    [
+      appSettings.backupReminderIntervalDays,
+      appSettings.lastBackupAt,
+      appSettings.backupReminderSnoozedUntil,
+      appSettings.backupReminderBaselineAt,
+      appSettings.hasCompletedSetup,
+      snapshots.length,
+      baseSalary,
+      overtimeResult.rows.length,
+      today,
+    ]
+  );
 
   const handleRequestRestoreBackup = (rawData: unknown, fileName: string) => {
     if (!rawData || typeof rawData !== 'object') {
@@ -1246,18 +3130,34 @@ export default function App() {
       parsed.shiftCalendar &&
       typeof parsed.shiftCalendar === 'object' &&
       Array.isArray(parsed.shiftCalendar.holidays)
-        ? {
-            shiftByDate: parsed.shiftCalendar.shiftByDate ?? {},
-            holidays: parsed.shiftCalendar.holidays,
-            rotation:
-              parsed.shiftCalendar.rotation ?? DEFAULT_SHIFT_CALENDAR.rotation,
-            isShiftLocked: Boolean(parsed.shiftCalendar.isShiftLocked),
-          }
+        ? (() => {
+            const existingHolidays = parsed.shiftCalendar.holidays;
+            const existingDates = new Set(existingHolidays.map((h) => h.date));
+            let mergedHolidays = [...existingHolidays];
+            if (!existingHolidays.some((h) => h.date.startsWith('2028-') && h.isNational)) {
+              const missing2028 = OFFICIAL_HOLIDAYS_2028.filter(
+                (h) => !existingDates.has(h.date)
+              );
+              if (missing2028.length > 0) {
+                mergedHolidays = [...mergedHolidays, ...missing2028];
+              }
+            }
+            return {
+              shiftByDate: parsed.shiftCalendar.shiftByDate ?? {},
+              holidays: mergedHolidays,
+              rotation:
+                parsed.shiftCalendar.rotation ?? DEFAULT_SHIFT_CALENDAR.rotation,
+              isShiftLocked: Boolean(parsed.shiftCalendar.isShiftLocked),
+            };
+          })()
         : shiftCalendar;
     const restoredWorkUmkId =
       typeof parsed.selectedWorkUmkId === 'string'
         ? parsed.selectedWorkUmkId
         : selectedWorkUmkId;
+    const restoredQuickShortcuts = parsed.quickShortcuts
+      ? sanitizeQuickShortcutsConfig(parsed.quickShortcuts)
+      : quickShortcuts;
 
     setDeleteConfirm({
       title: 'Pulihkan Data dari Backup?',
@@ -1277,6 +3177,26 @@ export default function App() {
         setShiftCalendar(restoredShiftCalendar);
         setSelectedWorkUmkId(restoredWorkUmkId);
         setAppSettings(restoredAppSettings);
+        setQuickShortcuts(restoredQuickShortcuts);
+        setAutoClosedMonthKeys(
+          Array.isArray(parsed.autoClosedMonthKeys)
+            ? parsed.autoClosedMonthKeys
+            : []
+        );
+        const restoredHrMap = sanitizeHrComparisonsMap(
+          parsed.hrComparisonsByMonth
+        );
+        const restoredDemoMode = Boolean(parsed.isDemoMode);
+        const restoredStash =
+          parsed.preDemoStash && typeof parsed.preDemoStash === 'object'
+            ? parsed.preDemoStash
+            : null;
+        setHrComparisonsByMonth(restoredHrMap);
+        setIsDemoMode(restoredDemoMode);
+        setPreDemoStash(restoredStash);
+        setHrPayslipData(restoredHrMap[restoredMonthKey]?.hrData ?? null);
+        setEditingSnapshotSession(null);
+        manualPastBrowseRef.current = false;
         persistState({
           selectedMonth: restoredMonth,
           selectedYear: restoredYear,
@@ -1290,10 +3210,236 @@ export default function App() {
           shiftCalendar: restoredShiftCalendar,
           selectedWorkUmkId: restoredWorkUmkId,
           appSettings: restoredAppSettings,
+          quickShortcuts: restoredQuickShortcuts,
+          autoClosedMonthKeys: Array.isArray(parsed.autoClosedMonthKeys)
+            ? parsed.autoClosedMonthKeys
+            : [],
+          editingSnapshotSession: null,
+          hrComparisonsByMonth: restoredHrMap,
+          isDemoMode: restoredDemoMode,
+          preDemoStash: restoredStash,
         });
         showToast(`Data berhasil dipulihkan dari "${fileName}"`);
       },
     });
+  };
+
+  const handleSaveMonthComparison = useCallback(
+    (record: HrComparisonHistoryRecord) => {
+      const reconciledHrData = reconcileHrPayslipItems(record.hrData);
+      setHrComparisonsByMonth((prev) => {
+        const existing = prev[record.monthKey];
+        if (
+          existing &&
+          existing.sourceType === record.sourceType &&
+          existing.snapshotId === record.snapshotId &&
+          existing.appBruto === record.appBruto &&
+          existing.appDeductions === record.appDeductions &&
+          existing.appNetto === record.appNetto &&
+          existing.hrBruto === record.hrBruto &&
+          existing.hrDeductions === record.hrDeductions &&
+          existing.hrNetto === record.hrNetto &&
+          existing.matchedCount === record.matchedCount &&
+          existing.discrepancyCount === record.discrepancyCount &&
+          existing.hrData.uploadedAt === reconciledHrData.uploadedAt &&
+          JSON.stringify(existing.hrData.items) ===
+            JSON.stringify(reconciledHrData.items) &&
+          existing.hrData.useManualSummaryOverride ===
+            reconciledHrData.useManualSummaryOverride &&
+          existing.hrData.manualBrutoOverride ===
+            reconciledHrData.manualBrutoOverride &&
+          existing.hrData.manualDeductionsOverride ===
+            reconciledHrData.manualDeductionsOverride &&
+          existing.hrData.manualNettoOverride ===
+            reconciledHrData.manualNettoOverride &&
+          existing.hrData.manualOvertimeHoursOverride ===
+            reconciledHrData.manualOvertimeHoursOverride &&
+          existing.hrData.manualOvertimeConversionOverride ===
+            reconciledHrData.manualOvertimeConversionOverride &&
+          existing.hrData.manualOvertimeRateOverride ===
+            reconciledHrData.manualOvertimeRateOverride
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [record.monthKey]: {
+            ...record,
+            hrData: reconciledHrData,
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const handleDeleteMonthComparison = useCallback((targetMonthKey: string) => {
+    setHrComparisonsByMonth((prev) => {
+      if (!prev[targetMonthKey]) return prev;
+      const next = { ...prev };
+      delete next[targetMonthKey];
+      return next;
+    });
+  }, []);
+
+  const handleConsumedInitialMonth = useCallback(() => {
+    setComparisonFocusMonthKey(null);
+  }, []);
+
+  const handleOpenComparisonForMonth = (targetMonthKey: string) => {
+    setComparisonFocusMonthKey(targetMonthKey);
+    handleNavigateTab('bandingkan');
+  };
+
+  const handleExportSnapshotComparisonPDF = (
+    record: HrComparisonHistoryRecord,
+    snapshot: MonthlySnapshot
+  ) => {
+    try {
+      const appSource = buildNormalizedAppSourceFromSnapshot(
+        snapshot,
+        holidayDateSet,
+        appSettings.overtimeDivisor
+      );
+      const comp = computePayslipComparison(appSource, record.hrData);
+      exportComparisonReportPDF({
+        periodLabel: snapshot.label,
+        monthKey: snapshot.monthKey,
+        profile: payslipProfile,
+        appSource,
+        hrData: record.hrData,
+        comparison: comp,
+      });
+      showToast(`Laporan selisih PDF ${snapshot.label} berhasil diunduh`);
+    } catch {
+      showToast('Gagal mengunduh laporan selisih PDF. Coba lagi.');
+    }
+  };
+
+  const handleShareSnapshotComparisonImage = async (
+    record: HrComparisonHistoryRecord,
+    snapshot: MonthlySnapshot
+  ) => {
+    try {
+      const appSource = buildNormalizedAppSourceFromSnapshot(
+        snapshot,
+        holidayDateSet,
+        appSettings.overtimeDivisor
+      );
+      const comp = computePayslipComparison(appSource, record.hrData);
+      const mode = await shareOrDownloadComparisonReportImage({
+        periodLabel: snapshot.label,
+        monthKey: snapshot.monthKey,
+        profile: payslipProfile,
+        appSource,
+        hrData: record.hrData,
+        comparison: comp,
+      });
+      if (mode === 'shared') {
+        showToast(`Gambar laporan selisih ${snapshot.label} siap dikirim ke HRD`);
+      } else if (mode === 'downloaded') {
+        showToast(`Gambar laporan selisih ${snapshot.label} (.png) berhasil diunduh`);
+      }
+    } catch {
+      showToast('Gagal membuat gambar laporan selisih. Coba lagi.');
+    }
+  };
+
+  const handleLoadDemoSample = () => {
+    const stash: PreDemoBackupStash =
+      isDemoMode && preDemoStash
+        ? preDemoStash
+        : {
+            selectedMonth,
+            selectedYear,
+            items: items.map((i) => ({ ...i })),
+            overtimeByMonth,
+            deductions: deductions.map((d) => ({ ...d })),
+            snapshots: [...snapshots],
+            payslipProfile: { ...payslipProfile },
+            hrComparisonsByMonth: { ...hrComparisonsByMonth },
+            autoClosedMonthKeys: [...autoClosedMonthKeys],
+          };
+
+    const livePeriod = getActiveCutoffPeriodForDate(
+      today,
+      appSettings.payrollCutoffDay
+    );
+    const demo = createDemoSampleDataset({
+      selectedYear: livePeriod.year,
+      selectedMonth: livePeriod.month,
+      appSettings,
+      holidayDates: holidayDateSet,
+    });
+
+    manualPastBrowseRef.current = false;
+    setEditingSnapshotSession(null);
+    setPreDemoStash(stash);
+    setIsDemoMode(true);
+    setSelectedMonth(livePeriod.month);
+    setSelectedYear(livePeriod.year);
+    setItems(demo.items);
+    setOvertimeByMonth(demo.overtimeByMonth);
+    setDeductions(demo.deductions);
+    setSnapshots(demo.snapshots);
+    setPayslipProfile(demo.payslipProfile);
+    setHrComparisonsByMonth(demo.hrComparisonsByMonth);
+    setAutoClosedMonthKeys(demo.snapshots.map((s) => s.monthKey));
+    const firstDemoKey = demo.snapshots[0]?.monthKey ?? null;
+    const firstDemoComp = firstDemoKey
+      ? demo.hrComparisonsByMonth[firstDemoKey]
+      : undefined;
+    setHrPayslipData(firstDemoComp?.hrData ?? null);
+    setFocusedHistoryMonthKey(firstDemoKey);
+    setComparisonFocusMonthKey(firstDemoKey);
+    showToast(
+      'Contoh data uji coba berhasil dimuat — Anda bisa menghapusnya kapan saja'
+    );
+  };
+
+  const handleClearDemoSample = () => {
+    if (preDemoStash) {
+      setSelectedMonth(preDemoStash.selectedMonth);
+      setSelectedYear(preDemoStash.selectedYear);
+      setItems(preDemoStash.items);
+      setOvertimeByMonth(preDemoStash.overtimeByMonth);
+      setDeductions(preDemoStash.deductions);
+      setSnapshots(preDemoStash.snapshots);
+      setPayslipProfile(preDemoStash.payslipProfile);
+      setHrComparisonsByMonth(preDemoStash.hrComparisonsByMonth);
+      setAutoClosedMonthKeys(preDemoStash.autoClosedMonthKeys);
+      const liveKey = `${preDemoStash.selectedYear}-${String(
+        preDemoStash.selectedMonth + 1
+      ).padStart(2, '0')}`;
+      setHrPayslipData(
+        preDemoStash.hrComparisonsByMonth[liveKey]?.hrData ?? null
+      );
+    } else {
+      const livePeriod = getActiveCutoffPeriodForDate(
+        today,
+        appSettings.payrollCutoffDay
+      );
+      const liveKey = `${livePeriod.year}-${String(
+        livePeriod.month + 1
+      ).padStart(2, '0')}`;
+      setSelectedMonth(livePeriod.month);
+      setSelectedYear(livePeriod.year);
+      setItems(PRESET_EMPLOYEE_ITEMS);
+      setOvertimeByMonth({ [liveKey]: DEFAULT_OVERTIME_CONFIG });
+      setDeductions(DEFAULT_DEDUCTIONS);
+      setSnapshots([]);
+      setPayslipProfile(DEFAULT_PAYSLIP_PROFILE);
+      setHrComparisonsByMonth({});
+      setAutoClosedMonthKeys([]);
+      setHrPayslipData(null);
+    }
+    setPreDemoStash(null);
+    setIsDemoMode(false);
+    setEditingSnapshotSession(null);
+    setFocusedHistoryMonthKey(null);
+    setComparisonFocusMonthKey(null);
+    manualPastBrowseRef.current = false;
+    showToast('Contoh data uji coba telah dihapus');
   };
 
   useEffect(() => {
@@ -1360,6 +3506,7 @@ export default function App() {
 
   const otherNavItems: {
     label: string;
+    sidebarLabel?: string;
     subtitle: string;
     shortDesc: string;
     isActive: boolean;
@@ -1376,6 +3523,7 @@ export default function App() {
     },
     {
       label: 'Kalender Shift & Tanggal Merah',
+      sidebarLabel: 'Kalender Shift & Libur',
       subtitle: 'Atur jadwal shift & libur nasional agar lembur otomatis mendeteksi tanggal merah',
       shortDesc: 'Jadwal shift & libur nasional SKB 3 Menteri',
       isActive: activeTab === 'kalender',
@@ -1389,6 +3537,14 @@ export default function App() {
       isActive: activeTab === 'umk',
       target: 'umk',
       icon: TableProperties,
+    },
+    {
+      label: 'Bandingkan Slip',
+      subtitle: 'Bandingkan slip gaji aplikasi dengan file PDF slip gaji dari HR',
+      shortDesc: 'Cek selisih slip aplikasi vs PDF slip gaji HR',
+      isActive: activeTab === 'bandingkan',
+      target: 'bandingkan',
+      icon: Scale,
     },
     {
       label: 'Pengaturan',
@@ -1410,30 +3566,35 @@ export default function App() {
 
   const bottomNavItems: {
     label: string;
+    ariaLabel: string;
     target: AppTab;
     isActive: boolean;
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
     {
       label: 'Beranda',
+      ariaLabel: 'Beranda',
       target: 'ringkasan',
       isActive: activeTab === 'ringkasan',
       icon: LayoutDashboard,
     },
     {
       label: 'Kelola',
+      ariaLabel: 'Kelola Data',
       target: 'pemasukan',
       isActive: isEditorView,
       icon: SlidersHorizontal,
     },
     {
       label: 'Lembur',
+      ariaLabel: 'Lembur',
       target: 'lembur',
       isActive: activeTab === 'lembur',
       icon: Clock,
     },
     {
-      label: 'Riwayat Gaji',
+      label: 'Riwayat',
+      ariaLabel: 'Riwayat Gaji',
       target: 'riwayat',
       isActive: activeTab === 'riwayat',
       icon: CalendarRange,
@@ -1449,24 +3610,26 @@ export default function App() {
       {/* Desktop Internet Banking Left Sidebar (lg+) */}
       <aside
         aria-label="Sidebar Internet Banking"
-        className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-white border-r border-sky-100 no-print"
+        className="relative overflow-hidden hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-gradient-to-b from-sky-600 via-sky-700 to-sky-800 text-white border-r border-sky-800/20 shadow-[4px_0_24px_-8px_rgba(3,105,161,0.28)] no-print"
       >
-        <div className="h-16 px-5 border-b border-sky-100 flex items-center shrink-0">
+        <BlueCardBackdrop variant="sidebar" />
+
+        <div className="relative h-14 px-5 border-b border-white/15 flex items-center shrink-0">
           <button
             type="button"
             onClick={() => handleNavigateTab('ringkasan')}
-            className="text-left focus:outline-none whitespace-nowrap shrink-0"
+            className="text-left focus:outline-none whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <BrandLogo />
+            <BrandLogo size="sm" variant="light" />
           </button>
         </div>
 
         <nav
           aria-label="Navigasi Sidebar Desktop"
-          className="flex-1 px-3 py-4 space-y-5 overflow-y-auto"
+          className="relative flex-1 px-2.5 py-2.5 space-y-2.5 overflow-y-auto"
         >
-          <div className="space-y-1">
-            <p className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="space-y-0.5">
+            <p className="px-2.5 pb-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-white">
               Menu Utama
             </p>
             {topNavItems.map((nav) => {
@@ -1477,25 +3640,27 @@ export default function App() {
                   type="button"
                   onClick={() => handleNavigateTab(nav.target)}
                   aria-current={nav.isActive ? 'page' : undefined}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] transition-colors text-left ${
+                  className={`group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-all text-left whitespace-nowrap cursor-pointer ${
                     nav.isActive
-                      ? 'bg-sky-50 text-sky-800 font-semibold border border-sky-200/80'
-                      : 'text-slate-600 hover:bg-sky-50/60 hover:text-slate-900 font-medium border border-transparent'
+                      ? 'bg-white text-sky-900 font-semibold shadow-sm'
+                      : 'text-sky-50/90 hover:bg-white/14 hover:text-white font-medium'
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      nav.isActive ? 'text-sky-600' : 'text-slate-400'
+                    className={`w-4 h-4 shrink-0 transition-colors ${
+                      nav.isActive
+                        ? 'text-sky-600'
+                        : 'text-sky-200/85 group-hover:text-white'
                     }`}
                   />
-                  <span className="leading-snug">{nav.label}</span>
+                  <span className="truncate">{nav.label}</span>
                 </button>
               );
             })}
           </div>
 
-          <div className="space-y-1">
-            <p className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="space-y-0.5">
+            <p className="px-2.5 pb-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-white">
               Fitur Lainnya
             </p>
             {otherNavItems.map((nav) => {
@@ -1506,69 +3671,39 @@ export default function App() {
                   type="button"
                   onClick={() => handleNavigateTab(nav.target)}
                   aria-current={nav.isActive ? 'page' : undefined}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] transition-colors text-left ${
+                  className={`group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-all text-left whitespace-nowrap cursor-pointer ${
                     nav.isActive
-                      ? 'bg-sky-50 text-sky-800 font-semibold border border-sky-200/80'
-                      : 'text-slate-600 hover:bg-sky-50/60 hover:text-slate-900 font-medium border border-transparent'
+                      ? 'bg-white text-sky-900 font-semibold shadow-sm'
+                      : 'text-sky-50/90 hover:bg-white/14 hover:text-white font-medium'
                   }`}
                 >
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      nav.isActive ? 'text-sky-600' : 'text-slate-400'
+                    className={`w-4 h-4 shrink-0 transition-colors ${
+                      nav.isActive
+                        ? 'text-sky-600'
+                        : 'text-sky-200/85 group-hover:text-white'
                     }`}
                   />
-                  <span className="leading-snug">{nav.label}</span>
+                  <span className="truncate">{nav.sidebarLabel ?? nav.label}</span>
                 </button>
               );
             })}
           </div>
         </nav>
 
-        {/* Bottom Active Period Readout */}
-        <div className="m-3 p-3.5 rounded-2xl bg-gradient-to-br from-sky-800 via-sky-900 to-sky-950 text-white border border-sky-700/60 space-y-2 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-medium text-sky-200 leading-snug">
-              Periode · {periodLabel}
-            </p>
-            <button
-              type="button"
-              onClick={() => setIsAmountsHidden((prev) => !prev)}
-              aria-label={isAmountsHidden ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
-              title={isAmountsHidden ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
-              className="p-1.5 text-sky-200 hover:text-white bg-white/10 hover:bg-white/15 rounded-lg transition-colors shrink-0"
-            >
-              {isAmountsHidden ? (
-                <EyeOff className="w-3.5 h-3.5" />
-              ) : (
-                <Eye className="w-3.5 h-3.5" />
-              )}
-            </button>
-          </div>
-
-          <p className="font-display text-base font-bold text-white tabular-nums break-words">
-            {isAmountsHidden ? 'Rp ••••••••' : formatIDR(financials.totalNetto)}
-          </p>
-
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-[11px] text-sky-300/85">Take-Home Pay</span>
-            {canQuickLock && (
-              <button
-                type="button"
-                onClick={handleQuickLock}
-                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-sky-100 bg-white/10 hover:bg-white/15 rounded-md transition-colors whitespace-nowrap shrink-0"
-              >
-                <Lock className="w-3 h-3" />
-                <span>Kunci PIN</span>
-              </button>
-            )}
-          </div>
-        </div>
+        {/* Bottom Active Period Take-Home Pay Card */}
+        <SidebarTakeHomeCard
+          periodLabel={periodLabel}
+          totalNetto={financials.totalNetto}
+          isAmountsHidden={isAmountsHidden}
+          onToggleHideAmounts={() => setIsAmountsHidden((prev) => !prev)}
+        />
       </aside>
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Minimalist Top Bar */}
-        <header className="sticky top-0 z-30 h-14 md:h-16 bg-white/95 backdrop-blur-xs border-b border-sky-100 no-print">
+        <header className="sticky top-0 z-30 h-14 md:h-16 bg-white border-sky-100 border-b no-print">
           <div className="max-w-[1180px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 lg:gap-6">
             {/* Zone 1: Brand Logo on < lg, concise workspace header on lg+ */}
             <button
@@ -1646,9 +3781,9 @@ export default function App() {
                   <div
                     role="menu"
                     aria-label="Menu Fitur Lainnya"
-                    className="absolute right-0 top-[calc(100%+6px)] w-72 bg-white border border-sky-200 rounded-xl shadow-xl p-1.5 z-50"
+                    className="absolute right-0 top-[calc(100%+6px)] w-72 bg-white border-sky-200/80 shadow-xl border rounded-2xl p-1.5 z-50"
                   >
-                    <p className="px-3 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400">
+                    <p className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-700">
                       Fitur Lainnya
                     </p>
                     {otherNavItems.map((nav) => {
@@ -1698,7 +3833,7 @@ export default function App() {
                   onClick={handleQuickLock}
                   aria-label="Kunci aplikasi dengan PIN"
                   title="Kunci PIN sekarang"
-                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-900 hover:bg-sky-50 border border-sky-200/70 rounded-lg transition-colors"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-900 bg-white hover:bg-sky-50 border border-sky-200/80 rounded-xl transition-colors"
                 >
                   <Lock className="w-4 h-4" />
                 </button>
@@ -1712,10 +3847,10 @@ export default function App() {
                 aria-label="Pengaturan aplikasi"
                 aria-current={activeTab === 'app_settings' ? 'page' : undefined}
                 title="Pengaturan"
-                className={`lg:hidden min-w-[40px] min-h-[40px] inline-flex items-center justify-center border rounded-lg transition-colors ${
+                className={`lg:hidden min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl transition-colors ${
                   activeTab === 'app_settings'
-                    ? 'bg-sky-50 text-sky-700 border-sky-300'
-                    : 'text-sky-900 hover:bg-sky-50 border-sky-200/70'
+                    ? 'bg-sky-100/90 text-sky-700 border border-sky-300/80 shadow-xs'
+                    : 'text-sky-900 bg-white hover:bg-sky-50 border border-sky-200/80'
                 }`}
               >
                 <Settings className="w-5 h-5" />
@@ -1726,7 +3861,7 @@ export default function App() {
                 onClick={() => setIsMobileMenuOpen((prev) => !prev)}
                 aria-label="Buka menu navigasi"
                 aria-expanded={isMobileMenuOpen}
-                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-900 hover:bg-sky-50 border border-sky-200/70 rounded-lg transition-colors md:hidden"
+                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-900 bg-white hover:bg-sky-50 border border-sky-200/80 rounded-xl transition-colors md:hidden"
               >
                 <Menu className="w-5 h-5" />
               </button>
@@ -1734,7 +3869,7 @@ export default function App() {
           </div>
         </header>
 
-        {/* Full-Height Themed Side Drawer Popup (Mobile) */}
+        {/* Full-Height White Side Drawer Popup (Mobile) */}
         {isMobileMenuOpen && (
           <div
             className="fixed inset-0 z-50 md:hidden no-print overscroll-none"
@@ -1744,21 +3879,23 @@ export default function App() {
           >
             {/* Dimmed Backdrop */}
             <div
-              className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs touch-none overscroll-none"
+              className="fixed inset-0 bg-slate-900/35 backdrop-blur-xs touch-none overscroll-none"
               onClick={() => setIsMobileMenuOpen(false)}
               aria-hidden="true"
             />
 
-            {/* Side Panel stretching top-to-bottom */}
-            <aside className="fixed inset-y-0 right-0 w-72 max-w-[82vw] bg-gradient-to-b from-sky-800 via-sky-900 to-sky-950 text-white border-l border-sky-700/70 shadow-2xl flex flex-col animate-slide-in-right overscroll-contain">
+            {/* Blue Sky Side Panel stretching top-to-bottom */}
+            <aside className="fixed inset-y-0 right-0 w-72 max-w-[82vw] overflow-hidden bg-gradient-to-b from-sky-600 via-sky-700 to-sky-800 border-sky-800/30 shadow-xl text-white border-l flex flex-col animate-slide-in-right overscroll-contain">
+              <BlueCardBackdrop variant="sidebar" />
+
               {/* Drawer Header */}
-              <div className="h-16 px-5 border-b border-sky-700/60 flex items-center justify-between gap-3 shrink-0 touch-none select-none">
+              <div className="relative h-14 px-5 border-b border-white/15 flex items-center justify-between gap-3 shrink-0 touch-none select-none">
                 <BrandLogo size="sm" variant="light" />
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   aria-label="Tutup menu navigasi"
-                  className="p-2 text-sky-200 hover:text-white hover:bg-sky-800/80 rounded-lg transition-colors"
+                  className="p-2 text-sky-100 hover:text-white hover:bg-white/15 rounded-xl transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1767,79 +3904,88 @@ export default function App() {
               {/* Drawer Navigation List */}
               <nav
                 aria-label="Navigasi Menu Samping"
-                className="flex-1 px-3.5 py-5 space-y-1.5 overflow-y-auto overscroll-contain touch-pan-y"
+                className="relative flex-1 px-3 py-3 space-y-3 overflow-y-auto overscroll-contain touch-pan-y"
               >
-                <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-300/80">
-                  Menu Utama
-                </p>
-                {topNavItems.map((nav) => {
-                  const Icon = nav.icon;
-                  return (
-                    <button
-                      key={nav.label}
-                      type="button"
-                      onClick={() => handleNavigateTab(nav.target)}
-                      className={`w-full flex items-center gap-3 px-3.5 py-3 text-sm rounded-xl transition-colors text-left ${
-                        nav.isActive
-                          ? 'bg-sky-600 text-white font-semibold shadow-xs'
-                          : 'text-sky-100/90 hover:bg-sky-800/70 hover:text-white font-medium'
-                      }`}
-                    >
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          nav.isActive ? 'text-white' : 'text-sky-300'
+                <div className="space-y-0.5">
+                  <p className="px-3 pb-1 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-white">
+                    Menu Utama
+                  </p>
+                  {topNavItems.map((nav) => {
+                    const Icon = nav.icon;
+                    return (
+                      <button
+                        key={nav.label}
+                        type="button"
+                        onClick={() => handleNavigateTab(nav.target)}
+                        className={`group w-full flex items-center gap-2.5 px-3 py-2 text-[13px] rounded-xl transition-all text-left whitespace-nowrap ${
+                          nav.isActive
+                            ? 'bg-white text-sky-900 font-semibold shadow-sm'
+                            : 'text-sky-50/90 hover:bg-white/14 hover:text-white font-medium'
                         }`}
-                      />
-                      <span>{nav.label}</span>
-                    </button>
-                  );
-                })}
+                      >
+                        <Icon
+                          className={`w-4 h-4 shrink-0 transition-colors ${
+                            nav.isActive
+                              ? 'text-sky-600'
+                              : 'text-sky-200/85 group-hover:text-white'
+                          }`}
+                        />
+                        <span className="truncate">{nav.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                <div className="pt-4">
-                  <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sky-300/80">
+                <div className="space-y-0.5">
+                  <p className="px-3 pb-1 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-white">
                     Fitur Lainnya
                   </p>
-                  <div className="space-y-1.5">
-                    {otherNavItems.map((nav) => {
-                      const Icon = nav.icon;
-                      return (
-                        <button
-                          key={nav.target}
-                          type="button"
-                          onClick={() => handleNavigateTab(nav.target)}
-                          className={`w-full flex items-center gap-3 px-3.5 py-3 text-sm rounded-xl transition-colors text-left ${
+                  {otherNavItems.map((nav) => {
+                    const Icon = nav.icon;
+                    return (
+                      <button
+                        key={nav.target}
+                        type="button"
+                        onClick={() => handleNavigateTab(nav.target)}
+                        className={`group w-full flex items-center gap-2.5 px-3 py-2 text-[13px] rounded-xl transition-all text-left whitespace-nowrap ${
+                          nav.isActive
+                            ? 'bg-white text-sky-900 font-semibold shadow-sm'
+                            : 'text-sky-50/90 hover:bg-white/14 hover:text-white font-medium'
+                        }`}
+                      >
+                        <Icon
+                          className={`w-4 h-4 shrink-0 transition-colors ${
                             nav.isActive
-                              ? 'bg-sky-600 text-white font-semibold shadow-xs'
-                              : 'text-sky-100/90 hover:bg-sky-800/70 hover:text-white font-medium'
+                              ? 'text-sky-600'
+                              : 'text-sky-200/85 group-hover:text-white'
                           }`}
-                        >
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              nav.isActive ? 'text-white' : 'text-sky-300'
-                            }`}
-                          />
-                          <span>{nav.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                        />
+                        <span className="truncate">
+                          {nav.sidebarLabel ?? nav.label}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </nav>
 
-              {/* Drawer Bottom Active Period Readout */}
-              <div className="p-4 m-3.5 rounded-xl bg-sky-950/70 border border-sky-700/50 space-y-1 shrink-0">
-                <p className="text-[11px] text-sky-300">Periode Aktif · {periodLabel}</p>
-                <p className="text-base font-bold text-white tabular-nums">
-                  {isAmountsHidden ? 'Rp ••••••••' : formatIDR(financials.totalNetto)}
-                </p>
-                <p className="text-[11px] text-sky-300/80">Take-Home Pay</p>
-              </div>
+              {/* Drawer Bottom Active Period Take-Home Pay Card */}
+              <SidebarTakeHomeCard
+                periodLabel={periodLabel}
+                totalNetto={financials.totalNetto}
+                isAmountsHidden={isAmountsHidden}
+                onToggleHideAmounts={() => setIsAmountsHidden((prev) => !prev)}
+              />
             </aside>
           </div>
         )}
 
         {/* Main Centered Content Viewport */}
-        <main className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-28 md:pb-8 space-y-4 sm:space-y-5 no-print">
+        <main
+          onTouchStart={handleMainTouchStart}
+          onTouchEnd={handleMainTouchEnd}
+          className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-28 md:pb-8 space-y-4 sm:space-y-5 no-print"
+        >
 
           {/* Active Menu Title Header (Compact & Simpel) */}
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-sky-200/50">
@@ -1854,22 +4000,240 @@ export default function App() {
             </span>
           </div>
 
+          {/* Banner Contoh Data Uji Coba Aktif */}
+          {isDemoMode && (
+            <section
+              aria-label="Mode Data Uji Coba"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 bg-sky-50/90 border border-sky-200 rounded-2xl no-print"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-sky-950">
+                  Sedang Menampilkan Contoh Data Uji Coba
+                </p>
+                <p className="text-[11.5px] text-sky-900/80 mt-0.5 leading-snug">
+                  Data gaji, lembur, riwayat 2 bulan, dan perbandingan slip HR berikut bersifat simulasi. Data asli Anda tetap tersimpan aman dan bisa dipulihkan kapan saja.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearDemoSample}
+                className="self-start sm:self-center px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                Hapus Data Uji Coba
+              </button>
+            </section>
+          )}
+
+          {/* Banner Pengingat Backup Berkala */}
+          {!isDemoMode &&
+            !isSetupModalOpen &&
+            !isWelcomeOpen &&
+            !isAppLocked &&
+            backupReminderStatus.shouldRemind && (
+              <section
+                aria-label="Pengingat Backup Data Berkala"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl no-print"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-200/80 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                    <Bell className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-amber-950">
+                      {backupReminderStatus.reason === 'never_with_archive'
+                        ? `Waktunya Cadangkan ${snapshots.length} Arsip Gaji Anda`
+                        : 'Pengingat Cadangan Data Berkala'}
+                    </p>
+                    <p className="text-[11.5px] text-amber-900/85 mt-0.5 leading-snug">
+                      {backupReminderStatus.reason === 'overdue'
+                        ? `Terakhir dicadangkan: ${formatLastBackupSummary(
+                            appSettings.lastBackupAt
+                          )}. Unduh file backup (.json) agar seluruh data tetap aman meski data browser dibersihkan.`
+                        : 'Simpan file cadangan (.json) ke memori perangkat atau Drive agar riwayat gaji, lembur, dan perbandingan slip HR tetap aman.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0 pl-10 sm:pl-0">
+                  <button
+                    type="button"
+                    onClick={handleExportBackup}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shadow-xs"
+                  >
+                    <HardDriveDownload className="w-3.5 h-3.5 shrink-0" />
+                    <span>Cadangkan JSON</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSnoozeBackupReminder}
+                    className="px-3 py-2 text-xs font-semibold text-amber-900 bg-white hover:bg-amber-100/70 border border-amber-200 rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    Ingatkan Nanti
+                  </button>
+                  {activeTab !== 'app_settings' && (
+                    <button
+                      type="button"
+                      onClick={() => handleNavigateTab('app_settings')}
+                      className="px-2.5 py-2 text-xs font-medium text-amber-800 hover:text-amber-950 hover:underline whitespace-nowrap"
+                    >
+                      Atur Jadwal
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
+
+          {/* Banner Reconnect Auto-Backup File (khusus jika file lokal sudah ditautkan) */}
+          {!isDemoMode &&
+            !isSetupModalOpen &&
+            !isWelcomeOpen &&
+            !isAppLocked &&
+            linkedBackupFile?.needsReconnect && (
+              <section
+                aria-label="Aktifkan Ulang Sinkronisasi File Auto-Backup"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 bg-sky-50/90 border border-sky-200 rounded-2xl no-print"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-sky-950">
+                    Lanjutkan Auto-Backup ke “{linkedBackupFile.name}”
+                  </p>
+                  <p className="text-[11.5px] text-sky-900/80 mt-0.5 leading-snug">
+                    Klik satu kali untuk mengizinkan browser melanjutkan penulisan otomatis ke file backup JSON Anda.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleSyncAutoBackupFileNow()}
+                  className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                >
+                  <HardDriveDownload className="w-3.5 h-3.5 shrink-0" />
+                  <span>Izinkan &amp; Sinkronkan</span>
+                </button>
+              </section>
+            )}
+
           {/* Inline Notification Banner */}
           {feedbackMessage && (
             <div
               role="status"
-              className="flex items-center gap-2 px-4 py-2.5 bg-sky-50 border border-sky-200 text-sky-900 text-xs font-medium rounded-xl no-print"
+              className="animate-toast-in flex items-center gap-2 px-4 py-2.5 bg-white border-sky-200/80 shadow-xs border text-sky-900 text-xs font-medium rounded-xl no-print"
             >
               <Check className="w-4 h-4 text-sky-600 shrink-0" />
               <span>{feedbackMessage}</span>
             </div>
           )}
 
+          {/* Banner Mode Edit Rekap Bulanan */}
+          {editingSnapshotSession && (
+            <section
+              aria-label="Mode Edit Rekap Bulanan"
+              className="bg-white border-sky-200/80 shadow-xs border rounded-2xl p-3.5 sm:p-4 space-y-3 no-print"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                    <Pencil className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-display text-xs sm:text-sm font-bold text-sky-950 leading-snug">
+                      Mode Edit Rekap Bulanan · {editingSnapshotSession.label}
+                    </p>
+                    <p className="text-[11.5px] text-sky-900/80 mt-0.5 leading-snug">
+                      Silakan ubah gaji, potongan, absensi, atau lemburan lalu tekan Simpan Perubahan. Bulan aktif Anda tetap aman.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCancelEditSnapshot}
+                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCommitEditSnapshot}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shadow-xs"
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>Simpan Perubahan</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-sky-200/80">
+                <span className="text-[11px] font-medium text-sky-900/75 mr-1">
+                  Bagian yang diedit:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleNavigateTab('pemasukan', 'kelola-sec-pemasukan')}
+                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg border transition-colors ${
+                    isEditorView && activeKelolaSection === 'pemasukan'
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                  }`}
+                >
+                  Gaji &amp; Pemasukan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNavigateTab('potongan', 'kelola-sec-potongan')}
+                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg border transition-colors ${
+                    isEditorView && activeKelolaSection === 'potongan'
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                  }`}
+                >
+                  Potongan &amp; Absen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNavigateTab('lembur')}
+                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg border transition-colors ${
+                    activeTab === 'lembur'
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                  }`}
+                >
+                  Data Lemburan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNavigateTab('ringkasan')}
+                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg border transition-colors ${
+                    activeTab === 'ringkasan'
+                      ? 'bg-sky-600 text-white border-sky-600'
+                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                  }`}
+                >
+                  Ringkasan
+                </button>
+              </div>
+            </section>
+          )}
+
+          <div
+            key={isEditorView ? 'kelola-view' : activeTab}
+            className={
+              tabMotionDir === 'next'
+                ? 'animate-tab-enter-next'
+                : tabMotionDir === 'prev'
+                ? 'animate-tab-enter-prev'
+                : 'animate-tab-fade'
+            }
+          >
           {/* Tampilan Utama: Beranda Digital Payroll Card & Menu Cepat */}
           {activeTab === 'ringkasan' && (
             <div className="space-y-6">
               <SummaryStrip
                 periodLabel={periodLabel}
+                cutoffRangeLabel={
+                  appSettings.payrollCutoffDay > 1
+                    ? cutoffPeriodInfo.rangeLabel
+                    : undefined
+                }
                 totalBruto={financials.totalBruto}
                 overtimePay={financials.overtimePay}
                 overtimeHours={overtimeResult.totalDurationHours}
@@ -1878,6 +4242,7 @@ export default function App() {
                 activeCount={financials.activeCount}
                 overtimeSharePct={financials.overtimeSharePct}
                 defaultHideAmounts={appSettings.hideAmountsByDefault}
+                compactNumbers={appSettings.compactHistoryNumbers}
                 hideAmounts={isAmountsHidden}
                 onToggleHideAmounts={() => setIsAmountsHidden((prev) => !prev)}
                 onSaveMonth={handleSaveAndResetMonth}
@@ -1892,7 +4257,7 @@ export default function App() {
                 currentSnapshot={currentSnapshot}
                 byCategory={financials.byCategory}
                 items={resolvedItems}
-                deductions={deductions}
+                deductions={resolvedDeductions}
                 overtimeConfig={overtimeConfig}
                 overtimeByMonth={overtimeByMonth}
                 shiftCalendar={shiftCalendar}
@@ -1905,39 +4270,150 @@ export default function App() {
                 holidayDates={holidayDateSet}
                 showTodayShiftBanner={appSettings.showTodayShiftBanner}
                 hourlyDivisor={appSettings.overtimeDivisor}
+                payrollCutoffDay={appSettings.payrollCutoffDay}
+                quickShortcuts={quickShortcuts}
+                onExecuteShortcut={handleExecuteShortcut}
+                onOpenEditShortcuts={() => setIsShortcutsModalOpen(true)}
                 onNavigateTab={handleNavigateTab}
+                isDemoMode={isDemoMode}
+                hasHrComparisons={Object.keys(hrComparisonsByMonth).length > 0}
+                onLoadDemoSample={handleLoadDemoSample}
+                onClearDemoSample={handleClearDemoSample}
               />
             </div>
           )}
 
-        {/* Kelola Data Terpadu (Urut ke Bawah dengan Pemisah Bagian yang Jelas) */}
+        {/* Kelola Data Terpadu (Periode di Atas + Quick-Jump & Live Summary Bar) */}
         {isEditorView && (
-          <div className="space-y-8">
-            {/* Bagian 1: Gaji & Pemasukan */}
-            <section aria-labelledby="kelola-sec-pemasukan" className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
-                    <Wallet className="w-4 h-4" />
-                  </span>
-                  <div>
-                    <h2
-                      id="kelola-sec-pemasukan"
-                      className="font-display text-base font-bold text-slate-900"
-                    >
-                      1. Gaji &amp; Pemasukan
-                    </h2>
-                    <p className="text-xs text-slate-500">
-                      Kelola komponen gaji pokok, tunjangan, tunjangan pajak/BPJS, dan bonus
-                    </p>
-                  </div>
-                </div>
+          <div className="space-y-6">
+            {/* Paling Atas: Periode Perhitungan Ringkas */}
+            <section
+              id="kelola-sec-periode"
+              aria-label="Periode Perhitungan"
+              className="scroll-mt-20"
+            >
+              <EditorSettingsPanel
+                selectedMonth={selectedMonth}
+                selectedYear={selectedYear}
+                onChangeMonth={handleManualChangeMonth}
+                onChangeYear={handleManualChangeYear}
+                cutoffRangeLabel={
+                  appSettings.payrollCutoffDay > 1
+                    ? cutoffPeriodInfo.rangeLabel
+                    : undefined
+                }
+                isPeriodLocked={Boolean(editingSnapshotSession)}
+              />
+            </section>
 
-                <div className="flex items-center gap-2.5 px-3.5 py-2 bg-white border border-sky-200/80 rounded-xl shrink-0">
-                  <span className="text-xs font-medium text-slate-600">Netto Aktif</span>
-                  <span className="font-mono text-sm font-bold text-sky-800 tabular-nums whitespace-nowrap">
+            {/* Navigasi Cepat & Ringkasan (Bruto · Potongan · Netto) — Posisi Tetap, Tidak Mengambang */}
+            <div className="bg-white border-sky-200/80 shadow-xs border rounded-2xl overflow-hidden">
+              {/* Baris 1: Navigasi Lompat Cepat */}
+              <div
+                role="navigation"
+                aria-label="Navigasi Bagian Kelola Data"
+                className="p-1.5 bg-sky-50/45 border-b border-sky-100/80 grid grid-cols-3 gap-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => jumpToKelolaSection('pemasukan')}
+                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-xl transition-colors text-center whitespace-nowrap ${
+                    activeKelolaSection === 'pemasukan'
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white hover:text-sky-800'
+                  }`}
+                >
+                  Pemasukan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => jumpToKelolaSection('potongan')}
+                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-xl transition-colors text-center whitespace-nowrap ${
+                    activeKelolaSection === 'potongan'
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white hover:text-sky-800'
+                  }`}
+                >
+                  Potongan &amp; Absen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => jumpToKelolaSection('thp')}
+                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-xl transition-colors text-center whitespace-nowrap ${
+                    activeKelolaSection === 'thp'
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-white hover:text-sky-800'
+                  }`}
+                >
+                  Take-Home Pay
+                </button>
+              </div>
+
+              {/* Baris 2: Ringkasan Live Bruto · Potongan · Netto */}
+              <div className="grid grid-cols-3 divide-x divide-sky-100 text-center">
+                <button
+                  type="button"
+                  onClick={() => jumpToKelolaSection('pemasukan')}
+                  className="px-2 py-2.5 hover:bg-sky-50/45 transition-colors min-w-0"
+                >
+                  <span className="block text-[10.5px] font-medium text-slate-500">
+                    Bruto
+                  </span>
+                  <span className="block font-mono text-[11.5px] sm:text-sm font-bold text-slate-900 tabular-nums truncate mt-0.5">
+                    {formatIDR(financials.totalBruto)}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => jumpToKelolaSection('potongan')}
+                  className="px-2 py-2.5 hover:bg-sky-50/45 transition-colors min-w-0"
+                >
+                  <span className="block text-[10.5px] font-medium text-slate-500">
+                    Potongan
+                  </span>
+                  <span className="block font-mono text-[11.5px] sm:text-sm font-bold text-rose-600 tabular-nums truncate mt-0.5">
+                    {financials.totalDeductions > 0
+                      ? `-${formatIDR(financials.totalDeductions)}`
+                      : formatIDR(0)}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => jumpToKelolaSection('thp')}
+                  className="px-2 py-2.5 bg-sky-50/35 hover:bg-sky-100/50 transition-colors min-w-0"
+                >
+                  <span className="block text-[10.5px] font-semibold text-sky-800">
+                    Netto
+                  </span>
+                  <span className="block font-mono text-[11.5px] sm:text-sm font-bold text-sky-700 tabular-nums truncate mt-0.5">
                     {formatIDR(financials.totalNetto)}
                   </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Bagian 1: Gaji & Pemasukan */}
+            <section
+              id="kelola-sec-pemasukan"
+              aria-labelledby="kelola-sec-pemasukan-title"
+              className="scroll-mt-20 space-y-3.5"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
+                  <Wallet className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2
+                    id="kelola-sec-pemasukan-title"
+                    className="font-display text-base font-bold text-slate-900"
+                  >
+                    1. Gaji &amp; Pemasukan
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Lokasi UMK, gaji pokok, tunjangan, tunjangan perusahaan, dan bonus
+                  </p>
                 </div>
               </div>
 
@@ -1946,11 +4422,17 @@ export default function App() {
                 totalBruto={financials.totalBruto}
                 selectedYear={selectedYear}
                 selectedWorkUmkId={selectedWorkUmkId}
+                defaultWorkDaysDivisor={cutoffPeriodInfo.recommendedWorkDays}
+                absenceDays={absenceConfigInfo.days}
+                paidLeaveDays={absenceConfigInfo.paidLeaveDays}
+                absenceDivisorDays={absenceConfigInfo.divisor}
                 onChangeWorkUmkId={handleSelectWorkLocation}
                 onShowToast={showToast}
                 onToggleItem={handleToggleIncome}
+                onToggleGroup={handleToggleIncomeGroup}
                 onUpdateAmount={handleUpdateIncomeAmount}
                 onUpdateName={handleUpdateIncomeName}
+                onUpdateProrate={handleUpdateIncomeProrate}
                 onDeleteItem={handleDeleteIncome}
                 onAddItem={handleAddIncome}
                 onOpenAddModal={() => setIsAddModalOpen(true)}
@@ -1959,8 +4441,9 @@ export default function App() {
 
             {/* Bagian 2: Potongan & Pajak */}
             <section
-              aria-labelledby="kelola-sec-potongan"
-              className="pt-7 border-t-2 border-sky-200/80 space-y-4"
+              id="kelola-sec-potongan"
+              aria-labelledby="kelola-sec-potongan-title"
+              className="scroll-mt-20 pt-6 border-t-2 border-sky-200/80 space-y-4"
             >
               <div className="flex items-center gap-2.5">
                 <span className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
@@ -1968,13 +4451,13 @@ export default function App() {
                 </span>
                 <div>
                   <h2
-                    id="kelola-sec-potongan"
+                    id="kelola-sec-potongan-title"
                     className="font-display text-base font-bold text-slate-900"
                   >
                     2. Potongan, Absensi &amp; Pajak
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Atur potongan wajib &amp; pajak, potongan absensi otomatis dari upah harian, serta potongan lainnya
+                    Potongan wajib, BPJS perusahaan, PPh 21, cuti/absensi cut-off, serta potongan lainnya
                   </p>
                 </div>
               </div>
@@ -1982,48 +4465,61 @@ export default function App() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-7">
                   <DeductionsPanel
-                    deductions={deductions}
+                    deductions={resolvedDeductions}
                     baseSalary={baseSalary}
                     fixedBase={financials.fixedBase}
                     taxableBruto={financials.taxableBruto}
                     totalDeductions={financials.totalDeductions}
+                    cutoffPeriodInfo={cutoffPeriodInfo}
+                    workDaysPerWeek={appSettings.workDaysPerWeek}
+                    onToggleCompanyBpjsGroup={handleToggleCompanyBpjsGroup}
+                    onUpdateBasis={handleUpdateDeductionBasis}
+                    onSetMandatoryBasisGajiPokok={
+                      handleSetMandatoryBasisGajiPokok
+                    }
                     onToggle={handleToggleDeduction}
+                    onUpdateName={handleUpdateDeductionName}
                     onUpdateValue={handleUpdateDeductionValue}
                     onUpdatePtkp={handleUpdateDeductionPtkp}
                     onUpdateAbsence={handleUpdateAbsence}
                     onAddDeduction={handleAddDeduction}
                     onDeleteDeduction={handleDeleteDeduction}
+                    onRequestConfirm={setDeleteConfirm}
+                    onShowToast={showToast}
                   />
                 </div>
 
-                <section className="lg:col-span-5 lg:sticky lg:top-20 bg-white border border-sky-200/70 rounded-2xl p-6 space-y-4">
+                <section
+                  id="kelola-sec-thp"
+                  className="scroll-mt-20 lg:col-span-5 bg-white border-sky-200/80 shadow-xs border rounded-2xl p-5 sm:p-6 space-y-4"
+                >
                   <div>
                     <h3 className="font-display text-base sm:text-[17px] font-bold tracking-tight text-slate-900">
                       Dampak ke Take-Home Pay
                     </h3>
-                    <p className="text-xs sm:text-[13px] text-slate-500 mt-1">
+                    <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5">
                       Perhitungan otomatis pendapatan bersih periode {periodLabel}
                     </p>
                   </div>
 
-                  <div className="divide-y divide-sky-100 text-[13.5px]">
+                  <div className="divide-y divide-sky-100 text-xs sm:text-[13.5px]">
                     <div className="py-3 flex items-center justify-between gap-4">
                       <span className="text-slate-600">Total Pendapatan Bruto</span>
-                      <span className="font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-sm sm:text-base font-bold text-slate-900 tabular-nums whitespace-nowrap shrink-0">
                         {formatIDR(financials.totalBruto)}
                       </span>
                     </div>
                     <div className="py-3 flex items-center justify-between gap-4">
                       <span className="text-slate-600">Total Potongan &amp; Pajak</span>
-                      <span className="font-mono font-medium text-rose-700 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-sm sm:text-base font-bold text-rose-600 tabular-nums whitespace-nowrap shrink-0">
                         {financials.totalDeductions > 0
                           ? `-${formatIDR(financials.totalDeductions)}`
                           : formatIDR(0)}
                       </span>
                     </div>
                     <div className="py-3.5 flex items-center justify-between gap-4 font-semibold text-sky-900">
-                      <span>Pendapatan Bersih (Netto)</span>
-                      <span className="font-display text-lg font-bold text-sky-700 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="text-sm">Pendapatan Bersih (Netto)</span>
+                      <span className="font-mono text-lg sm:text-[22px] font-bold text-sky-700 tabular-nums whitespace-nowrap shrink-0">
                         {formatIDR(financials.totalNetto)}
                       </span>
                     </div>
@@ -2032,62 +4528,25 @@ export default function App() {
               </div>
             </section>
 
-            {/* Bagian 3: Periode Perhitungan */}
-            <section
-              aria-labelledby="kelola-sec-periode"
-              className="pt-7 border-t-2 border-sky-200/80 space-y-4"
-            >
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
-                  <Settings2 className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2
-                    id="kelola-sec-periode"
-                    className="font-display text-base font-bold text-slate-900"
-                  >
-                    3. Periode Perhitungan
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Pilih bulan dan tahun perhitungan gaji yang sedang aktif
-                  </p>
-                </div>
-              </div>
-
-              <EditorSettingsPanel
-                selectedMonth={selectedMonth}
-                selectedYear={selectedYear}
-                onChangeMonth={setSelectedMonth}
-                onChangeYear={setSelectedYear}
-              />
-            </section>
-
-            {/* Bagian Paling Bawah: Reset Semua Data yang Sudah Diinput */}
+            {/* Bagian Paling Bawah: Reset Data Inputan (Ringkas & Aman) */}
             <section
               aria-labelledby="kelola-sec-reset"
-              className="pt-7 border-t-2 border-sky-200/80"
+              className="pt-5 border-t border-sky-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
-              <div className="bg-white border border-rose-200/80 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="space-y-1">
-                  <h2
-                    id="kelola-sec-reset"
-                    className="font-display text-sm sm:text-[15px] font-bold text-slate-900"
-                  >
-                    Reset Data Inputan
-                  </h2>
-                  <p className="text-xs text-slate-500 leading-relaxed max-w-2xl">
-                    Hapus dan kembalikan seluruh inputan gaji, tunjangan, lembur bulan aktif, potongan absensi, dan potongan lainnya ke kondisi awal (arsip Riwayat Gaji Bulanan tetap aman).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleResetInputData}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-[13px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors whitespace-nowrap shrink-0"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Reset Semua Data yang Sudah Diinput</span>
-                </button>
-              </div>
+              <p
+                id="kelola-sec-reset"
+                className="text-xs text-slate-500 leading-relaxed"
+              >
+                Ingin mulai ulang hitungan? Reset hanya menghapus inputan aktif, arsip Riwayat Gaji tetap aman.
+              </p>
+              <button
+                type="button"
+                onClick={handleResetInputData}
+                className="self-start sm:self-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-white hover:bg-rose-50 border border-rose-200/80 rounded-xl transition-colors whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Data Inputan</span>
+              </button>
             </section>
           </div>
         )}
@@ -2097,8 +4556,9 @@ export default function App() {
           <OvertimeCalculatorPanel
             selectedMonth={selectedMonth}
             selectedYear={selectedYear}
-            onChangeMonth={setSelectedMonth}
-            onChangeYear={setSelectedYear}
+            onChangeMonth={handleManualChangeMonth}
+            onChangeYear={handleManualChangeYear}
+            onChangePeriod={handleManualChangePeriod}
             config={overtimeConfig}
             onChange={handleUpdateOvertimeConfig}
             overtimeByMonth={overtimeByMonth}
@@ -2119,15 +4579,14 @@ export default function App() {
             onUpdateManualOvertimeAmount={handleUpdateIncomeAmount}
             onDeleteManualOvertime={handleDeleteIncome}
             onAddOvertimeFromCalendar={(row) => {
-              const targetKey =
+              const targetPeriod =
                 row.date && /^\d{4}-\d{2}-\d{2}$/.test(row.date)
-                  ? row.date.slice(0, 7)
-                  : monthKey;
-              const yr = Number(targetKey.slice(0, 4));
-              const moIdx = Number(targetKey.slice(5, 7)) - 1;
-              const targetMonthLabel = MONTH_NAMES[moIdx]
-                ? `${MONTH_NAMES[moIdx]} ${yr}`
-                : targetKey;
+                  ? getCutoffPeriodForDateStr(row.date, appSettings.payrollCutoffDay)
+                  : null;
+              const targetKey = targetPeriod?.monthKey ?? monthKey;
+              const yr = targetPeriod?.year ?? selectedYear;
+              const moIdx = targetPeriod?.month ?? selectedMonth;
+              const targetMonthLabel = targetPeriod?.label ?? periodLabel;
 
               setOvertimeByMonth((prev) => {
                 const existing = prev[targetKey] ?? DEFAULT_OVERTIME_CONFIG;
@@ -2143,11 +4602,48 @@ export default function App() {
                 };
               });
 
+              if (
+                !editingSnapshotSession &&
+                Number.isFinite(moIdx) &&
+                moIdx >= 0 &&
+                moIdx <= 11 &&
+                Number.isFinite(yr) &&
+                (moIdx !== selectedMonth || yr !== selectedYear)
+              ) {
+                handleManualChangePeriod(moIdx, yr);
+              }
+
               showToast(`Lembur ditambahkan otomatis ke rekap ${targetMonthLabel}`);
+            }}
+            onDeleteOvertimeFromCalendar={(targetKey, rowIds) => {
+              const idSet = new Set(rowIds);
+              setOvertimeByMonth((prev) => {
+                const existing = prev[targetKey];
+                if (!existing) return prev;
+                return {
+                  ...prev,
+                  [targetKey]: {
+                    ...existing,
+                    rows: existing.rows.filter((r) => !idSet.has(r.id)),
+                  },
+                };
+              });
+              showToast(
+                rowIds.length > 1
+                  ? `${rowIds.length} catatan lembur pada tanggal tersebut dihapus`
+                  : 'Catatan lembur pada tanggal tersebut dihapus'
+              );
             }}
             holidayMap={holidayMap}
             shiftCalendar={shiftCalendar}
             hourlyDivisor={appSettings.overtimeDivisor}
+            payrollCutoffDay={appSettings.payrollCutoffDay}
+            cutoffRangeLabel={
+              appSettings.payrollCutoffDay > 1
+                ? cutoffPeriodInfo.rangeLabel
+                : undefined
+            }
+            isPeriodLocked={Boolean(editingSnapshotSession)}
             onRequestConfirm={setDeleteConfirm}
           />
         )}
@@ -2158,6 +4654,9 @@ export default function App() {
             snapshots={snapshots}
             currentSnapshot={currentSnapshot}
             payslipProfile={payslipProfile}
+            hrComparisonsByMonth={hrComparisonsByMonth}
+            payrollCutoffDay={appSettings.payrollCutoffDay}
+            focusMonthKey={focusedHistoryMonthKey}
             compactNumbers={appSettings.compactHistoryNumbers}
             isDetailLockActive={
               appSettings.pinLockHistory && appSettings.pinCode.length === 6
@@ -2173,12 +4672,32 @@ export default function App() {
             }}
             onLockDetail={() => setIsHistoryUnlocked(false)}
             onSaveCurrentSnapshot={handleSaveSnapshot}
+            onEditSnapshot={handleStartEditSnapshot}
+            onEditUnsavedActive={() => handleNavigateTab('pemasukan')}
             onDeleteSnapshot={handleDeleteSnapshot}
             onExportBackup={handleExportBackup}
             onRequestRestoreBackup={handleRequestRestoreBackup}
+            lastBackupAt={appSettings.lastBackupAt}
+            autoBackupOnArchive={Boolean(appSettings.autoBackupOnArchive)}
+            linkedBackupFileName={linkedBackupFile?.name ?? null}
             onDownloadedPDF={(label) =>
               showToast(`Slip gaji PDF ${label} berhasil diunduh`)
             }
+            onSharedImage={(label, mode) =>
+              showToast(
+                mode === 'shared'
+                  ? `Gambar slip gaji ${label} siap dibagikan`
+                  : `Gambar slip gaji ${label} (.png) berhasil diunduh`
+              )
+            }
+            onOpenComparison={handleOpenComparisonForMonth}
+            onExportComparisonPDF={handleExportSnapshotComparisonPDF}
+            onShareComparisonImage={handleShareSnapshotComparisonImage}
+            onNavigateTab={handleNavigateTab}
+            isDemoMode={isDemoMode}
+            onLoadDemoSample={handleLoadDemoSample}
+            onClearDemoSample={handleClearDemoSample}
+            workflowCompletion={workflowCompletion}
           />
         )}
 
@@ -2193,7 +4712,7 @@ export default function App() {
             currentNetto={financials.totalNetto}
             activePTKP={activePTKP}
             hourlyDivisor={appSettings.overtimeDivisor}
-            workDaysPerMonth={appSettings.workDaysPerWeek === 6 ? 25 : 21}
+            workDaysPerMonth={activeAbsenceDivisor}
             holidayMap={holidayMap}
           />
         )}
@@ -2203,9 +4722,8 @@ export default function App() {
           <ShiftHolidayCalendarPanel
             config={shiftCalendar}
             onChange={setShiftCalendar}
-            selectedMonth={selectedMonth}
-            selectedYear={selectedYear}
             overtimeByMonth={overtimeByMonth}
+            payrollCutoffDay={appSettings.payrollCutoffDay}
             onRequestConfirm={setDeleteConfirm}
           />
         )}
@@ -2216,6 +4734,32 @@ export default function App() {
             selectedWorkUmkId={selectedWorkUmkId}
             onChangeWorkUmkId={handleSelectWorkLocation}
             baseSalary={baseSalary}
+          />
+        )}
+
+        {/* Fitur Lainnya: Perbandingan Slip Gaji Aplikasi vs HR (PDF) */}
+        {activeTab === 'bandingkan' && (
+          <PayslipComparisonPanel
+            activeAppSource={activeAppSource}
+            activePeriodLabel={periodLabel}
+            snapshots={snapshots}
+            payslipProfile={payslipProfile}
+            holidayDates={holidayDateSet}
+            hourlyDivisor={appSettings.overtimeDivisor}
+            hrData={hrPayslipData}
+            onChangeHrData={setHrPayslipData}
+            hrComparisonsByMonth={hrComparisonsByMonth}
+            onSaveMonthComparison={handleSaveMonthComparison}
+            onDeleteMonthComparison={handleDeleteMonthComparison}
+            initialSourceMonthKey={comparisonFocusMonthKey}
+            onConsumedInitialMonth={handleConsumedInitialMonth}
+            isDemoMode={isDemoMode}
+            onLoadDemoSample={handleLoadDemoSample}
+            onClearDemoSample={handleClearDemoSample}
+            onNavigateTab={handleNavigateTab}
+            workflowCompletion={workflowCompletion}
+            hideAmounts={isAmountsHidden}
+            onShowToast={showToast}
           />
         )}
 
@@ -2265,6 +4809,8 @@ export default function App() {
                     pinCode: '',
                     pinLockEnabled: false,
                     pinLockHistory: false,
+                    biometricEnabled: false,
+                    biometricCredentialId: '',
                   }));
                   setIsAppLocked(false);
                   setIsHistoryUnlocked(false);
@@ -2276,86 +4822,137 @@ export default function App() {
             }
             onExportBackup={handleExportBackup}
             onRequestRestoreBackup={handleRequestRestoreBackup}
+            linkedBackupFile={linkedBackupFile}
+            isAutoBackupFileSupported={isAutoBackupFileSupported}
+            onLinkAutoBackupFile={handleLinkAutoBackupFile}
+            onSyncAutoBackupFileNow={handleSyncAutoBackupFileNow}
+            onUnlinkAutoBackupFile={handleUnlinkAutoBackupFile}
             onRequestFactoryReset={() =>
               setDeleteConfirm({
                 title: 'Reset Semua Pengaturan & Data?',
                 message:
-                  'Seluruh data gaji, lembur, riwayat bulanan, jadwal shift, dan pengaturan akan dikembalikan ke setelan awal.',
+                  'Seluruh data gaji, lembur, riwayat bulanan, jadwal shift, dan pengaturan akan dikembalikan ke setelan awal, lalu Setup Awal akan ditampilkan.',
                 confirmLabel: 'Ya, Reset Semua',
                 tone: 'danger',
                 onConfirm: () => {
                   try {
                     localStorage.removeItem(STORAGE_KEY);
+                    PREV_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
+                    localStorage.removeItem(HR_COMPARISON_STORAGE_KEY);
+                    localStorage.removeItem(STANDALONE_SETUP_PROMPTED_KEY);
+                    localStorage.removeItem(WELCOME_SEEN_KEY);
                   } catch {
                     // Ignore storage errors
                   }
-                  setSelectedMonth(10);
-                  setSelectedYear(2026);
+                  setLinkedBackupFile(null);
+                  lastAutoSyncFingerprintRef.current = '';
+                  void unlinkAutoBackupFile();
+                  const resetNow = new Date();
+                  const resetPeriod = getActiveCutoffPeriodForDate(
+                    resetNow,
+                    DEFAULT_APP_SETTINGS.payrollCutoffDay
+                  );
+                  const resetMonth = resetPeriod.month;
+                  const resetYear = resetPeriod.year;
+                  const resetKey = `${resetYear}-${String(resetMonth + 1).padStart(2, '0')}`;
+                  setHrPayslipData(null);
+                  setHrComparisonsByMonth({});
+                  setIsDemoMode(false);
+                  setPreDemoStash(null);
+                  setComparisonFocusMonthKey(null);
+                  setSelectedMonth(resetMonth);
+                  setSelectedYear(resetYear);
                   setItems(PRESET_EMPLOYEE_ITEMS);
-                  setOvertimeByMonth({ '2026-11': DEFAULT_OVERTIME_CONFIG });
+                  setOvertimeByMonth({ [resetKey]: DEFAULT_OVERTIME_CONFIG });
                   setDeductions(DEFAULT_DEDUCTIONS);
                   setSnapshots(INITIAL_HISTORY_SNAPSHOTS);
                   setPayslipProfile(DEFAULT_PAYSLIP_PROFILE);
                   setShiftCalendar(DEFAULT_SHIFT_CALENDAR);
                   setSelectedWorkUmkId('');
-                  setAppSettings(DEFAULT_APP_SETTINGS);
+                  setAppSettings({
+                    ...DEFAULT_APP_SETTINGS,
+                    hasCompletedSetup: false,
+                  });
+                  setQuickShortcuts(DEFAULT_QUICK_SHORTCUTS_CONFIG);
+                  setAutoClosedMonthKeys([]);
+                  setEditingSnapshotSession(null);
+                  setFocusedHistoryMonthKey(null);
+                  manualPastBrowseRef.current = false;
                   setIsAmountsHidden(false);
                   setIsAppLocked(false);
                   setIsHistoryUnlocked(false);
                   setIsHistoryUnlockPromptOpen(false);
                   pendingHistoryUnlockRef.current = null;
-                  showToast('Aplikasi berhasil dikembalikan ke setelan awal');
+                  setActiveTab('ringkasan');
+                  hasPassedWelcomeRef.current = false;
+                  setIsSetupModalOpen(false);
+                  setIsWelcomeOpen(true);
+                  showToast('Aplikasi dikembalikan ke setelan awal — silakan lengkapi Setup Awal');
                 },
               })
             }
             onOpenSetupWizard={() => setIsSetupModalOpen(true)}
+            onOpenWelcomeScreen={() => setIsWelcomeOpen(true)}
             onShowToast={showToast}
           />
         )}
+          </div>
         </main>
       </div>
 
-      {/* Floating m-Banking Mobile Bottom Dock Navigation */}
+      {/* Minimalist Expanding Active Pill Mobile Bottom Dock (Gaya 4 + Geser/Slide) */}
       <nav
         aria-label="Navigasi Cepat Bawah"
         className="fixed bottom-0 left-0 right-0 z-40 md:hidden px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pointer-events-none no-print"
       >
-        <div className="pointer-events-auto mx-auto max-w-md bg-white/95 backdrop-blur-md border border-sky-200/90 rounded-2xl shadow-[0_10px_30px_-8px_rgba(2,132,199,0.28)] px-1.5 py-1.5">
-          <div className="grid grid-cols-4 gap-1">
-            {bottomNavItems.map((item) => {
-              const Icon = item.icon;
+        <div
+          onTouchStart={handleDockTouchStart}
+          onTouchMove={handleDockTouchMove}
+          onTouchEnd={handleDockTouchEnd}
+          onTouchCancel={() => {
+            dockTouchRef.current = null;
+          }}
+          className="pointer-events-auto mx-auto max-w-[400px] bg-white border border-sky-200/80 shadow-lg rounded-full p-1.5 flex items-center justify-between gap-1 touch-pan-y select-none"
+        >
+          {bottomNavItems.map((item) => {
+            const Icon = item.icon;
+            if (item.isActive) {
               return (
                 <button
                   key={item.target}
                   type="button"
+                  data-bottom-tab={item.target}
                   onClick={() => handleNavigateTab(item.target)}
-                  aria-current={item.isActive ? 'page' : undefined}
-                  className={`group flex flex-col items-center justify-center gap-1 min-h-[52px] py-1.5 px-1 rounded-xl transition-all duration-200 ${
-                    item.isActive
-                      ? 'bg-sky-50/85 text-sky-800'
-                      : 'text-slate-500 hover:bg-sky-50/50 hover:text-sky-700'
-                  }`}
+                  aria-current="page"
+                  aria-label={item.ariaLabel}
+                  className="animate-pill-pop min-h-[46px] pl-1.5 pr-4 py-1.5 rounded-full bg-sky-600 text-white shadow-xs inline-flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.97] shrink-0 cursor-pointer"
                 >
-                  <span
-                    className={`w-10 h-7 rounded-xl flex items-center justify-center transition-all duration-200 shrink-0 ${
-                      item.isActive
-                        ? 'bg-gradient-to-br from-sky-500 to-sky-700 text-white shadow-sm shadow-sky-600/30'
-                        : 'text-slate-400 group-hover:text-sky-600'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
+                  <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4 text-white" />
                   </span>
-                  <span
-                    className={`text-[10.5px] leading-tight text-center ${
-                      item.isActive ? 'font-bold text-sky-900' : 'font-medium'
-                    }`}
-                  >
+                  <span className="text-[13px] font-bold tracking-tight whitespace-nowrap">
                     {item.label}
                   </span>
                 </button>
               );
-            })}
-          </div>
+            }
+
+            return (
+              <button
+                key={item.target}
+                type="button"
+                data-bottom-tab={item.target}
+                onClick={() => handleNavigateTab(item.target)}
+                aria-label={item.ariaLabel}
+                className="flex-1 min-w-[54px] min-h-[46px] px-1.5 py-1 rounded-full text-slate-500 hover:text-sky-700 hover:bg-sky-50/75 active:scale-[0.95] flex flex-col items-center justify-center gap-0.5 transition-all duration-150 cursor-pointer"
+              >
+                <Icon className="w-[18px] h-[18px] shrink-0" />
+                <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </nav>
 
@@ -2366,7 +4963,7 @@ export default function App() {
           monthKey={monthKey}
           profile={payslipProfile}
           items={resolvedItems}
-          deductions={deductions}
+          deductions={resolvedDeductions}
           overtimeConfig={overtimeConfig}
           byCategory={financials.byCategory}
           baseSalary={baseSalary}
@@ -2386,11 +4983,22 @@ export default function App() {
         onDownloaded={() =>
           showToast(`Slip gaji PDF ${periodLabel} berhasil diunduh`)
         }
+        onSharedImage={(mode) =>
+          showToast(
+            mode === 'shared'
+              ? `Gambar slip gaji ${periodLabel} siap dibagikan`
+              : `Gambar slip gaji ${periodLabel} (.png) berhasil diunduh`
+          )
+        }
+        onCompareWithHr={() => {
+          setIsPayslipModalOpen(false);
+          handleNavigateTab('bandingkan');
+        }}
         periodLabel={periodLabel}
         monthKey={monthKey}
         profile={payslipProfile}
         items={resolvedItems}
-        deductions={deductions}
+        deductions={resolvedDeductions}
         overtimeConfig={overtimeConfig}
         byCategory={financials.byCategory}
         baseSalary={baseSalary}
@@ -2410,6 +5018,29 @@ export default function App() {
         onChangeWorkUmkId={handleSelectWorkLocation}
         onClose={() => setIsAddModalOpen(false)}
         onAdd={handleAddIncome}
+      />
+
+      <QuickShortcutsModal
+        isOpen={isShortcutsModalOpen}
+        config={quickShortcuts}
+        onClose={() => setIsShortcutsModalOpen(false)}
+        onSave={(next) => {
+          setQuickShortcuts(next);
+          showToast('Tata letak & kartu pintasan cepat berhasil disimpan');
+        }}
+      />
+
+      <WelcomeScreenModal
+        isOpen={isWelcomeOpen && !isAppLocked}
+        needsSetup={!appSettings.hasCompletedSetup}
+        onContinueToSetup={() => {
+          markWelcomeScreenSeen();
+          hasPassedWelcomeRef.current = true;
+          setIsWelcomeOpen(false);
+          if (!appSettings.hasCompletedSetup) {
+            setIsSetupModalOpen(true);
+          }
+        }}
       />
 
       {isSetupModalOpen && (
@@ -2460,6 +5091,8 @@ export default function App() {
             key={showHistoryDetailPrompt ? 'history-detail-pin' : 'app-pin-lock'}
             isLocked={showAppLock || showHistoryDetailPrompt}
             expectedPin={appSettings.pinCode}
+            biometricEnabled={appSettings.biometricEnabled}
+            biometricCredentialId={appSettings.biometricCredentialId}
             title={
               showHistoryDetailPrompt
                 ? 'Detail Riwayat Gaji Bulanan'
@@ -2467,8 +5100,8 @@ export default function App() {
             }
             subtitle={
               showHistoryDetailPrompt
-                ? 'Masukkan 6 digit PIN untuk melihat rincian mutasi bulan ini'
-                : 'Masukkan 6 digit PIN untuk membuka Kalkulator GajiKu'
+                ? 'Masukkan 6 digit PIN atau biometrik untuk melihat rincian mutasi bulan ini'
+                : 'Masukkan 6 digit PIN atau biometrik untuk membuka Kalkulator GajiKu'
             }
             onUnlock={() => {
               if (showHistoryDetailPrompt) {
@@ -2495,12 +5128,14 @@ export default function App() {
                 pinLockEnabled: false,
                 pinLockHistory: false,
                 pinCode: '',
+                biometricEnabled: false,
+                biometricCredentialId: '',
               }));
               setIsAppLocked(false);
               setIsHistoryUnlocked(false);
               setIsHistoryUnlockPromptOpen(false);
               pendingHistoryUnlockRef.current = null;
-              showToast('Kunci PIN telah dinonaktifkan');
+              showToast('Kunci PIN & biometrik telah dinonaktifkan');
             }}
           />
         );

@@ -329,7 +329,7 @@ export const PayslipDocument: React.FC<PayslipDocumentProps> = ({
                                 {ded.type === 'pph21_ptkp' && pphInfo
                                   ? `${ded.name} (${pphInfo.ptkp} · ${String(pphInfo.ratePct).replace('.', ',')}%)`
                                   : ded.type === 'absence_daily'
-                                  ? `${ded.name} (${ded.absenceDays ?? 0} hari)`
+                                  ? `${ded.name} (${ded.absenceDays ?? 0} hari unpaid)`
                                   : ded.name}
                               </span>
                               <span className="font-mono font-medium text-rose-700 tabular-nums shrink-0">

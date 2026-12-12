@@ -27,6 +27,57 @@ async function startServer() {
     next();
   });
 
+  if (!IS_PROD) {
+    app.get('/manifest.webmanifest', (_req, res) => {
+      res.setHeader('Content-Type', 'application/manifest+json');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.json({
+        id: '/',
+        name: 'Kalkulator GajiKu',
+        short_name: 'Kalkulator GajiKu',
+        description:
+          'Kalkulator pendapatan bulanan otomatis untuk menghitung gaji pokok, tunjangan, lemburan, bonus, potongan, simulasi THR & PKWT, dan slip gaji PDF.',
+        theme_color: '#ffffff',
+        background_color: '#f5faff',
+        display: 'standalone',
+        orientation: 'portrait-primary',
+        lang: 'id',
+        dir: 'ltr',
+        start_url: '/',
+        scope: '/',
+        categories: ['finance', 'productivity', 'utilities'],
+        icons: [
+          {
+            src: '/pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+      });
+    });
+
+    app.get('/sw.js', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.send(
+        "self.addEventListener('install', () => self.skipWaiting());\nself.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));\n"
+      );
+    });
+  }
+
   const httpServer = http.createServer(app);
 
   if (!IS_PROD) {
@@ -48,7 +99,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`KasGaji server running on http://0.0.0.0:${PORT}`);
+    console.log(`Kalkulator GajiKu server running on http://0.0.0.0:${PORT}`);
   });
 }
 

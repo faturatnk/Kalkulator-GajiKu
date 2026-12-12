@@ -1,0 +1,126 @@
+name: Build Android APK (Kalkulator GajiKu)
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Versi APK (contoh: 1.0.0)'
+        required: false
+        default: '1.0.0'
+      publish_release:
+        description: 'Publikasikan tautan unduh langsung di GitHub Releases'
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build APK Android
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout kode sumber
+        uses: actions/checkout@v4
+
+      - name: Siapkan Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Siapkan Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Siapkan Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Terima lisensi Android SDK
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
+      - name: Pasang dependensi proyek
+        run: npm install --no-audit --no-fund
+
+      - name: Build aset web produksi
+        run: npm run build:web
+
+      - name: Buat & sinkronkan proyek Android (Capacitor)
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          else
+            npx cap sync android
+          fi
+
+      - name: Terapkan ikon & splash screen Kalkulator GajiKu
+        continue-on-error: true
+        run: |
+          mkdir -p resources
+          cp public/pwa-512x512.png resources/icon-only.png
+          cp public/pwa-maskable-512x512.png resources/icon-foreground.png
+          cp public/pwa-512x512.png resources/splash.png
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#f5faff' --iconBackgroundColorDark '#0f172a' --splashBackgroundColor '#f5faff' --splashBackgroundColorDark '#0f172a'
+
+      - name: Atur versi aplikasi Android
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node --input-type=commonjs -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const versionName = (process.env.INPUT_VERSION || pkg.version || '1.0.0').trim();
+            const versionCode = Math.max(1, parseInt(process.env.RUN_NUMBER || '1', 10) || 1);
+            const gradlePath = 'android/app/build.gradle';
+            let gradle = fs.readFileSync(gradlePath, 'utf8');
+            gradle = gradle.replace(/versionCode\s+\d+/, 'versionCode ' + versionCode);
+            gradle = gradle.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"' + versionName + '\"');
+            fs.writeFileSync(gradlePath, gradle, 'utf8');
+            console.log('Updated Android version:', versionName, 'code:', versionCode);
+            fs.appendFileSync(process.env.GITHUB_ENV, 'APP_VERSION=' + versionName + '\n');
+          "
+
+      - name: Bangun file APK Android (Gradle)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Siapkan file APK hasil build
+        run: |
+          mkdir -p release-apk
+          APK_SOURCE="android/app/build/outputs/apk/debug/app-debug.apk"
+          APK_TARGET="release-apk/Kalkulator-GajiKu-v${APP_VERSION}.apk"
+          cp "$APK_SOURCE" "$APK_TARGET"
+          ls -lh "$APK_TARGET"
+
+      - name: Unggah APK ke GitHub Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kalkulator-GajiKu-APK-v${{ env.APP_VERSION }}
+          path: release-apk/*.apk
+          retention-days: 30
+
+      - name: Publikasikan tautan unduh APK langsung di GitHub Releases
+        if: ${{ github.event_name == 'push' || inputs.publish_release }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest-apk"
+          APK_FILE="release-apk/Kalkulator-GajiKu-v${APP_VERSION}.apk"
+          NOTES="Build APK otomatis **Kalkulator GajiKu v${APP_VERSION}** (Run #${{ github.run_number }}). Unduh file \`.apk\` di bawah lalu instal langsung di HP Android Anda."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_FILE" --clobber
+            gh release edit "$TAG" --title "Kalkulator GajiKu APK (v${APP_VERSION})" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$APK_FILE" --title "Kalkulator GajiKu APK (v${APP_VERSION})" --notes "$NOTES" --latest
+          fi

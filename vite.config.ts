@@ -31,7 +31,7 @@ export default defineConfig(() => {
                 return null;
               },
               transformIndexHtml(html: string) {
-                const iconSvgPath = path.resolve(__dirname, 'public/icon.svg');
+                const iconSvgPath = path.resolve(import.meta.dirname, 'public/icon.svg');
                 const inlineIconLink = fs.existsSync(iconSvgPath)
                   ? `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(
                       fs.readFileSync(iconSvgPath, 'utf-8').replace(/\s+/g, ' ').trim()
@@ -59,11 +59,11 @@ export default defineConfig(() => {
               manifest: {
                 id: '/',
                 name: 'Kalkulator GajiKu',
-                short_name: 'GajiKu',
+                short_name: 'Kalkulator GajiKu',
                 description:
                   'Kalkulator pendapatan bulanan otomatis untuk menghitung gaji pokok, tunjangan, lemburan, bonus, potongan, simulasi THR & PKWT, dan slip gaji PDF.',
-                theme_color: '#0284c7',
-                background_color: '#f8fafc',
+                theme_color: '#ffffff',
+                background_color: '#f5faff',
                 display: 'standalone',
                 orientation: 'portrait-primary',
                 lang: 'id',
@@ -133,7 +133,8 @@ export default defineConfig(() => {
                 ],
               },
               devOptions: {
-                enabled: true,
+                // Disable SW dev-mode HMR messaging to avoid Vite 8 SendBeforeConnectError on startup
+                enabled: false,
                 type: 'module',
               },
             }),
@@ -147,8 +148,8 @@ export default defineConfig(() => {
                 if (error) {
                   return;
                 }
-                const distDir = path.resolve(__dirname, 'dist');
-                const srcAssets = path.resolve(__dirname, 'src/assets');
+                const distDir = path.resolve(import.meta.dirname, 'dist');
+                const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
                 const distAssets = path.resolve(distDir, 'src/assets');
                 if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
                   fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -170,7 +171,7 @@ export default defineConfig(() => {
       : undefined,
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

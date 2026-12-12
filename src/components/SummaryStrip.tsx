@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { BookmarkPlus, Eye, EyeOff, FileText } from 'lucide-react';
 import { formatCompactIDR, formatIDR } from '../utils/formatters';
+import { BlueCardBackdrop } from './BlueCardBackdrop';
 
 interface SummaryStripProps {
   periodLabel: string;
+  cutoffRangeLabel?: string;
   totalBruto: number;
   overtimePay: number;
   overtimeHours: number;
@@ -12,6 +14,7 @@ interface SummaryStripProps {
   activeCount: number;
   overtimeSharePct: number;
   defaultHideAmounts?: boolean;
+  compactNumbers?: boolean;
   hideAmounts?: boolean;
   onToggleHideAmounts?: () => void;
   onSaveMonth: () => void;
@@ -20,6 +23,7 @@ interface SummaryStripProps {
 
 export const SummaryStrip: React.FC<SummaryStripProps> = ({
   periodLabel,
+  cutoffRangeLabel,
   totalBruto,
   overtimePay,
   overtimeHours,
@@ -28,6 +32,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
   activeCount,
   overtimeSharePct,
   defaultHideAmounts = false,
+  compactNumbers = false,
   hideAmounts: controlledHideAmounts,
   onToggleHideAmounts,
   onSaveMonth,
@@ -62,29 +67,24 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
   return (
     <section
       aria-label="Ringkasan Pendapatan Bulanan"
-      className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden shadow-xs"
+      className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden"
     >
       {/* Focal Digital Payroll Card Hero ala m-Banking */}
-      <div className="relative overflow-hidden px-5 sm:px-8 py-6 sm:py-7 bg-gradient-to-br from-sky-600 via-sky-700 to-sky-900 text-white">
-        {/* Subtle geometric sheen overlays */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-20 -right-16 w-64 h-64 rounded-full bg-white/10 blur-2xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 -left-12 w-56 h-56 rounded-full bg-sky-400/15 blur-2xl"
-        />
+      <div className="relative overflow-hidden px-5 sm:px-8 py-6 sm:py-7 bg-gradient-to-br from-sky-500 via-sky-600 to-sky-800 text-white">
+        <BlueCardBackdrop variant="hero" />
 
         <div className="relative flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="space-y-2.5 min-w-0 flex-1">
             <div className="flex items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 text-xs text-sky-100/90 font-medium">
-                <span className="font-semibold text-white">GajiKu Card</span>
+                <span className="font-semibold text-white">Kalkulator GajiKu</span>
                 <span className="text-sky-300/75" aria-hidden="true">
                   ·
                 </span>
-                <span>Periode {periodLabel}</span>
+                <span>
+                  Periode {periodLabel}
+                  {cutoffRangeLabel ? ` (${cutoffRangeLabel})` : ''}
+                </span>
               </div>
 
               <button
@@ -130,21 +130,29 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
               </div>
             </div>
 
-            {/* Sub-metrik Bruto & Potongan ringkas ala Kartu m-Banking */}
-            <div className="pt-1 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs">
+            {/* Sub-metrik Bruto & Potongan (nominal penuh secara default, ringkas jika diaktifkan) */}
+            <div className="pt-2.5 mt-1 border-t border-white/15 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs">
               <div>
-                <span className="text-sky-200/90">Bruto: </span>
+                <span className="text-sky-200/95">Bruto: </span>
                 <strong className="font-mono text-white tabular-nums">
-                  {hideAmounts ? 'Rp •••••' : formatCompactIDR(totalBruto)}
+                  {hideAmounts
+                    ? 'Rp •••••'
+                    : compactNumbers
+                    ? formatCompactIDR(totalBruto)
+                    : formatIDR(totalBruto)}
                 </strong>
               </div>
               <div>
-                <span className="text-sky-200/90">Potongan: </span>
+                <span className="text-sky-200/95">Potongan: </span>
                 <strong className="font-mono text-rose-100 tabular-nums">
                   {hideAmounts
                     ? 'Rp •••••'
                     : totalDeductions > 0
-                    ? `-${formatCompactIDR(totalDeductions)}`
+                    ? `-${
+                        compactNumbers
+                          ? formatCompactIDR(totalDeductions)
+                          : formatIDR(totalDeductions)
+                      }`
                     : formatIDR(0)}
                 </strong>
               </div>
@@ -155,7 +163,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
             <button
               type="button"
               onClick={onSaveMonth}
-              className="flex-1 sm:flex-initial min-w-[165px] inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-white/15 hover:bg-white/25 border border-white/25 rounded-xl transition-colors text-center leading-tight"
+              className="flex-1 sm:flex-initial min-w-[165px] inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] rounded-xl transition-colors text-center leading-tight"
             >
               <BookmarkPlus className="w-4 h-4 text-sky-100 shrink-0" />
               <span>Simpan {periodLabel}</span>
@@ -164,7 +172,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
             <button
               type="button"
               onClick={onOpenPayslipModal}
-              className="flex-1 sm:flex-initial min-w-[148px] inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-sky-900 bg-white hover:bg-sky-50 rounded-xl transition-colors text-center leading-tight shadow-xs"
+              className="flex-1 sm:flex-initial min-w-[140px] inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-sky-900 bg-white/92 hover:bg-white backdrop-blur-md border border-white/90 rounded-xl transition-colors text-center leading-tight shadow-[inset_0_1px_0_rgba(255,255,255,1),0_4px_12px_-3px_rgba(12,74,110,0.22)] whitespace-nowrap"
             >
               <FileText className="w-4 h-4 text-sky-700 shrink-0" />
               <span>Cetak Slip PDF</span>
@@ -174,7 +182,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
       </div>
 
       {/* Supporting 3-Column KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-sky-100 bg-sky-50/40">
+      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-sky-100/80 bg-white/45">
         <div className="px-5 sm:px-8 py-4 sm:py-5">
           <p className="text-xs font-medium text-slate-500">
             Pendapatan Kotor (Bruto)

@@ -49,6 +49,9 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
   const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const activeItemRef = useRef<HTMLButtonElement>(null);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : true
+  );
   const [coords, setCoords] = useState<{
     top: number;
     left: number;
@@ -105,8 +108,12 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
 
   useLayoutEffect(() => {
     if (!isOpen) return;
+    setIsDesktop(window.innerWidth >= 640);
     updatePosition();
-    const handleResize = () => updatePosition();
+    const handleResize = () => {
+      setIsDesktop(window.innerWidth >= 640);
+      updatePosition();
+    };
     const handleScroll = (e: Event) => {
       if (e.target instanceof Node && menuRef.current?.contains(e.target)) {
         return;
@@ -164,7 +171,7 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
               role="listbox"
               aria-label={headerLabel}
               style={
-                coords && window.innerWidth >= 640
+                coords && isDesktop
                   ? {
                       top: `${coords.top}px`,
                       left: `${coords.left}px`,
@@ -172,7 +179,7 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
                     }
                   : undefined
               }
-              className="fixed inset-x-0 bottom-0 sm:inset-x-auto sm:bottom-auto z-[95] sm:max-w-[360px] max-h-[75dvh] sm:max-h-[340px] bg-white border border-sky-200 rounded-t-3xl sm:rounded-xl shadow-xl flex flex-col overflow-hidden overscroll-contain animate-sheet-up sm:animate-none"
+              className="fixed inset-x-0 bottom-0 sm:inset-x-auto sm:bottom-auto z-[95] sm:max-w-[360px] max-h-[75dvh] sm:max-h-[340px] bg-white border border-sky-200/80 shadow-xl rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden overscroll-contain animate-sheet-up sm:animate-none"
             >
               {/* Drag handle & header khusus mobile agar serasi dengan m-banking bottom sheet */}
               <div className="sm:hidden pt-2.5 px-4 pb-3 bg-sky-50/90 border-b border-sky-100 shrink-0 touch-none select-none">
@@ -227,7 +234,7 @@ export const ThemedSelect: React.FC<ThemedSelectProps> = ({
 
               <div
                 style={
-                  coords && window.innerWidth >= 640
+                  coords && isDesktop
                     ? { maxHeight: `${coords.maxHeight}px` }
                     : undefined
                 }

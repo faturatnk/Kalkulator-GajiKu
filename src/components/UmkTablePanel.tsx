@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
@@ -236,7 +237,7 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Judul, Pilihan Tahun & Tanggal Realtime */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl px-4 sm:px-6 py-4.5 space-y-4">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl px-4 sm:px-6 py-4.5 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-display text-[15px] font-semibold text-slate-900">
@@ -427,8 +428,8 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
       </section>
 
       {/* Lokasi Kerja Anda Saat Ini — Tema Terintegrasi + Tombol Buka Popup */}
-      <section className="bg-white border border-sky-200/80 rounded-2xl overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/50 flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 text-sky-700 flex items-center justify-center shrink-0">
               <MapPin className="w-4 h-4" />
@@ -553,7 +554,7 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
 
       {/* Ringkasan Angka Acuan Tertinggi */}
       <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-sky-200/70 rounded-2xl p-4.5">
+        <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-4.5">
           <p className="text-xs text-slate-500">Tahun Acuan Ditampilkan</p>
           <p className="mt-1 font-mono text-base sm:text-lg font-bold text-slate-900 tabular-nums">
             Tahun {selectedYear}
@@ -566,7 +567,7 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
           </p>
         </div>
 
-        <div className="bg-white border border-sky-200/70 rounded-2xl p-4.5">
+        <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-4.5">
           <p className="text-xs text-slate-500">UMK Tertinggi ({selectedYear})</p>
           <p className="mt-1 font-mono text-base sm:text-lg font-bold text-sky-700 tabular-nums">
             {formatIDR(highestUmk.amount)}
@@ -576,7 +577,7 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
           </p>
         </div>
 
-        <div className="bg-white border border-sky-200/70 rounded-2xl p-4.5">
+        <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl p-4.5">
           <p className="text-xs text-slate-500">UMP Tertinggi ({selectedYear})</p>
           <p className="mt-1 font-mono text-base sm:text-lg font-bold text-slate-900 tabular-nums">
             {formatIDR(highestUmp.amount)}
@@ -588,9 +589,9 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
       </section>
 
       {/* Tabel UMK — Fit dengan Layar Tanpa Geser Kanan/Kiri */}
-      <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
+      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
         {/* Toolbar Pencarian & Filter */}
-        <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+        <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
           <div className="sm:col-span-2 lg:col-span-5 relative">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -774,9 +775,11 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
       </section>
 
       {/* Popup Pencarian & Pemilihan Kota / Kabupaten Lokasi Kerja */}
-      {isLocationModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-xs overscroll-none"
+      {isLocationModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/45 backdrop-blur-xs overscroll-none"
           role="dialog"
           aria-modal="true"
           aria-labelledby="work-umk-modal-title"
@@ -786,7 +789,7 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
             }
           }}
         >
-          <div className="w-full max-w-lg max-h-[85dvh] bg-white border border-sky-200 rounded-2xl shadow-xl flex flex-col overflow-hidden overscroll-contain">
+          <div className="w-full max-w-lg max-h-[85dvh] bg-white border border-sky-200/80 shadow-xl rounded-2xl flex flex-col overflow-hidden overscroll-contain">
             {/* Header Modal */}
             <div className="px-5 py-3.5 bg-sky-50/90 border-b border-sky-100 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -972,7 +975,8 @@ export const UmkTablePanel: React.FC<UmkTablePanelProps> = ({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

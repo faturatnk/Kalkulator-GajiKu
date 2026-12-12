@@ -1,5 +1,6 @@
-import React from 'react';
-import { FileDown, Printer, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { FileDown, Image, Printer, Scale, Share2, X } from 'lucide-react';
 import {
   DeductionItem,
   IncomeCategory,
@@ -9,12 +10,15 @@ import {
 } from '../types/income';
 import { PayslipDocument } from './PayslipDocument';
 import { exportPayslipPDF } from '../utils/payslipPdf';
+import { shareOrDownloadPayslipImage } from '../utils/payslipImage';
 import { useScrollLock } from '../hooks/useScrollLock';
 
 interface PayslipPreviewModalProps {
   isOpen: boolean;
   onClose: () => void;
   onDownloaded: () => void;
+  onSharedImage?: (mode: 'shared' | 'downloaded') => void;
+  onCompareWithHr?: () => void;
   periodLabel: string;
   monthKey: string;
   profile: PayslipProfile;
@@ -36,6 +40,8 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
   isOpen,
   onClose,
   onDownloaded,
+  onSharedImage,
+  onCompareWithHr,
   periodLabel,
   monthKey,
   profile,
@@ -53,28 +59,67 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
   holidayDates,
 }) => {
   useScrollLock(isOpen);
+  const [isSharingImage, setIsSharingImage] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  const payslipPayload = {
+    periodLabel,
+    monthKey,
+    profile,
+    items,
+    deductions,
+    overtimeConfig,
+    byCategory,
+    baseSalary,
+    fixedAllowances,
+    fixedBase,
+    totalBruto,
+    taxableBruto,
+    totalDeductions,
+    totalNetto,
+    holidayDates,
+  };
 
   const handleDownloadPDF = () => {
-    exportPayslipPDF({
-      periodLabel,
-      monthKey,
-      profile,
-      items,
-      deductions,
-      overtimeConfig,
-      byCategory,
-      baseSalary,
-      fixedAllowances,
-      fixedBase,
-      totalBruto,
-      taxableBruto,
-      totalDeductions,
-      totalNetto,
-      holidayDates,
-    });
-    onDownloaded();
+    setActionError(null);
+    try {
+      exportPayslipPDF(payslipPayload);
+      onDownloaded();
+    } catch {
+      setActionError('Gagal mengunduh file PDF slip gaji. Silakan coba lagi.');
+    }
+  };
+
+  const handleShareImage = async () => {
+    if (isSharingImage) return;
+    setActionError(null);
+    setIsSharingImage(true);
+    try {
+      const mode = await shareOrDownloadPayslipImage(payslipPayload);
+      if (mode !== 'cancelled') {
+        onSharedImage?.(mode);
+      }
+    } catch {
+      setActionError('Gagal menyiapkan gambar PNG slip gaji. Silakan coba lagi.');
+    } finally {
+      setIsSharingImage(false);
+    }
+  };
+
+  const handlePrint = () => {
+    setActionError(null);
+    try {
+      if (typeof window === 'undefined' || typeof window.print !== 'function') {
+        throw new Error('Print tidak tersedia');
+      }
+      window.print();
+    } catch {
+      setActionError(
+        'Fitur cetak langsung tidak tersedia atau diblokir browser. Gunakan tombol "Unduh PDF" untuk mencetak.'
+      );
+    }
   };
 
   const hasProfileInfo = Boolean(
@@ -85,7 +130,7 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
       profile.department.trim()
   );
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/50 backdrop-blur-xs no-print overscroll-none"
       role="dialog"
@@ -100,17 +145,42 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
               id="payslip-modal-title"
               className="font-display text-sm sm:text-base font-semibold text-slate-900 leading-snug break-words"
             >
-              Pratinjau Slip Gaji PDF · {periodLabel}
+              Pratinjau Slip Gaji · {periodLabel}
             </h2>
             <p className="text-[11.5px] sm:text-xs text-slate-500 mt-0.5">
-              Format A4 siap unduh PDF atau cetak langsung
+              Siap unduh PDF, cetak A4, atau bagikan sebagai gambar PNG
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {onCompareWithHr && (
+              <button
+                type="button"
+                onClick={onCompareWithHr}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Scale className="w-3.5 h-3.5 text-sky-600" />
+                <span>Bandingkan Slip HR</span>
+              </button>
+            )}
+
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handleShareImage}
+              disabled={isSharingImage}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+            >
+              {isSharingImage ? (
+                <Image className="w-3.5 h-3.5 text-sky-600 animate-pulse" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5 text-sky-600" />
+              )}
+              <span>{isSharingImage ? 'Menyiapkan...' : 'Bagikan Gambar'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrint}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5 text-sky-600" />
@@ -139,6 +209,14 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
 
         {/* Scrollable A4 Preview Area */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3 sm:p-6 space-y-3">
+          {actionError && (
+            <div
+              role="alert"
+              className="max-w-[780px] mx-auto px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700"
+            >
+              {actionError}
+            </div>
+          )}
           <div className="max-w-[780px] mx-auto shadow-sm rounded-xl">
             <PayslipDocument
               periodLabel={periodLabel}
@@ -168,6 +246,7 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -11,7 +11,9 @@ import {
 import {
   MONTH_NAMES,
   formatShortExcelDate,
+  getCutoffMonthKeyForDateStr,
   getIndonesianDayName,
+  isWeekendDate,
 } from '../utils/formatters';
 import { ThemedSelect } from './ThemedSelect';
 import {
@@ -24,6 +26,7 @@ import {
   isPureNationalHoliday,
   toDateStr,
 } from '../utils/shiftSchedule';
+import { getDynamicYearOptions, useRealtimeNow } from '../hooks/useRealtimeNow';
 
 export interface CalendarDayCell {
   dateStr: string;
@@ -38,6 +41,7 @@ interface MonthlyShiftCalendarGridProps {
   viewYear: number;
   shiftCalendar: ShiftCalendarConfig;
   overtimeByMonth: Record<string, OvertimeConfig>;
+  payrollCutoffDay?: number;
   allowQuickAdd?: boolean;
   onClickDate?: (cell: CalendarDayCell) => void;
   onSelectToday?: () => void;
@@ -49,23 +53,27 @@ interface MonthlyShiftCalendarGridProps {
 }
 
 const SHORT_WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-const DEFAULT_YEAR_OPTIONS = [2024, 2025, 2026, 2027, 2028];
 
 export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> = ({
   viewMonth,
   viewYear,
   shiftCalendar,
   overtimeByMonth,
+  payrollCutoffDay = 1,
   allowQuickAdd = false,
   onClickDate,
   onSelectToday,
   onChangeMonth,
   onChangeYear,
-  yearOptions = DEFAULT_YEAR_OPTIONS,
+  yearOptions,
   title,
   subtitle,
 }) => {
-  const today = new Date();
+  const today = useRealtimeNow();
+  const resolvedYearOptions = useMemo(
+    () => yearOptions ?? getDynamicYearOptions(today.getFullYear()),
+    [yearOptions, today]
+  );
   const todayStr = toDateStr(today.getFullYear(), today.getMonth(), today.getDate());
   const currentWeekMondayStr = getMondayStr(today);
 
@@ -158,8 +166,8 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
     [holidaysInViewYear, monthPrefix]
   );
 
-  const minYear = yearOptions[0] ?? 2024;
-  const maxYear = yearOptions[yearOptions.length - 1] ?? 2028;
+  const minYear = resolvedYearOptions[0] ?? 2024;
+  const maxYear = resolvedYearOptions[resolvedYearOptions.length - 1] ?? 2028;
 
   const handleStepMonth = (delta: -1 | 1) => {
     if (!onChangeMonth) return;
@@ -186,9 +194,9 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
   const canStepNext = viewYear < maxYear || viewMonth < 11;
 
   return (
-    <section className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden">
+    <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
       {(title || subtitle) && (
-        <div className="px-5 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40">
+        <div className="px-5 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35">
           <div className="min-w-0">
             {title && (
               <h3 className="font-display text-[15px] font-semibold text-slate-900">
@@ -333,7 +341,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
               <div className="flex items-center gap-1.5 flex-1 sm:flex-initial">
                 {onChangeMonth && (
                   <ThemedSelect
-                    ariaLabel="Pilih bulan kalender lembur"
+                    ariaLabel="Pilih bulan kalender"
                     popupTitle="Pilih Bulan Kalender"
                     value={String(viewMonth)}
                     onChange={(val) => onChangeMonth(Number(val))}
@@ -346,11 +354,11 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
                 )}
                 {onChangeYear && (
                   <ThemedSelect
-                    ariaLabel="Pilih tahun kalender lembur"
+                    ariaLabel="Pilih tahun kalender"
                     popupTitle="Pilih Tahun Kalender"
                     value={String(viewYear)}
                     onChange={(val) => onChangeYear(Number(val))}
-                    options={yearOptions.map((yr) => ({
+                    options={resolvedYearOptions.map((yr) => ({
                       value: String(yr),
                       label: String(yr),
                     }))}
@@ -403,10 +411,23 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
               cell.holiday && isPureNationalHoliday(cell.holiday)
             );
             const isCutiHol = Boolean(cell.holiday && isCutiBersama(cell.holiday));
-            const cellMonthKey = cell.dateStr.slice(0, 7);
-            const loggedCount = (overtimeByMonth[cellMonthKey]?.rows ?? []).filter(
+            const cellCutoffKey = getCutoffMonthKeyForDateStr(
+              cell.dateStr,
+              payrollCutoffDay
+            );
+            const cellCalendarKey = cell.dateStr.slice(0, 7);
+            const cutoffRows = (overtimeByMonth[cellCutoffKey]?.rows ?? []).filter(
               (r) => r.date === cell.dateStr
-            ).length;
+            );
+            const legacyCalRows =
+              cellCalendarKey !== cellCutoffKey
+                ? (overtimeByMonth[cellCalendarKey]?.rows ?? []).filter(
+                    (r) =>
+                      r.date === cell.dateStr &&
+                      !cutoffRows.some((cr) => cr.id === r.id)
+                  )
+                : [];
+            const loggedCount = cutoffRows.length + legacyCalRows.length;
 
             let tileClass = 'bg-white border-slate-200 text-slate-800';
             let dayClass = 'text-slate-900';
@@ -471,6 +492,11 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
                         }`}
                       >
                         Libur
+                      </p>
+                    )}
+                    {!isWeekendDate(cell.dateStr) && cell.weekShift && (
+                      <p className="text-[7.5px] sm:text-[9.5px] font-semibold leading-tight text-slate-700">
+                        {SHIFT_META[cell.weekShift].short}
                       </p>
                     )}
                     <p className="hidden sm:block text-[9.5px] md:text-[10px] leading-tight text-slate-700 break-words">

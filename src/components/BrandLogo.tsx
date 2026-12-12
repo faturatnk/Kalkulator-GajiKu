@@ -16,7 +16,11 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   return (
     <div className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 select-none">
       <div
-        className={`${iconDim} rounded-lg bg-gradient-to-br from-sky-500 via-sky-600 to-cyan-600 flex items-center justify-center shadow-xs border border-sky-400/40 shrink-0`}
+        className={`${iconDim} rounded-lg flex items-center justify-center shadow-xs shrink-0 ${
+          isLight
+            ? 'bg-white/18 border border-white/35 backdrop-blur-xs'
+            : 'bg-gradient-to-br from-sky-500 via-sky-600 to-cyan-600 border border-sky-400/40'
+        }`}
         aria-hidden="true"
       >
         <svg

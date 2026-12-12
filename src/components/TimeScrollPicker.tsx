@@ -24,6 +24,9 @@ export const TimeScrollPicker: React.FC<TimeScrollPickerProps> = ({
   ariaLabel,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : true
+  );
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
@@ -56,6 +59,7 @@ export const TimeScrollPicker: React.FC<TimeScrollPickerProps> = ({
   useEffect(() => {
     if (!isOpen) return;
 
+    setIsDesktop(window.innerWidth >= 640);
     updatePopoverPosition();
 
     const handleClickOutside = (e: MouseEvent) => {
@@ -75,7 +79,10 @@ export const TimeScrollPicker: React.FC<TimeScrollPickerProps> = ({
       }
     };
 
-    const handleResize = () => updatePopoverPosition();
+    const handleResize = () => {
+      setIsDesktop(window.innerWidth >= 640);
+      updatePopoverPosition();
+    };
     const handleScroll = (e: Event) => {
       if (e.target instanceof Node && popoverRef.current?.contains(e.target)) {
         return;
@@ -149,7 +156,7 @@ export const TimeScrollPicker: React.FC<TimeScrollPickerProps> = ({
               role="dialog"
               aria-label="Pilih jam dan menit"
               style={
-                coords && window.innerWidth >= 640
+                coords && isDesktop
                   ? { top: `${coords.top}px`, left: `${coords.left}px` }
                   : undefined
               }
