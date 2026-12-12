@@ -133,6 +133,23 @@ jobs:
             fs.writeFileSync(gradlePath, gradle, 'utf8');
             console.log('Updated Android version:', versionName, 'code:', versionCode);
             fs.appendFileSync(process.env.GITHUB_ENV, 'APP_VERSION=' + versionName + '\n');
+
+            const stylesPath = 'android/app/src/main/res/values/styles.xml';
+            if (fs.existsSync(stylesPath)) {
+              let styles = fs.readFileSync(stylesPath, 'utf8');
+              styles = styles.replace(
+                'Theme.AppCompat.DayNight.NoActionBar',
+                'Theme.AppCompat.Light.NoActionBar'
+              );
+              if (!styles.includes('android:windowBackground')) {
+                styles = styles.replace(
+                  '<item name=\"android:background\">@null</item>',
+                  '<item name=\"android:background\">@null</item>\n        <item name=\"android:windowBackground\">#FFFFFF</item>'
+                );
+              }
+              fs.writeFileSync(stylesPath, styles, 'utf8');
+              console.log('Updated Android styles.xml for clean light status bar background');
+            }
           "
 
       - name: Cache dependensi Gradle

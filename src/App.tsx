@@ -3703,8 +3703,8 @@ export default function App() {
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Minimalist Top Bar */}
-        <header className="sticky top-0 z-30 h-14 md:h-16 bg-white border-sky-100 border-b no-print">
-          <div className="max-w-[1180px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 lg:gap-6">
+        <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white border-sky-100 border-b no-print">
+          <div className="max-w-[1180px] mx-auto h-14 md:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 lg:gap-6">
             {/* Zone 1: Brand Logo on < lg, concise workspace header on lg+ */}
             <button
               type="button"
