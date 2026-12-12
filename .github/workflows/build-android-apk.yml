@@ -76,9 +76,45 @@ jobs:
         run: |
           mkdir -p resources
           cp public/pwa-512x512.png resources/icon-only.png
-          cp public/pwa-maskable-512x512.png resources/icon-foreground.png
           cp public/pwa-512x512.png resources/splash.png
           npx --yes @capacitor/assets generate --android --iconBackgroundColor '#f5faff' --iconBackgroundColorDark '#0f172a' --splashBackgroundColor '#f5faff' --splashBackgroundColorDark '#0f172a'
+          node --input-type=commonjs -e "
+            const fs = require('fs');
+            const path = require('path');
+            const resDir = 'android/app/src/main/res';
+            const mipmapBgExists = fs.readdirSync(resDir)
+              .filter((d) => d.startsWith('mipmap-'))
+              .some((d) => {
+                const dirPath = path.join(resDir, d);
+                return fs.statSync(dirPath).isDirectory() &&
+                  fs.readdirSync(dirPath).some((f) => f.startsWith('ic_launcher_background.'));
+              });
+            if (!mipmapBgExists) {
+              const valuesDir = path.join(resDir, 'values');
+              fs.mkdirSync(valuesDir, { recursive: true });
+              fs.writeFileSync(
+                path.join(valuesDir, 'ic_launcher_background.xml'),
+                '<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <color name=\"ic_launcher_background\">#F5FAFF</color>\n</resources>\n',
+                'utf8'
+              );
+              const anydpiDir = path.join(resDir, 'mipmap-anydpi-v26');
+              if (fs.existsSync(anydpiDir)) {
+                for (const file of fs.readdirSync(anydpiDir)) {
+                  if (!file.endsWith('.xml')) continue;
+                  const fullPath = path.join(anydpiDir, file);
+                  const xml = fs.readFileSync(fullPath, 'utf8');
+                  if (xml.includes('@mipmap/ic_launcher_background')) {
+                    fs.writeFileSync(
+                      fullPath,
+                      xml.replace(/@mipmap\/ic_launcher_background/g, '@color/ic_launcher_background'),
+                      'utf8'
+                    );
+                    console.log('Fixed background drawable reference in', fullPath);
+                  }
+                }
+              }
+            }
+          "
 
       - name: Atur versi aplikasi Android
         env:
