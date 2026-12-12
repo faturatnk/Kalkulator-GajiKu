@@ -1,22 +1,25 @@
-# Panduan Build APK Android Lewat GitHub (Tanpa PC)
+# Panduan Build & Update APK Android Lewat GitHub (Tanpa PC)
 
-Proyek **Kalkulator GajiKu** ini sudah dilengkapi konfigurasi **Capacitor** dan workflow otomatis **GitHub Actions** untuk merakit file `.apk` langsung di server GitHub tanpa perlu komputer atau Android Studio.
+Proyek **Kalkulator GajiKu** sudah dilengkapi konfigurasi **Capacitor** dan workflow otomatis **GitHub Actions** untuk merakit file `.apk` langsung di server GitHub tanpa perlu komputer atau Android Studio.
 
-## Langkah Singkat dari HP Android
+## 1. Build APK Pertama Kali
 
-1. **Simpan proyek ke GitHub**
-   - Gunakan fitur **Save to GitHub** / ekspor proyek ini ke repositori baru di akun GitHub Anda (boleh *Private* atau *Public*).
-2. **Tunggu build otomatis berjalan (3–6 menit)**
-   - Begitu kode masuk ke cabang `main` atau `master`, GitHub Actions akan otomatis mulai mem-build APK.
-   - Anda juga bisa memicunya kapan saja dari browser HP lewat menu **Actions → Build Android APK (Kalkulator GajiKu) → Run workflow**.
-3. **Unduh dan instal APK langsung di HP**
-   - **Cara termudah (tanpa ekstrak ZIP):** Buka menu **Releases** di halaman repositori GitHub Anda → pilih **Kalkulator GajiKu APK** → ketuk file `Kalkulator-GajiKu-v1.0.0.apk` untuk mengunduh langsung.
-   - **Alternatif lewat Actions:** Buka menu **Actions** → pilih run terbaru yang bercentang hijau → gulir ke bawah ke bagian **Artifacts** → unduh file ZIP, ekstrak di aplikasi File Manager HP, lalu instal `.apk`-nya.
-   - Saat pertama kali menginstal APK di luar Play Store, izinkan opsi **Instal aplikasi tidak dikenal** untuk browser/File Manager Anda.
+1. **Simpan/Push proyek ini ke GitHub** (disarankan repositori **Private**).
+2. Tunggu workflow **Build Android APK (Kalkulator GajiKu)** di tab **Actions** selesai (centang hijau).
+3. Buka menu **Releases** di repositori GitHub Anda → ketuk **Kalkulator-GajiKu-v1.0.0.apk** → instal di HP Android.
 
-## Kelebihan Versi APK Ini
+## 2. Mengaktifkan Update Langsung Tanpa Uninstall (Cukup Setup 1× Saja)
 
-- Berjalan penuh secara **offline** tanpa browser dan tanpa address bar.
-- Data gaji & arsip bulanan tersimpan terpisah dari cache browser Chrome.
-- Tombol **Unduh Slip Gaji (PDF/PNG)**, **Unduh Laporan Selisih**, **Ekspor CSV**, dan **Cadangan JSON** otomatis tersimpan ke folder `Documents/KalkulatorGajiKu` di HP serta mendukung menu bagikan Android.
-- Tombol **Back** Android bekerja natural (menutup pop-up / kembali ke tab Ringkasan sebelum keluar aplikasi).
+Agar setiap update fitur baru bisa langsung dipasang menimpa aplikasi lama (**Update**) tanpa perlu uninstall dan tanpa kehilangan data:
+
+1. Pastikan repositori GitHub Anda berstatus **Private** (*Settings → Danger Zone → Change visibility → Private*).
+2. Buka tab **Actions** → pilih workflow **Buat Kunci Update Permanen APK (1x Saja)** → ketuk **Run workflow**.
+3. Setelah selesai (~30 detik), gulir ke bawah ke **Artifacts** → unduh **`kunci-permanen-apk-RAHASIA`** → ekstrak dan buka file teks di dalamnya.
+4. Buka menu **Settings → Secrets and variables → Actions** di repositori GitHub Anda → ketuk **New repository secret** dan masukkan 4 nilai dari file tersebut:
+   - `ANDROID_KEYSTORE_BASE64`
+   - `ANDROID_KEYSTORE_PASSWORD`
+   - `ANDROID_KEY_ALIAS`
+   - `ANDROID_KEY_PASSWORD`
+5. Kembali ke tab **Actions → Build Android APK (Kalkulator GajiKu) → Run workflow**.
+6. Setelah selesai, **backup data JSON** di APK lama (khusus transisi 1× dari versi debug ke signed release), uninstall APK lama, lalu instal APK *Signed Release* terbaru dari menu **Releases**, kemudian pulihkan JSON.
+7. **Selesai!** Untuk semua update fitur berikutnya, Anda cukup unduh APK terbaru di **Releases** lalu ketuk **Update** langsung tanpa uninstall — semua data tetap aman!

@@ -1,0 +1,82 @@
+name: Buat Kunci Update Permanen APK (1x Saja)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-keystore:
+    name: Buat Kunci Keystore Permanen
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Cek keamanan visibilitas repositori
+        run: |
+          if [ "${{ github.event.repository.private }}" != "true" ]; then
+            echo "::error::Demi keamanan, repositori harus disetel ke PRIVATE terlebih dahulu sebelum membuat kunci tanda tangan APK agar tidak bisa diunduh orang lain."
+            echo "Cara ubah ke Private: buka Settings -> gulir paling bawah (Danger Zone) -> Change repository visibility -> Change to private."
+            exit 1
+          fi
+
+      - name: Siapkan Java 21 (keytool)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Generate keystore permanen (berlaku 27 tahun)
+        run: |
+          mkdir -p keystore-output
+          STORE_PASS="$(openssl rand -hex 16)"
+          KEY_PASS="$STORE_PASS"
+          KEY_ALIAS="kalkulatorgajiku"
+
+          keytool -genkeypair -v \
+            -keystore keystore-output/kalkulator-gajiku-release.keystore \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "$STORE_PASS" \
+            -keypass "$KEY_PASS" \
+            -dname "CN=Kalkulator GajiKu, OU=Personal, O=Kalkulator GajiKu, L=Indonesia, S=ID, C=ID" >/dev/null 2>&1
+
+          KEYSTORE_B64="$(base64 -w 0 keystore-output/kalkulator-gajiku-release.keystore)"
+
+          cat <<EOF > keystore-output/kunci-permanen-github-secrets.txt
+          === KUNCI UPDATE PERMANEN KALKULATOR GAJIKU ===
+          Simpan 4 nilai di bawah ini ke:
+          GitHub -> Settings -> Secrets and variables -> Actions -> New repository secret
+
+          1. Nama Secret: ANDROID_KEYSTORE_BASE64
+          Nilai:
+          ${KEYSTORE_B64}
+
+          2. Nama Secret: ANDROID_KEYSTORE_PASSWORD
+          Nilai:
+          ${STORE_PASS}
+
+          3. Nama Secret: ANDROID_KEY_ALIAS
+          Nilai:
+          ${KEY_ALIAS}
+
+          4. Nama Secret: ANDROID_KEY_PASSWORD
+          Nilai:
+          ${KEY_PASS}
+
+          PENTING:
+          - Setelah 4 secret di atas disimpan, hapus artifact ini agar aman.
+          - Simpan cadangan file ini di tempat pribadi Anda (misalnya catatan terkunci/Google Drive pribadi).
+          - Jalankan ulang workflow "Build Android APK (Kalkulator GajiKu)" agar APK beralih ke mode Signed Release.
+          EOF
+
+          rm -f keystore-output/kalkulator-gajiku-release.keystore
+
+      - name: Unggah file kunci sementara (otomatis terhapus 1 hari)
+        uses: actions/upload-artifact@v4
+        with:
+          name: kunci-permanen-apk-RAHASIA
+          path: keystore-output/kunci-permanen-github-secrets.txt
+          retention-days: 1

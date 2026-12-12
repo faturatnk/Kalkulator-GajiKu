@@ -182,16 +182,74 @@ jobs:
           }
           EOF
 
+      - name: Siapkan kunci tanda tangan permanen (jika Secrets sudah diatur)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/release.keystore
+            node --input-type=commonjs -e "
+              const fs = require('fs');
+              const gradlePath = 'android/app/build.gradle';
+              let gradle = fs.readFileSync(gradlePath, 'utf8');
+              const signingBlock = [
+                '    signingConfigs {',
+                '        release {',
+                '            storeFile file(\"release.keystore\")',
+                '            storePassword System.getenv(\"ANDROID_KEYSTORE_PASSWORD\")',
+                '            keyAlias System.getenv(\"ANDROID_KEY_ALIAS\")',
+                '            keyPassword System.getenv(\"ANDROID_KEY_PASSWORD\")',
+                '        }',
+                '    }',
+                '    buildTypes {'
+              ].join('\n');
+              if (!gradle.includes('signingConfigs')) {
+                gradle = gradle.replace(/^\s*buildTypes\s*\{/m, signingBlock);
+              }
+              gradle = gradle.replace(
+                /release\s*\{\s*minifyEnabled\s+(true|false)/,
+                'release {\n            signingConfig signingConfigs.release\n            minifyEnabled false'
+              );
+              fs.writeFileSync(gradlePath, gradle, 'utf8');
+              console.log('Configured permanent Release signing in android/app/build.gradle');
+            "
+            echo "USE_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "GitHub Signing Secrets belum diatur — menggunakan build Debug sementara."
+            echo "USE_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+          fi
+
       - name: Bangun file APK Android (Gradle)
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon || (echo "Retrying Gradle build after brief pause..." && sleep 15 && ./gradlew assembleDebug --no-daemon)
+          if [ "$USE_RELEASE_SIGNING" = "true" ]; then
+            GRADLE_TASK="assembleRelease"
+          else
+            GRADLE_TASK="assembleDebug"
+          fi
+          echo "Running Gradle task: $GRADLE_TASK"
+          ./gradlew "$GRADLE_TASK" --no-daemon || (echo "Retrying Gradle build after brief pause..." && sleep 15 && ./gradlew "$GRADLE_TASK" --no-daemon)
+
+      - name: Bersihkan file keystore sementara
+        if: always()
+        run: rm -f android/app/release.keystore
 
       - name: Siapkan file APK hasil build
         run: |
           mkdir -p release-apk
-          APK_SOURCE="android/app/build/outputs/apk/debug/app-debug.apk"
+          if [ "$USE_RELEASE_SIGNING" = "true" ]; then
+            APK_SOURCE="android/app/build/outputs/apk/release/app-release.apk"
+          else
+            APK_SOURCE="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
           APK_TARGET="release-apk/Kalkulator-GajiKu-v${APP_VERSION}.apk"
           cp "$APK_SOURCE" "$APK_TARGET"
           ls -lh "$APK_TARGET"
@@ -211,7 +269,16 @@ jobs:
         run: |
           TAG="latest-apk"
           APK_FILE="release-apk/Kalkulator-GajiKu-v${APP_VERSION}.apk"
-          NOTES="Build APK otomatis **Kalkulator GajiKu v${APP_VERSION}** (Run #${{ github.run_number }}). Unduh file \`.apk\` di bawah lalu instal langsung di HP Android Anda."
+          if [ "$USE_RELEASE_SIGNING" = "true" ]; then
+            SIGN_NOTE="✅ **Mode Signed Release** — bisa langsung diinstal menimpa versi sebelumnya (*Update*) tanpa uninstall dan tanpa kehilangan data."
+          else
+            SIGN_NOTE="ℹ️ **Mode Debug Sementara** — untuk bisa update tanpa uninstall, jalankan workflow *Buat Kunci Update Permanen APK* lalu simpan 4 Secrets di pengaturan GitHub."
+          fi
+          NOTES="Build APK otomatis **Kalkulator GajiKu v${APP_VERSION}** (Run #${{ github.run_number }}).
+
+${SIGN_NOTE}
+
+Unduh file \`.apk\` di bawah lalu instal langsung di HP Android Anda."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" --clobber
             gh release edit "$TAG" --title "Kalkulator GajiKu APK (v${APP_VERSION})" --notes "$NOTES"
