@@ -60,7 +60,32 @@ jobs:
       - name: Pasang dependensi proyek
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
+      - name: Siapkan info versi & changelog build
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node --input-type=commonjs -e "
+            const fs = require('fs');
+            const { execSync } = require('child_process');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const versionName = (process.env.INPUT_VERSION || pkg.version || '1.0.0').trim();
+            const versionCode = Math.max(1, parseInt(process.env.RUN_NUMBER || '1', 10) || 1);
+            let commitMsg = 'Pembaruan fitur dan perbaikan aplikasi';
+            try {
+              commitMsg = execSync('git log -1 --pretty=%s').toString().trim() || commitMsg;
+            } catch {}
+            fs.appendFileSync(process.env.GITHUB_ENV, 'APP_VERSION=' + versionName + '\n');
+            fs.appendFileSync(process.env.GITHUB_ENV, 'APP_BUILD_NUMBER=' + versionCode + '\n');
+            fs.appendFileSync(process.env.GITHUB_ENV, 'LAST_COMMIT_MSG=' + commitMsg.replace(/[\r\n]+/g, ' ') + '\n');
+            console.log('Prepared build metadata:', { versionName, versionCode, commitMsg });
+          "
+
       - name: Build aset web produksi
+        env:
+          VITE_APP_VERSION: ${{ env.APP_VERSION }}
+          VITE_APP_BUILD: ${{ env.APP_BUILD_NUMBER }}
+          VITE_GITHUB_REPO: ${{ github.repository }}
         run: npm run build:web
 
       - name: Buat & sinkronkan proyek Android (Capacitor)
@@ -274,7 +299,7 @@ jobs:
           else
             SIGN_NOTE="ℹ️ **Mode Debug Sementara** — untuk bisa update tanpa uninstall, jalankan workflow *Buat Kunci Update Permanen APK* lalu simpan 4 Secrets di pengaturan GitHub."
           fi
-          NOTES="$(printf 'Build APK otomatis **Kalkulator GajiKu v%s** (Run #%s).\n\n%s\n\nUnduh file `.apk` di bawah lalu instal langsung di HP Android Anda.' "${APP_VERSION}" "${{ github.run_number }}" "${SIGN_NOTE}")"
+          NOTES="$(printf 'Build APK otomatis **Kalkulator GajiKu v%s** (Run #%s).\n\nCatatan Pembaruan: %s\n\n%s\n\nUnduh file `.apk` di bawah lalu instal langsung di HP Android Anda.' "${APP_VERSION}" "${{ github.run_number }}" "${LAST_COMMIT_MSG}" "${SIGN_NOTE}")"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK_FILE" --clobber
             gh release edit "$TAG" --title "Kalkulator GajiKu APK (v${APP_VERSION})" --notes "$NOTES"

@@ -4,6 +4,8 @@ import {
   Calculator,
   CalendarClock,
   CheckCircle2,
+  Download,
+  ExternalLink,
   EyeOff,
   FileText,
   Fingerprint,
@@ -11,6 +13,7 @@ import {
   HardDriveDownload,
   HardDriveUpload,
   Lock,
+  RefreshCw,
   RotateCcw,
   Shield,
   Sliders,
@@ -29,6 +32,14 @@ import {
   LinkedAutoBackupFileInfo,
   formatLastBackupSummary,
 } from '../utils/autoBackupFile';
+import {
+  APP_CURRENT_BUILD,
+  APP_CURRENT_VERSION,
+  AppUpdateCheckResult,
+  GITHUB_REPO_SLUG,
+  getGithubReleasesPageUrl,
+} from '../utils/appUpdateChecker';
+import { isCapacitorNative } from '../utils/nativeFileDownload';
 import { UMK_DATA_2026 } from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
 
@@ -55,6 +66,10 @@ interface AppSettingsPanelProps {
   onLinkAutoBackupFile?: () => Promise<void> | void;
   onSyncAutoBackupFileNow?: () => Promise<void> | void;
   onUnlinkAutoBackupFile?: () => Promise<void> | void;
+  isCheckingUpdate?: boolean;
+  updateCheckResult?: AppUpdateCheckResult | null;
+  onCheckForUpdate?: () => Promise<void> | void;
+  onOpenUpdateModal?: () => void;
 }
 
 const CUTOFF_OPTIONS = [
@@ -151,6 +166,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onLinkAutoBackupFile,
   onSyncAutoBackupFileNow,
   onUnlinkAutoBackupFile,
+  isCheckingUpdate = false,
+  updateCheckResult = null,
+  onCheckForUpdate,
+  onOpenUpdateModal,
 }) => {
   const [pinDraft, setPinDraft] = useState(
     settings.pinCode?.length === 6 ? settings.pinCode : ''
@@ -1221,6 +1240,145 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 Penyimpanan persisten browser diaktifkan otomatis untuk membantu melindungi data lokal Anda.
               </span>
             </p>
+          </div>
+        </section>
+
+        {/* 6. Pembaruan Aplikasi (APK) */}
+        <section className="bg-white border border-sky-200/80 rounded-2xl overflow-hidden shadow-xs">
+          <div className="px-5 py-3.5 border-b border-sky-100 bg-sky-50/40 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <RefreshCw className="w-4 h-4 text-sky-600 shrink-0" />
+              <div className="min-w-0">
+                <h3 className="font-display text-sm font-bold text-slate-900">
+                  Pembaruan Aplikasi
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {isCapacitorNative()
+                    ? `APK v${APP_CURRENT_VERSION}${APP_CURRENT_BUILD > 0 ? ` · Build #${APP_CURRENT_BUILD}` : ''}`
+                    : `Versi Web v${APP_CURRENT_VERSION}`}
+                </p>
+              </div>
+            </div>
+            <span className="text-[11px] font-semibold text-sky-700 bg-sky-50 border border-sky-200/80 rounded-lg px-2.5 py-1 whitespace-nowrap shrink-0">
+              v{APP_CURRENT_VERSION}
+            </span>
+          </div>
+
+          <div className="px-5 py-4 space-y-3.5">
+            <ToggleRow
+              id="toggle-auto-check-updates"
+              title="Notifikasi Popup Update Otomatis"
+              description="Otomatis memeriksa rilis APK terbaru saat aplikasi dibuka di Android dan menampilkan popup jika ada versi baru."
+              checked={settings.autoCheckUpdates !== false}
+              onChange={(checked) => {
+                onChangeSettings({
+                  ...settings,
+                  autoCheckUpdates: checked,
+                });
+                onShowToast(
+                  checked
+                    ? 'Pengecekan update otomatis diaktifkan'
+                    : 'Pengecekan update otomatis dinonaktifkan'
+                );
+              }}
+            />
+
+            {updateCheckResult?.status === 'update_available' &&
+              updateCheckResult.release && (
+                <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-sky-900">
+                      Tersedia v{updateCheckResult.release.version}
+                      {updateCheckResult.release.buildNumber > 0
+                        ? ` (Build #${updateCheckResult.release.buildNumber})`
+                        : ''}
+                    </p>
+                    <p className="text-[11px] text-sky-700 mt-0.5 truncate">
+                      {updateCheckResult.release.changelog ||
+                        'Pembaruan fitur dan perbaikan terbaru siap diunduh.'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenUpdateModal?.()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>Unduh Update</span>
+                  </button>
+                </div>
+              )}
+
+            {updateCheckResult?.status === 'up_to_date' && (
+              <p className="text-xs font-medium text-emerald-700 bg-emerald-50/70 border border-emerald-200/80 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Aplikasi Anda sudah menggunakan versi terbaru.</span>
+              </p>
+            )}
+
+            {updateCheckResult?.status === 'private_or_not_found' && (
+              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2">
+                <p className="text-xs text-amber-900 leading-relaxed">
+                  Repositori GitHub saat ini berstatus <strong>Private</strong> sehingga pengecekan otomatis belum dapat membaca rilis tanpa login. Anda tetap bisa membuka halaman Rilis langsung lewat Chrome untuk mengunduh APK terbaru, atau ubah repositori ke <strong>Public</strong> setelah artifact kunci rahasia dihapus agar popup update berjalan otomatis.
+                </p>
+                {updateCheckResult.releasesPageUrl && (
+                  <a
+                    href={updateCheckResult.releasesPageUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-900 bg-white hover:bg-amber-50 border border-amber-300 rounded-lg transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                    <span>Buka Halaman Rilis GitHub</span>
+                  </a>
+                )}
+              </div>
+            )}
+
+            {updateCheckResult?.status === 'no_repo' && (
+              <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                Pengecekan pembaruan otomatis aktif pada aplikasi Android (APK) yang di-build melalui GitHub Actions.
+              </p>
+            )}
+
+            {updateCheckResult?.status === 'network_error' && (
+              <p role="alert" className="text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2.5">
+                {updateCheckResult.errorMessage ||
+                  'Gagal memeriksa pembaruan aplikasi.'}
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={isCheckingUpdate}
+                onClick={() => void onCheckForUpdate?.()}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 disabled:opacity-60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 text-sky-600 shrink-0 ${
+                    isCheckingUpdate ? 'animate-spin' : ''
+                  }`}
+                />
+                <span>
+                  {isCheckingUpdate
+                    ? 'Memeriksa Update...'
+                    : 'Cek Update Sekarang'}
+                </span>
+              </button>
+
+              {GITHUB_REPO_SLUG && (
+                <a
+                  href={getGithubReleasesPageUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Halaman Rilis APK</span>
+                </a>
+              )}
+            </div>
           </div>
         </section>
       </div>

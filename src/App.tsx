@@ -125,6 +125,12 @@ import {
 } from './utils/autoBackupFile';
 import { App as CapacitorApp } from '@capacitor/app';
 import { downloadBlobFile, isCapacitorNative } from './utils/nativeFileDownload';
+import { AppUpdateModal } from './components/AppUpdateModal';
+import {
+  AppUpdateCheckResult,
+  GITHUB_REPO_SLUG,
+  checkForAppUpdate,
+} from './utils/appUpdateChecker';
 
 interface DeleteConfirmState {
   title: string;
@@ -186,6 +192,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   hasCompletedSetup: false,
   backupReminderIntervalDays: 14,
   autoBackupOnArchive: true,
+  autoCheckUpdates: true,
 };
 
 const COMPANY_BPJS_INCOME_SPECS: {
@@ -355,6 +362,12 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
       raw.backupReminderBaselineAt.trim()
         ? raw.backupReminderBaselineAt
         : new Date().toISOString(),
+    autoCheckUpdates:
+      typeof raw.autoCheckUpdates === 'boolean' ? raw.autoCheckUpdates : true,
+    skippedUpdateKey:
+      typeof raw.skippedUpdateKey === 'string' && raw.skippedUpdateKey.trim()
+        ? raw.skippedUpdateKey
+        : undefined,
   };
 }
 
@@ -842,6 +855,11 @@ export default function App() {
     []
   );
   const lastAutoSyncFingerprintRef = useRef<string>('');
+  const [updateCheckResult, setUpdateCheckResult] =
+    useState<AppUpdateCheckResult | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const hasCheckedStartupUpdateRef = useRef(false);
   const [isAmountsHidden, setIsAmountsHidden] = useState<boolean>(
     Boolean(initial.appSettings?.hideAmountsByDefault)
   );
@@ -1197,6 +1215,10 @@ export default function App() {
     let removeListener: (() => Promise<void>) | null = null;
 
     void CapacitorApp.addListener('backButton', () => {
+      if (isUpdateModalOpen) {
+        setIsUpdateModalOpen(false);
+        return;
+      }
       if (deleteConfirm) {
         setDeleteConfirm(null);
         return;
@@ -1235,10 +1257,54 @@ export default function App() {
     };
   }, [
     activeTab,
+    isUpdateModalOpen,
     deleteConfirm,
     isPayslipModalOpen,
     isSetupModalOpen,
     isHistoryUnlockPromptOpen,
+  ]);
+
+  // Cek pembaruan APK otomatis sekali saat aplikasi siap dibuka
+  useEffect(() => {
+    if (
+      hasCheckedStartupUpdateRef.current ||
+      !isCapacitorNative() ||
+      !GITHUB_REPO_SLUG ||
+      appSettings.autoCheckUpdates === false ||
+      isAppLocked ||
+      isWelcomeOpen ||
+      isSetupModalOpen
+    ) {
+      return;
+    }
+
+    hasCheckedStartupUpdateRef.current = true;
+    let cancelled = false;
+
+    const timer = window.setTimeout(() => {
+      void checkForAppUpdate().then((res) => {
+        if (cancelled) return;
+        setUpdateCheckResult(res);
+        if (
+          res.status === 'update_available' &&
+          res.release &&
+          res.release.releaseKey !== appSettings.skippedUpdateKey
+        ) {
+          setIsUpdateModalOpen(true);
+        }
+      });
+    }, 1800);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    appSettings.autoCheckUpdates,
+    appSettings.skippedUpdateKey,
+    isAppLocked,
+    isWelcomeOpen,
+    isSetupModalOpen,
   ]);
 
   useEffect(() => {
@@ -2946,6 +3012,32 @@ export default function App() {
       backupReminderSnoozedUntil: snoozeUntil,
     }));
     showToast('Pengingat backup ditunda selama 3 hari');
+  };
+
+  const handleManualCheckForUpdate = async () => {
+    if (isCheckingUpdate) return;
+    setIsCheckingUpdate(true);
+    try {
+      const res = await checkForAppUpdate();
+      setUpdateCheckResult(res);
+      if (res.status === 'update_available' && res.release) {
+        if (appSettings.skippedUpdateKey === res.release.releaseKey) {
+          setAppSettings((prev) => ({
+            ...prev,
+            skippedUpdateKey: undefined,
+          }));
+        }
+        setIsUpdateModalOpen(true);
+      } else if (res.status === 'up_to_date') {
+        showToast('Aplikasi sudah menggunakan versi terbaru');
+      } else if (res.status === 'no_repo') {
+        showToast('Cek update otomatis aktif pada APK build GitHub');
+      } else if (res.status === 'network_error') {
+        showToast(res.errorMessage || 'Gagal memeriksa pembaruan aplikasi');
+      }
+    } finally {
+      setIsCheckingUpdate(false);
+    }
   };
 
   const handleLinkAutoBackupFile = async () => {
@@ -4827,6 +4919,10 @@ export default function App() {
             onLinkAutoBackupFile={handleLinkAutoBackupFile}
             onSyncAutoBackupFileNow={handleSyncAutoBackupFileNow}
             onUnlinkAutoBackupFile={handleUnlinkAutoBackupFile}
+            isCheckingUpdate={isCheckingUpdate}
+            updateCheckResult={updateCheckResult}
+            onCheckForUpdate={handleManualCheckForUpdate}
+            onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
             onRequestFactoryReset={() =>
               setDeleteConfirm({
                 title: 'Reset Semua Pengaturan & Data?',
@@ -5071,6 +5167,23 @@ export default function App() {
         tone={deleteConfirm?.tone}
         onCancel={() => setDeleteConfirm(null)}
         onConfirm={() => deleteConfirm?.onConfirm()}
+      />
+
+      <AppUpdateModal
+        isOpen={isUpdateModalOpen}
+        release={updateCheckResult?.release ?? null}
+        onClose={() => setIsUpdateModalOpen(false)}
+        onSkipVersion={(releaseKey) => {
+          setAppSettings((prev) => ({
+            ...prev,
+            skippedUpdateKey: releaseKey,
+          }));
+          setIsUpdateModalOpen(false);
+          showToast('Notifikasi untuk versi ini dilewati');
+        }}
+        onDownloadStarted={() =>
+          showToast('Mengunduh file APK terbaru — ikuti progres di notifikasi HP')
+        }
       />
 
       {(() => {

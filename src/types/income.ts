@@ -194,6 +194,8 @@ export interface AppSettings {
   lastBackupAt?: string;
   backupReminderSnoozedUntil?: string;
   backupReminderBaselineAt?: string;
+  autoCheckUpdates?: boolean;
+  skippedUpdateKey?: string;
 }
 
 export type ComparisonBucketKey =
