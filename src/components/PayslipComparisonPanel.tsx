@@ -699,10 +699,10 @@ export const PayslipComparisonPanel: React.FC<PayslipComparisonPanelProps> = ({
     setIsOvertimeEditOpen(false);
   };
 
-  const handleDownloadComparisonPDF = () => {
+  const handleDownloadComparisonPDF = async () => {
     if (!reconciledHrData || !comparison) return;
     try {
-      exportComparisonReportPDF({
+      const res = await exportComparisonReportPDF({
         periodLabel: selectedAppSource.sourceLabel,
         monthKey: selectedAppSource.monthKey,
         profile: payslipProfile,
@@ -711,7 +711,9 @@ export const PayslipComparisonPanel: React.FC<PayslipComparisonPanelProps> = ({
         comparison,
       });
       onShowToast?.(
-        `Laporan selisih PDF periode ${selectedAppSource.sourceLabel} berhasil diunduh`
+        res?.savedPath
+          ? `Laporan selisih PDF tersimpan ke ${res.savedPath}`
+          : `Laporan selisih PDF periode ${selectedAppSource.sourceLabel} berhasil diunduh`
       );
     } catch (err) {
       const msg =
@@ -727,7 +729,7 @@ export const PayslipComparisonPanel: React.FC<PayslipComparisonPanelProps> = ({
     if (!reconciledHrData || !comparison || isDownloadingReportImg) return;
     setIsDownloadingReportImg(true);
     try {
-      await downloadComparisonReportImage({
+      const res = await downloadComparisonReportImage({
         periodLabel: selectedAppSource.sourceLabel,
         monthKey: selectedAppSource.monthKey,
         profile: payslipProfile,
@@ -736,7 +738,9 @@ export const PayslipComparisonPanel: React.FC<PayslipComparisonPanelProps> = ({
         comparison,
       });
       onShowToast?.(
-        `Gambar laporan selisih ${selectedAppSource.sourceLabel} (.png) berhasil diunduh`
+        res?.savedPath
+          ? `Gambar laporan selisih tersimpan ke ${res.savedPath}`
+          : `Gambar laporan selisih ${selectedAppSource.sourceLabel} (.png) berhasil diunduh`
       );
     } catch (err) {
       const msg =

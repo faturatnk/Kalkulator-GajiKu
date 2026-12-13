@@ -99,6 +99,7 @@ import { InitialSetupModal, InitialSetupResult } from './components/InitialSetup
 import { WelcomeScreenModal } from './components/WelcomeScreenModal';
 import { QuickShortcutsModal } from './components/QuickShortcutsModal';
 import { PinLockOverlay } from './components/PinLockOverlay';
+import { AppSplashScreen } from './components/AppSplashScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import {
@@ -124,7 +125,10 @@ import {
   unlinkAutoBackupFile,
 } from './utils/autoBackupFile';
 import { App as CapacitorApp } from '@capacitor/app';
-import { downloadBlobFile, isCapacitorNative } from './utils/nativeFileDownload';
+import {
+  downloadBlobFileDetailed,
+  isCapacitorNative,
+} from './utils/nativeFileDownload';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import {
   AppUpdateCheckResult,
@@ -192,6 +196,8 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   hasCompletedSetup: false,
   backupReminderIntervalDays: 14,
   autoBackupOnArchive: true,
+  backupSaveToInternalStorage: true,
+  autoBackupToInternalStorage: true,
   autoCheckUpdates: true,
 };
 
@@ -311,14 +317,6 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
   const includeCompanyBpjsInOut = hasMigratedCompanyDefault
     ? Boolean(raw.includeCompanyBpjsInOut)
     : true;
-  const biometricCredentialId =
-    typeof raw.biometricCredentialId === 'string'
-      ? raw.biometricCredentialId.trim()
-      : '';
-  const biometricEnabled =
-    hasValidPin && Boolean(biometricCredentialId)
-      ? Boolean(raw.biometricEnabled)
-      : false;
   const backupReminderIntervalDays: 0 | 7 | 14 | 30 =
     raw.backupReminderIntervalDays === 0 ||
     raw.backupReminderIntervalDays === 7 ||
@@ -329,6 +327,14 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
   const autoBackupOnArchive =
     typeof raw.autoBackupOnArchive === 'boolean'
       ? raw.autoBackupOnArchive
+      : true;
+  const backupSaveToInternalStorage =
+    typeof raw.backupSaveToInternalStorage === 'boolean'
+      ? raw.backupSaveToInternalStorage
+      : true;
+  const autoBackupToInternalStorage =
+    typeof raw.autoBackupToInternalStorage === 'boolean'
+      ? raw.autoBackupToInternalStorage
       : true;
   return {
     ...DEFAULT_APP_SETTINGS,
@@ -342,12 +348,14 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
     pinCode: cleanedPin,
     pinLockEnabled: hasValidPin ? Boolean(raw.pinLockEnabled) : false,
     pinLockHistory: hasValidPin ? Boolean(raw.pinLockHistory) : false,
-    biometricEnabled,
-    biometricCredentialId: hasValidPin ? biometricCredentialId : '',
+    biometricEnabled: false,
+    biometricCredentialId: '',
     autoLockMinutes,
     hasCompletedSetup: Boolean(raw.hasCompletedSetup),
     backupReminderIntervalDays,
     autoBackupOnArchive,
+    backupSaveToInternalStorage,
+    autoBackupToInternalStorage,
     lastBackupAt:
       typeof raw.lastBackupAt === 'string' && raw.lastBackupAt.trim()
         ? raw.lastBackupAt
@@ -842,6 +850,7 @@ export default function App() {
   const hasPassedWelcomeRef = useRef<boolean>(
     Boolean(initial.appSettings?.hasCompletedSetup) && hasSeenWelcomeScreen()
   );
+  const [showSplashScreen, setShowSplashScreen] = useState<boolean>(true);
   const [isWelcomeOpen, setIsWelcomeOpen] = useState<boolean>(
     () => !initial.appSettings?.hasCompletedSetup || !hasSeenWelcomeScreen()
   );
@@ -855,6 +864,7 @@ export default function App() {
     []
   );
   const lastAutoSyncFingerprintRef = useRef<string>('');
+  const lastNativeAutoBackupFingerprintRef = useRef<string>('');
   const [updateCheckResult, setUpdateCheckResult] =
     useState<AppUpdateCheckResult | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
@@ -1209,12 +1219,81 @@ export default function App() {
     isDemoMode,
   ]);
 
+  // Sinkronkan file JSON auto-backup langsung ke penyimpanan internal HP secara otomatis (Capacitor Android)
+  useEffect(() => {
+    if (
+      !isCapacitorNative() ||
+      appSettings.autoBackupToInternalStorage === false ||
+      isDemoMode ||
+      showSplashScreen ||
+      isWelcomeOpen
+    ) {
+      return;
+    }
+    if (!lastNativeAutoBackupFingerprintRef.current) {
+      lastNativeAutoBackupFingerprintRef.current = autoSyncFingerprint;
+      return;
+    }
+    if (lastNativeAutoBackupFingerprintRef.current === autoSyncFingerprint) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      const nowIso = new Date().toISOString();
+      const backupPayload = {
+        app: 'Kalkulator GajiKu',
+        version: 6,
+        exportedAt: nowIso,
+        ...latestPayloadRef.current,
+        appSettings: {
+          ...(latestPayloadRef.current.appSettings ?? DEFAULT_APP_SETTINGS),
+          lastBackupAt: nowIso,
+          backupReminderSnoozedUntil: undefined,
+        },
+      };
+      const blob = new Blob([JSON.stringify(backupPayload, null, 2)], {
+        type: 'application/json;charset=utf-8;',
+      });
+      void downloadBlobFileDetailed(
+        blob,
+        'kalkulator-gajiku-auto-backup.json',
+        {
+          saveToDocuments: true,
+          openShareSheet: false,
+          overwrite: true,
+        }
+      )
+        .then(() => {
+          lastNativeAutoBackupFingerprintRef.current = autoSyncFingerprint;
+          setAppSettings((prev) => ({
+            ...prev,
+            lastBackupAt: nowIso,
+            backupReminderSnoozedUntil: undefined,
+          }));
+        })
+        .catch(() => {
+          // Abaikan jika penyimpanan internal sementara tidak tersedia
+        });
+    }, 2800);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    autoSyncFingerprint,
+    appSettings.autoBackupToInternalStorage,
+    isDemoMode,
+    showSplashScreen,
+    isWelcomeOpen,
+  ]);
+
   useEffect(() => {
     if (!isCapacitorNative()) return;
     let active = true;
     let removeListener: (() => Promise<void>) | null = null;
 
     void CapacitorApp.addListener('backButton', () => {
+      if (showSplashScreen) {
+        return;
+      }
       if (isUpdateModalOpen) {
         setIsUpdateModalOpen(false);
         return;
@@ -2846,10 +2925,15 @@ export default function App() {
     overtimeByMonth,
   ]);
 
-  const triggerJsonBackupDownload = (
+  const triggerJsonBackupDownload = async (
     payloadSource: StoredState,
     filePrefix = 'kalkulator-gajiku-backup',
-    options?: { silentNative?: boolean }
+    options?: {
+      silentNative?: boolean;
+      openShareSheet?: boolean;
+      overwrite?: boolean;
+      exactFileName?: string;
+    }
   ) => {
     const nowIso = new Date().toISOString();
     const backupPayload = {
@@ -2866,18 +2950,23 @@ export default function App() {
     const blob = new Blob([JSON.stringify(backupPayload, null, 2)], {
       type: 'application/json;charset=utf-8;',
     });
-    const fileName = `${filePrefix}-${nowIso.slice(0, 10)}.json`;
-    void downloadBlobFile(blob, fileName, {
+    const fileName =
+      options?.exactFileName || `${filePrefix}-${nowIso.slice(0, 10)}.json`;
+    const shouldShare = Boolean(options?.openShareSheet && !options?.silentNative);
+    const res = await downloadBlobFileDetailed(blob, fileName, {
       saveToDocuments: true,
-      shareTitle: options?.silentNative
-        ? undefined
-        : 'Cadangan Data Kalkulator GajiKu (JSON)',
+      openShareSheet: shouldShare,
+      shareTitle: shouldShare
+        ? 'Cadangan Data Kalkulator GajiKu (JSON)'
+        : undefined,
+      overwrite: Boolean(options?.overwrite),
     });
     setAppSettings((prev) => ({
       ...prev,
       lastBackupAt: nowIso,
       backupReminderSnoozedUntil: undefined,
     }));
+    return res;
   };
 
   const handleSaveAndResetMonth = () => {
@@ -2935,36 +3024,45 @@ export default function App() {
       setSelectedYear(nextPeriod.year);
     }
 
-    let autoBackedUp = false;
-    if (appSettings.autoBackupOnArchive && !isDemoMode) {
-      try {
-        triggerJsonBackupDownload(
-          {
-            ...statePayload,
-            selectedMonth: nextMonthVal,
-            selectedYear: nextYearVal,
-            items: nextItems,
-            deductions: nextDeductions,
-            overtimeByMonth: nextOvertimeByMonth,
-            overtimeConfig:
-              nextOvertimeByMonth[
-                `${nextYearVal}-${String(nextMonthVal + 1).padStart(2, '0')}`
-              ] ?? DEFAULT_OVERTIME_CONFIG,
-            snapshots: nextSnapshots,
-            autoClosedMonthKeys: nextAutoClosed,
-          },
-          'kalkulator-gajiku-backup',
-          { silentNative: true }
-        );
-        autoBackedUp = true;
-      } catch {
-        // Abaikan jika browser memblokir unduhan otomatis
-      }
+    const shouldAutoBackup =
+      (appSettings.autoBackupToInternalStorage !== false ||
+        appSettings.autoBackupOnArchive !== false) &&
+      !isDemoMode;
+    if (shouldAutoBackup) {
+      void triggerJsonBackupDownload(
+        {
+          ...statePayload,
+          selectedMonth: nextMonthVal,
+          selectedYear: nextYearVal,
+          items: nextItems,
+          deductions: nextDeductions,
+          overtimeByMonth: nextOvertimeByMonth,
+          overtimeConfig:
+            nextOvertimeByMonth[
+              `${nextYearVal}-${String(nextMonthVal + 1).padStart(2, '0')}`
+            ] ?? DEFAULT_OVERTIME_CONFIG,
+          snapshots: nextSnapshots,
+          autoClosedMonthKeys: nextAutoClosed,
+        },
+        'kalkulator-gajiku-auto-backup',
+        {
+          silentNative: true,
+          openShareSheet: false,
+          overwrite: isCapacitorNative(),
+          exactFileName: isCapacitorNative()
+            ? 'kalkulator-gajiku-auto-backup.json'
+            : undefined,
+        }
+      ).catch(() => {
+        // Abaikan jika penyimpanan atau unduhan otomatis diblokir
+      });
     }
 
     showToast(
-      autoBackedUp
-        ? `Data ${periodLabel} diarsipkan & file backup otomatis (.json) berhasil diunduh.`
+      shouldAutoBackup
+        ? isCapacitorNative()
+          ? `Data ${periodLabel} tersimpan & backup otomatis disimpan ke storage internal HP.`
+          : `Data ${periodLabel} diarsipkan & file backup otomatis (.json) berhasil diunduh.`
         : `Data ${periodLabel} tersimpan. Hitungan lembur, potongan absen & potongan lainnya direset (data pribadi, gaji pokok, tunjangan & status pajak tetap).`
     );
   };
@@ -2996,12 +3094,47 @@ export default function App() {
     });
   };
 
-  const handleExportBackup = () => {
+  const handleExportBackup = async () => {
     try {
-      triggerJsonBackupDownload(statePayload);
-      showToast('File backup (.json) berhasil diunduh');
+      const saveDirectToInternal =
+        appSettings.backupSaveToInternalStorage !== false;
+      const res = await triggerJsonBackupDownload(
+        statePayload,
+        'kalkulator-gajiku-backup',
+        {
+          silentNative: saveDirectToInternal,
+          openShareSheet: isCapacitorNative() && !saveDirectToInternal,
+        }
+      );
+      if (res?.savedPath && res.status === 'saved') {
+        showToast(`Backup JSON tersimpan ke ${res.savedPath}`);
+      } else if (res?.status === 'shared') {
+        showToast('File backup (.json) siap dibagikan');
+      } else {
+        showToast('File backup (.json) berhasil diunduh');
+      }
     } catch {
-      showToast('Gagal mengekspor file backup. Coba muat ulang halaman.');
+      showToast('Gagal menyimpan file backup. Coba lagi.');
+    }
+  };
+
+  const handleShareBackup = async () => {
+    try {
+      const res = await triggerJsonBackupDownload(
+        statePayload,
+        'kalkulator-gajiku-backup',
+        {
+          silentNative: false,
+          openShareSheet: true,
+        }
+      );
+      if (res?.status === 'shared') {
+        showToast('File backup (.json) berhasil dibagikan');
+      } else if (res?.savedPath) {
+        showToast(`File backup (.json) tersimpan ke ${res.savedPath}`);
+      }
+    } catch {
+      showToast('Gagal membagikan file backup. Coba lagi.');
     }
   };
 
@@ -3383,7 +3516,7 @@ export default function App() {
     handleNavigateTab('bandingkan');
   };
 
-  const handleExportSnapshotComparisonPDF = (
+  const handleExportSnapshotComparisonPDF = async (
     record: HrComparisonHistoryRecord,
     snapshot: MonthlySnapshot
   ) => {
@@ -3394,7 +3527,7 @@ export default function App() {
         appSettings.overtimeDivisor
       );
       const comp = computePayslipComparison(appSource, record.hrData);
-      exportComparisonReportPDF({
+      const res = await exportComparisonReportPDF({
         periodLabel: snapshot.label,
         monthKey: snapshot.monthKey,
         profile: payslipProfile,
@@ -3402,7 +3535,11 @@ export default function App() {
         hrData: record.hrData,
         comparison: comp,
       });
-      showToast(`Laporan selisih PDF ${snapshot.label} berhasil diunduh`);
+      showToast(
+        res?.savedPath
+          ? `Laporan selisih PDF tersimpan ke ${res.savedPath}`
+          : `Laporan selisih PDF ${snapshot.label} berhasil diunduh`
+      );
     } catch {
       showToast('Gagal mengunduh laporan selisih PDF. Coba lagi.');
     }
@@ -4913,6 +5050,7 @@ export default function App() {
               })
             }
             onExportBackup={handleExportBackup}
+            onShareBackup={handleShareBackup}
             onRequestRestoreBackup={handleRequestRestoreBackup}
             linkedBackupFile={linkedBackupFile}
             isAutoBackupFileSupported={isAutoBackupFileSupported}
@@ -5135,7 +5273,7 @@ export default function App() {
       />
 
       <WelcomeScreenModal
-        isOpen={isWelcomeOpen && !isAppLocked}
+        isOpen={!showSplashScreen && isWelcomeOpen && !isAppLocked}
         needsSetup={!appSettings.hasCompletedSetup}
         onContinueToSetup={() => {
           markWelcomeScreenSeen();
@@ -5147,7 +5285,7 @@ export default function App() {
         }}
       />
 
-      {isSetupModalOpen && (
+      {!showSplashScreen && isSetupModalOpen && (
         <InitialSetupModal
           isOpen={isSetupModalOpen}
           selectedYear={selectedYear}
@@ -5196,10 +5334,12 @@ export default function App() {
 
       {(() => {
         const showAppLock =
+          !showSplashScreen &&
           isAppLocked &&
           appSettings.pinLockEnabled &&
           appSettings.pinCode.length === 6;
         const showHistoryDetailPrompt =
+          !showSplashScreen &&
           !showAppLock &&
           isHistoryUnlockPromptOpen &&
           activeTab === 'riwayat' &&
@@ -5212,8 +5352,8 @@ export default function App() {
             key={showHistoryDetailPrompt ? 'history-detail-pin' : 'app-pin-lock'}
             isLocked={showAppLock || showHistoryDetailPrompt}
             expectedPin={appSettings.pinCode}
-            biometricEnabled={appSettings.biometricEnabled}
-            biometricCredentialId={appSettings.biometricCredentialId}
+            biometricEnabled={false}
+            biometricCredentialId=""
             title={
               showHistoryDetailPrompt
                 ? 'Detail Riwayat Gaji Bulanan'
@@ -5221,8 +5361,8 @@ export default function App() {
             }
             subtitle={
               showHistoryDetailPrompt
-                ? 'Masukkan 6 digit PIN atau biometrik untuk melihat rincian mutasi bulan ini'
-                : 'Masukkan 6 digit PIN atau biometrik untuk membuka Kalkulator GajiKu'
+                ? 'Masukkan 6 digit PIN untuk melihat rincian mutasi bulan ini'
+                : 'Masukkan 6 digit PIN untuk membuka Kalkulator GajiKu'
             }
             onUnlock={() => {
               if (showHistoryDetailPrompt) {
@@ -5256,11 +5396,15 @@ export default function App() {
               setIsHistoryUnlocked(false);
               setIsHistoryUnlockPromptOpen(false);
               pendingHistoryUnlockRef.current = null;
-              showToast('Kunci PIN & biometrik telah dinonaktifkan');
+              showToast('Kunci PIN telah dinonaktifkan');
             }}
           />
         );
       })()}
+
+      {showSplashScreen && (
+        <AppSplashScreen onFinish={() => setShowSplashScreen(false)} />
+      )}
 
       <OfflineIndicator />
     </div>

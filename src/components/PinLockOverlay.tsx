@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Fingerprint, Lock } from 'lucide-react';
+import { Fingerprint } from 'lucide-react';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { verifyBiometricCredential } from '../utils/biometricAuth';
+import logoKgSrc from '../assets/logo-kg.png';
 
 interface PinLockOverlayProps {
   isLocked: boolean;
@@ -193,9 +194,11 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
     >
       {/* Top Lock & 6-Dot Passcode Indicator */}
       <div className="w-full max-w-xs flex flex-col items-center text-center pt-4 sm:pt-8 space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-200/80 flex items-center justify-center">
-          <Lock className="w-5 h-5 text-sky-600" />
-        </div>
+        <img
+          src={logoKgSrc}
+          alt="Logo Kalkulator GajiKu"
+          className="w-14 h-14 rounded-2xl ring-4 ring-sky-50 shadow-[0_14px_32px_-8px_rgba(2,132,199,0.4)] object-cover"
+        />
 
         <div className="space-y-1">
           <h2

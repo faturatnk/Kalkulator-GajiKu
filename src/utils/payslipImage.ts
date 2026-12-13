@@ -762,6 +762,7 @@ export async function shareOrDownloadPayslipImage(
     const result = await downloadBlobFile(blob, fileName, {
       saveToDocuments: true,
       shareTitle: `Slip Gaji · ${input.periodLabel}`,
+      openShareSheet: true,
     });
     return result === 'cancelled'
       ? 'cancelled'

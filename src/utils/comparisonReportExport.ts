@@ -3,10 +3,13 @@ import { HrPayslipData, PayslipProfile } from '../types/income';
 import { formatIDR } from './formatters';
 import { NormalizedAppSource, PayslipComparisonSummary } from './hrPayslipParser';
 import {
+  DownloadBlobResult,
   downloadBlobFile,
+  downloadBlobFileDetailed,
   isCapacitorNative,
   saveJsPdfDocument,
 } from './nativeFileDownload';
+import { LOGO_KG_DATA_URL } from '../assets/logoKgDataUrl';
 
 export interface ComparisonReportInput {
   periodLabel: string;
@@ -74,18 +77,7 @@ function getDiffLabelAndColor(
 }
 
 function drawPdfBrandLogo(doc: jsPDF, x: number, y: number) {
-  // Rounded sky-blue badge (8x8 mm) matching BrandLogo.tsx
-  doc.setFillColor(2, 132, 199); // sky-600
-  doc.roundedRect(x, y, 8.5, 8.5, 1.8, 1.8, 'F');
-
-  // Card glyph inside badge
-  doc.setDrawColor(255, 255, 255);
-  doc.setLineWidth(0.45);
-  doc.roundedRect(x + 1.5, y + 2.1, 5.5, 4.3, 0.7, 0.7, 'S');
-  doc.line(x + 1.5, y + 3.4, x + 7.0, y + 3.4);
-  doc.line(x + 2.6, y + 5.1, x + 4.4, y + 5.1);
-  doc.setFillColor(255, 255, 255);
-  doc.circle(x + 5.6, y + 5.1, 0.45, 'F');
+  doc.addImage(LOGO_KG_DATA_URL, 'PNG', x, y, 8.5, 8.5);
 
   // Wordmark
   doc.setFont('helvetica', 'bold');
@@ -93,11 +85,13 @@ function drawPdfBrandLogo(doc: jsPDF, x: number, y: number) {
   doc.setTextColor(15, 23, 42);
   doc.text('Kalkulator ', x + 11, y + 5.6);
   const prefixW = doc.getTextWidth('Kalkulator ');
-  doc.setTextColor(2, 132, 199);
+  doc.setTextColor(62, 161, 252);
   doc.text('GajiKu', x + 11 + prefixW, y + 5.6);
 }
 
-export function exportComparisonReportPDF(input: ComparisonReportInput): void {
+export async function exportComparisonReportPDF(
+  input: ComparisonReportInput
+): Promise<DownloadBlobResult> {
   const { periodLabel, monthKey, profile, appSource, hrData, comparison } = input;
 
   const doc = new jsPDF({
@@ -662,10 +656,11 @@ export function exportComparisonReportPDF(input: ComparisonReportInput): void {
   }
 
   const safeSlug = monthKey || 'periode';
-  void saveJsPdfDocument(
+  return saveJsPdfDocument(
     doc,
     `laporan-selisih-slip-${safeSlug}.pdf`,
-    `Laporan Selisih Slip Gaji ${periodLabel}`
+    `Laporan Selisih Slip Gaji ${periodLabel}`,
+    false
   );
 }
 
@@ -998,26 +993,33 @@ export async function generateComparisonReportPngBlob(
 
   // Header Card with Logo
   drawRoundedRect(ctx, padX, y, usableW, headerH, 14, '#ffffff', '#bae6fd', 1.2);
-  drawRoundedRect(ctx, padX + 20, y + 18, 36, 36, 9, '#0284c7');
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  drawRoundedRect(ctx, padX + 27, y + 26, 22, 20, 4, undefined, '#ffffff', 1.8);
-  ctx.beginPath();
-  ctx.moveTo(padX + 27, y + 32);
-  ctx.lineTo(padX + 49, y + 32);
-  ctx.moveTo(padX + 32, y + 39);
-  ctx.lineTo(padX + 39, y + 39);
-  ctx.stroke();
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(padX + 44, y + 39, 2, 0, Math.PI * 2);
-  ctx.fill();
+  try {
+    const logoImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = (err) => reject(err);
+      img.src = LOGO_KG_DATA_URL;
+    });
+    ctx.drawImage(logoImg, padX + 20, y + 18, 36, 36);
+  } catch {
+    drawRoundedRect(ctx, padX + 20, y + 18, 36, 36, 9, '#3EA1FC');
+  }
 
   ctx.font = `700 20px ${fontUnified}`;
   ctx.fillStyle = '#0f172a';
   ctx.fillText('Kalkulator ', padX + 68, y + 43);
   const kW = ctx.measureText('Kalkulator ').width;
-  ctx.fillStyle = '#0284c7';
+  const gW = ctx.measureText('GajiKu').width;
+  const wordGrad = ctx.createLinearGradient(
+    padX + 68 + kW,
+    y + 25,
+    padX + 68 + kW + gW,
+    y + 45
+  );
+  wordGrad.addColorStop(0, '#3EA1FC');
+  wordGrad.addColorStop(0.5, '#3EB8F9');
+  wordGrad.addColorStop(1, '#40D5FF');
+  ctx.fillStyle = wordGrad;
   ctx.fillText('GajiKu', padX + 68 + kW, y + 43);
 
   ctx.font = `700 21px ${fontUnified}`;
@@ -1358,14 +1360,12 @@ export async function generateComparisonReportPngBlob(
 
 export async function downloadComparisonReportImage(
   input: ComparisonReportInput
-): Promise<void> {
+): Promise<DownloadBlobResult> {
   const blob = await generateComparisonReportPngBlob(input);
   const fileName = `laporan-selisih-slip-${input.monthKey || 'periode'}.png`;
-  await downloadBlobFile(blob, fileName, {
+  return downloadBlobFileDetailed(blob, fileName, {
     saveToDocuments: true,
-    shareTitle: isCapacitorNative()
-      ? `Laporan Selisih Slip Gaji ${input.periodLabel}`
-      : undefined,
+    openShareSheet: false,
   });
 }
 
@@ -1379,6 +1379,7 @@ export async function shareOrDownloadComparisonReportImage(
     const res = await downloadBlobFile(blob, fileName, {
       saveToDocuments: true,
       shareTitle: `Laporan Selisih Slip Gaji ${input.periodLabel}`,
+      openShareSheet: true,
     });
     return res === 'cancelled'
       ? 'cancelled'

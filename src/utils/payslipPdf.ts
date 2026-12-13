@@ -652,6 +652,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   void saveJsPdfDocument(
     doc,
     `slip-gaji-${safeFilePeriod}.pdf`,
-    `Slip Gaji ${periodLabel}`
+    `Slip Gaji ${periodLabel}`,
+    false
   );
 }

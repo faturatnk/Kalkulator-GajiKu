@@ -8,9 +8,9 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
+import logoKgSrc from '../assets/logo-kg.png';
 import {
   APP_CURRENT_VERSION,
   RemoteReleaseInfo,
@@ -19,6 +19,7 @@ import {
 } from '../utils/appUpdateChecker';
 import {
   ApkDownloadProgress,
+  ApkInstallStatusEvent,
   cancelNativeInAppApkDownload,
   downloadApkInBrowserWithProgress,
   installSavedNativeApk,
@@ -58,9 +59,17 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     bytesDownloaded: 0,
     totalBytes: 0,
   });
+  const [installProgress, setInstallProgress] = useState<ApkDownloadProgress>({
+    percent: 0,
+    bytesDownloaded: 0,
+    totalBytes: 0,
+  });
+  const [installStatus, setInstallStatus] =
+    useState<ApkInstallStatusEvent | null>(null);
   const [savedApkPath, setSavedApkPath] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const abortControllerRef = useRef<AbortController | null>(null);
+  const cleanupNativeListenersRef = useRef<(() => Promise<void>) | null>(null);
   const isNativeUpdater = supportsNativeInAppApkUpdate();
 
   useScrollLock(isOpen);
@@ -69,12 +78,23 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     if (!isOpen) {
       abortControllerRef.current?.abort();
       abortControllerRef.current = null;
+      void cleanupNativeListenersRef.current?.();
+      cleanupNativeListenersRef.current = null;
       setStage('idle');
       setProgress({ percent: 0, bytesDownloaded: 0, totalBytes: 0 });
+      setInstallProgress({ percent: 0, bytesDownloaded: 0, totalBytes: 0 });
+      setInstallStatus(null);
       setSavedApkPath(null);
       setErrorMessage('');
     }
   }, [isOpen, release?.releaseKey]);
+
+  useEffect(() => {
+    return () => {
+      void cleanupNativeListenersRef.current?.();
+      cleanupNativeListenersRef.current = null;
+    };
+  }, []);
 
   if (!isOpen || !release || typeof document === 'undefined') return null;
 
@@ -83,20 +103,47 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   const currentLabel = `v${APP_CURRENT_VERSION}`;
   const nextLabel = `v${release.version}`;
 
-  const downloadedLabel = formatApkFileSize(progress.bytesDownloaded);
+  const activeProgress = stage === 'installing' ? installProgress : progress;
+  const downloadedLabel = formatApkFileSize(activeProgress.bytesDownloaded);
   const totalLabel = formatApkFileSize(
-    progress.totalBytes || release.apkSizeBytes
+    activeProgress.totalBytes || release.apkSizeBytes
   );
-  const percentClamped = Math.max(0, Math.min(100, Math.round(progress.percent)));
+  const percentClamped = Math.max(
+    0,
+    Math.min(100, Math.round(activeProgress.percent))
+  );
   const ringRadius = 36;
   const ringCircumference = 2 * Math.PI * ringRadius;
   const ringOffset =
     ringCircumference - (percentClamped / 100) * ringCircumference;
 
+  const isLoadingStage = stage === 'downloading' || stage === 'installing';
+
+  const handleInstallStatusEvent = (ev: ApkInstallStatusEvent) => {
+    setInstallStatus(ev);
+    if (ev.status === 'succeeded') {
+      setInstallProgress((prev) => ({
+        ...prev,
+        percent: 100,
+      }));
+    } else if (ev.status === 'failed') {
+      setErrorMessage(
+        ev.message || 'Pemasangan pembaruan tidak dapat diselesaikan.'
+      );
+      setStage('error');
+    }
+  };
+
   const handleStartDownload = async () => {
     setErrorMessage('');
     setSavedApkPath(null);
+    setInstallStatus(null);
     setProgress({
+      percent: 0,
+      bytesDownloaded: 0,
+      totalBytes: release.apkSizeBytes || 0,
+    });
+    setInstallProgress({
       percent: 0,
       bytesDownloaded: 0,
       totalBytes: release.apkSizeBytes || 0,
@@ -106,12 +153,17 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
     if (isNativeUpdater) {
       try {
-        const result = await startNativeInAppApkUpdate(
+        await cleanupNativeListenersRef.current?.();
+        const { result, cleanupListeners } = await startNativeInAppApkUpdate(
           release.apkDownloadUrl,
           release.apkFileName,
           release.apkSizeBytes,
-          (p) => setProgress(p)
+          (p) => setProgress(p),
+          (ip) => setInstallProgress(ip),
+          handleInstallStatusEvent
         );
+        cleanupNativeListenersRef.current = cleanupListeners;
+
         if (result.status === 'cancelled') {
           setStage('idle');
           return;
@@ -122,6 +174,11 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         if (result.status === 'needs_permission') {
           setStage('needs_permission');
         } else {
+          setInstallProgress((prev) => ({
+            ...prev,
+            percent: Math.max(prev.percent, 5),
+            totalBytes: prev.totalBytes || release.apkSizeBytes || 0,
+          }));
           setStage('installing');
         }
       } catch (err) {
@@ -178,11 +235,24 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
       return;
     }
     try {
-      const result = await installSavedNativeApk(savedApkPath);
+      await cleanupNativeListenersRef.current?.();
+      cleanupNativeListenersRef.current = null;
+      setInstallStatus(null);
+      setInstallProgress({
+        percent: 5,
+        bytesDownloaded: 0,
+        totalBytes: release.apkSizeBytes || 0,
+      });
+      setStage('installing');
+      const result = await installSavedNativeApk(
+        savedApkPath,
+        (ip) => setInstallProgress(ip),
+        handleInstallStatusEvent,
+        release.apkSizeBytes
+      );
+      cleanupNativeListenersRef.current = result.cleanupListeners;
       if (result.status === 'needs_permission') {
         setStage('needs_permission');
-      } else {
-        setStage('installing');
       }
     } catch (err) {
       setErrorMessage(
@@ -195,9 +265,18 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   };
 
   const handleCloseModal = () => {
-    if (stage === 'downloading') return;
+    if (
+      stage === 'downloading' ||
+      (stage === 'installing' && !installStatus)
+    ) {
+      return;
+    }
     onClose();
   };
+
+  const canCloseHeader =
+    stage !== 'downloading' &&
+    !(stage === 'installing' && !installStatus);
 
   return createPortal(
     <div
@@ -213,18 +292,29 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
     >
       <div className="w-full max-w-[400px] bg-white rounded-3xl ring-1 ring-sky-100 shadow-[0_24px_60px_-15px_rgba(2,132,199,0.34),0_10px_28px_-10px_rgba(29,99,255,0.18)] overflow-hidden">
         {/* Header bertema biru serasi Kalkulator GajiKu */}
-        <div className="relative overflow-hidden px-5 py-4 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] text-white flex items-start justify-between gap-3">
+        <div className="relative overflow-hidden px-5 py-4 bg-gradient-to-br from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] text-white flex items-start justify-between gap-3">
           <BlueCardBackdrop variant="compact" />
           <div className="relative z-10 flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
-              {stage === 'downloading' ? (
+            {stage === 'downloading' ? (
+              <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
                 <Download className="w-5 h-5 animate-bounce" />
-              ) : stage === 'ready' || stage === 'installing' ? (
+              </div>
+            ) : stage === 'installing' ? (
+              <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
+                <RefreshCw className="w-5 h-5 animate-spin" />
+              </div>
+            ) : stage === 'ready' ? (
+              <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
                 <CheckCircle2 className="w-5 h-5" />
-              ) : (
-                <Sparkles className="w-5 h-5" />
-              )}
-            </div>
+              </div>
+            ) : (
+              <img
+                src={logoKgSrc}
+                alt=""
+                aria-hidden="true"
+                className="w-10 h-10 rounded-xl ring-1 ring-white/40 shadow-sm shrink-0 object-cover"
+              />
+            )}
             <div className="min-w-0">
               <h2
                 id="app-update-modal-title"
@@ -232,23 +322,25 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               >
                 {stage === 'downloading'
                   ? 'Mengunduh Pembaruan'
-                  : stage === 'installing' || stage === 'ready'
+                  : stage === 'installing'
+                  ? 'Memasang Pembaruan'
+                  : stage === 'ready'
                   ? 'Pembaruan Siap'
                   : stage === 'needs_permission'
                   ? 'Izin Pemasangan'
                   : stage === 'error'
-                  ? 'Gagal Mengunduh'
+                  ? 'Gagal Memproses Update'
                   : 'Update Terbaru Tersedia'}
               </h2>
-              <p className="text-xs text-sky-100 mt-0.5 truncate">
-                {stage === 'downloading'
+              <p className="text-xs text-sky-50 mt-0.5 truncate">
+                {isLoadingStage
                   ? `Kalkulator GajiKu ${nextLabel}`
                   : 'Versi baru Kalkulator GajiKu siap dipasang'}
               </p>
             </div>
           </div>
 
-          {stage !== 'downloading' && (
+          {canCloseHeader && (
             <button
               type="button"
               onClick={handleCloseModal}
@@ -311,7 +403,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               <p className="text-xs text-emerald-900 leading-relaxed">
                 {release.isSignedRelease
                   ? 'APK resmi bertanda tangan permanen — langsung memperbarui aplikasi tanpa menghapus data gaji Anda.'
-                  : 'File APK diunduh langsung di dalam aplikasi agar lebih cepat dan praktis.'}
+                  : 'File APK diunduh dan dipasang langsung di dalam aplikasi agar lebih cepat dan praktis.'}
               </p>
             </div>
 
@@ -319,7 +411,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleStartDownload()}
-                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs sm:text-[13px] font-semibold text-white bg-gradient-to-r from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
+                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs sm:text-[13px] font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 <span>Unduh &amp; Update Sekarang</span>
@@ -345,9 +437,9 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
           </div>
         )}
 
-        {stage === 'downloading' && (
+        {isLoadingStage && (
           <div className="p-6 flex flex-col items-center text-center space-y-4">
-            {/* Circular Progress Ring */}
+            {/* Circular Progress Ring (Identik untuk Downloading & Installing) */}
             <div className="relative w-24 h-24 flex items-center justify-center">
               <svg className="w-24 h-24 -rotate-90" viewBox="0 0 88 88">
                 <circle
@@ -378,9 +470,9 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                     x2="100%"
                     y2="100%"
                   >
-                    <stop offset="0%" stopColor="#1D63FF" />
+                    <stop offset="0%" stopColor="#3EA1FC" />
                     <stop offset="50%" stopColor="#0284C7" />
-                    <stop offset="100%" stopColor="#0EA5E9" />
+                    <stop offset="100%" stopColor="#40D5FF" />
                   </linearGradient>
                 </defs>
               </svg>
@@ -392,33 +484,87 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
             <div className="w-full space-y-2">
               <div className="w-full h-2.5 bg-sky-100 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-gradient-to-r from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] rounded-full transition-[width] duration-150 ease-out"
+                  className={`h-full bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] rounded-full transition-[width] duration-150 ease-out ${
+                    stage === 'installing' && percentClamped >= 100
+                      ? 'animate-pulse'
+                      : ''
+                  }`}
                   style={{ width: `${percentClamped}%` }}
                 />
               </div>
-              <p className="text-xs font-semibold text-slate-800 tabular-nums">
-                {downloadedLabel
-                  ? totalLabel
-                    ? `${downloadedLabel} / ${totalLabel}`
-                    : `${downloadedLabel} terunduh`
-                  : 'Menghubungkan ke server rilis...'}
-              </p>
-              <p className="text-[11.5px] text-slate-500 leading-relaxed max-w-[30ch] mx-auto">
-                Proses unduhan berjalan langsung di dalam aplikasi. Mohon tunggu sebentar.
-              </p>
+
+              {stage === 'downloading' ? (
+                <>
+                  <p className="text-xs font-semibold text-slate-800 tabular-nums">
+                    {downloadedLabel
+                      ? totalLabel
+                        ? `${downloadedLabel} / ${totalLabel}`
+                        : `${downloadedLabel} terunduh`
+                      : 'Menghubungkan ke server rilis...'}
+                  </p>
+                  <p className="text-[11.5px] text-slate-500 leading-relaxed max-w-[30ch] mx-auto">
+                    Proses unduhan berjalan langsung di dalam aplikasi. Mohon tunggu sebentar.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs font-semibold text-slate-800 tabular-nums">
+                    {installStatus?.status === 'pending_user_action'
+                      ? 'Menunggu konfirmasi pemasangan...'
+                      : installStatus?.status === 'aborted'
+                      ? 'Pemasangan belum dilanjutkan'
+                      : installStatus?.status === 'succeeded'
+                      ? 'Pembaruan selesai dipasang!'
+                      : 'Menyiapkan pemasangan aplikasi...'}
+                  </p>
+                  <p className="text-[11.5px] text-slate-500 leading-relaxed max-w-[32ch] mx-auto">
+                    {installStatus?.status === 'pending_user_action'
+                      ? 'Konfirmasi pemasangan tetap berjalan di dalam aplikasi. Ketuk Instal jika dialog muncul.'
+                      : installStatus?.status === 'aborted'
+                      ? 'Anda dapat mengulang konfirmasi pemasangan langsung dari sini tanpa mengunduh ulang.'
+                      : 'Unduhan selesai. Proses pemasangan sedang disiapkan langsung di dalam aplikasi.'}
+                  </p>
+                </>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => void handleCancelDownload()}
-              className="w-full h-10 px-4 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
-            >
-              Batalkan Unduhan
-            </button>
+            {stage === 'downloading' ? (
+              <button
+                type="button"
+                onClick={() => void handleCancelDownload()}
+                className="w-full h-10 px-4 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+              >
+                Batalkan Unduhan
+              </button>
+            ) : installStatus ? (
+              <div className="w-full space-y-2 pt-0.5">
+                {installStatus.status !== 'succeeded' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleInstallSaved()}
+                    className="w-full h-10 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl transition-opacity cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {installStatus.status === 'aborted'
+                        ? 'Pasang Ulang Sekarang'
+                        : 'Tampilkan Konfirmasi Pemasangan'}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCloseModal}
+                  className="w-full h-10 px-4 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
+            ) : null}
           </div>
         )}
 
-        {(stage === 'installing' || stage === 'ready') && (
+        {stage === 'ready' && (
           <div className="p-6 flex flex-col items-center text-center space-y-4">
             <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
               <CheckCircle2 className="w-8 h-8" />
@@ -426,28 +572,14 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
             <div className="space-y-1.5">
               <h3 className="font-display text-base font-bold text-slate-900">
-                {stage === 'installing'
-                  ? 'Unduhan Selesai — Membuka Pemasang'
-                  : 'File APK Berhasil Diunduh'}
+                File APK Berhasil Diunduh
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed max-w-[32ch] mx-auto">
-                {isNativeUpdater
-                  ? 'Konfirmasi pemasangan Android akan muncul otomatis. Jika belum muncul, tekan tombol di bawah.'
-                  : `File ${release.apkFileName} sudah selesai diunduh. Buka file tersebut untuk memperbarui aplikasi.`}
+                {`File ${release.apkFileName} sudah selesai diunduh. Buka file tersebut untuk memperbarui aplikasi.`}
               </p>
             </div>
 
             <div className="w-full space-y-2 pt-1">
-              {isNativeUpdater && (
-                <button
-                  type="button"
-                  onClick={() => void handleInstallSaved()}
-                  className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
-                >
-                  <Download className="w-4 h-4 shrink-0" />
-                  <span>Pasang Update Sekarang</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={handleCloseModal}
@@ -479,7 +611,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleInstallSaved()}
-                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
+                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 <span>Sudah Diizinkan, Pasang Sekarang</span>
@@ -503,11 +635,11 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
             <div className="space-y-1.5">
               <h3 className="font-display text-base font-bold text-slate-900">
-                Unduhan Tidak Dapat Dilanjutkan
+                Pembaruan Tidak Dapat Dilanjutkan
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed max-w-[34ch] mx-auto">
                 {errorMessage ||
-                  'Terjadi kendala saat mengunduh pembaruan di dalam aplikasi.'}
+                  'Terjadi kendala saat memproses pembaruan di dalam aplikasi.'}
               </p>
             </div>
 
@@ -515,7 +647,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               <button
                 type="button"
                 onClick={() => void handleStartDownload()}
-                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
+                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4 shrink-0" />
                 <span>Coba Unduh Ulang</span>

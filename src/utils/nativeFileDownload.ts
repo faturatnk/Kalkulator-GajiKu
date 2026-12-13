@@ -1,10 +1,33 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+
+interface DeviceStoragePlugin {
+  saveFileToInternalStorage(options: {
+    fileName: string;
+    base64Data: string;
+    mimeType?: string;
+    folder?: string;
+    overwrite?: boolean;
+  }): Promise<{ saved: boolean; path?: string }>;
+}
+
+const DeviceStorage = registerPlugin<DeviceStoragePlugin>('DeviceStorage');
 
 export function isCapacitorNative(): boolean {
   try {
     return Capacitor.isNativePlatform();
+  } catch {
+    return false;
+  }
+}
+
+export function supportsNativeDeviceStorage(): boolean {
+  try {
+    return (
+      Capacitor.isNativePlatform() &&
+      Capacitor.isPluginAvailable('DeviceStorage')
+    );
   } catch {
     return false;
   }
@@ -40,46 +63,97 @@ function triggerBrowserBlobDownload(blob: Blob, fileName: string): void {
 }
 
 export interface NativeDownloadOptions {
-  /** If provided on native Android APK, opens the native Android Share/Save sheet after writing. */
+  /** If provided on native Android APK AND openShareSheet is true, opens the native Android Share sheet. */
   shareTitle?: string;
-  /** Also save a persistent copy in Documents/KalkulatorGajiKu/ on native Android APK. */
+  /** Explicitly request opening the Android Share sheet instead of silent direct save. */
+  openShareSheet?: boolean;
+  /** Also save a persistent copy in internal storage (Download/KalkulatorGajiKu/ or Documents/KalkulatorGajiKu/) on native Android APK. */
   saveToDocuments?: boolean;
+  /** Overwrite existing file of same name in internal storage (useful for auto-backup). */
+  overwrite?: boolean;
+  /** Subfolder inside internal Download/ (default KalkulatorGajiKu). */
+  folder?: string;
+}
+
+export interface DownloadBlobResult {
+  status: 'downloaded' | 'saved' | 'shared' | 'cancelled';
+  savedPath?: string;
 }
 
 /**
- * Downloads a Blob on web browsers via <a download>, or saves/shares natively
- * via Capacitor Filesystem + Share when running inside the Android APK.
+ * Downloads a Blob on web browsers via <a download>, or saves directly into phone internal storage
+ * (or shares via Share sheet when openShareSheet is explicitly requested) inside Capacitor Android APK.
  */
-export async function downloadBlobFile(
+export async function downloadBlobFileDetailed(
   blob: Blob,
   fileName: string,
   options: NativeDownloadOptions = {}
-): Promise<'downloaded' | 'saved' | 'shared' | 'cancelled'> {
+): Promise<DownloadBlobResult> {
   if (!isCapacitorNative()) {
     triggerBrowserBlobDownload(blob, fileName);
-    return 'downloaded';
+    return { status: 'downloaded' };
   }
 
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '-');
   const base64Data = await blobToBase64(blob);
+  const shouldOpenShare = Boolean(options.openShareSheet && options.shareTitle);
 
-  let savedToDocs = false;
+  let savedToDevice = false;
+  let savedPath: string | undefined;
+
   if (options.saveToDocuments !== false) {
-    try {
-      await Filesystem.writeFile({
-        path: `KalkulatorGajiKu/${safeName}`,
-        data: base64Data,
-        directory: Directory.Documents,
-        recursive: true,
-      });
-      savedToDocs = true;
-    } catch {
-      // Fallback to cache + share sheet if Documents permission is unavailable
+    if (supportsNativeDeviceStorage()) {
+      try {
+        const res = await DeviceStorage.saveFileToInternalStorage({
+          fileName: safeName,
+          base64Data,
+          mimeType: blob.type || 'application/octet-stream',
+          folder: options.folder || 'KalkulatorGajiKu',
+          overwrite: Boolean(options.overwrite),
+        });
+        if (res?.saved) {
+          savedToDevice = true;
+          savedPath = res.path || `Download/KalkulatorGajiKu/${safeName}`;
+        }
+      } catch {
+        // Fallback to Capacitor Filesystem below
+      }
+    }
+
+    if (!savedToDevice) {
+      try {
+        await Filesystem.writeFile({
+          path: `KalkulatorGajiKu/${safeName}`,
+          data: base64Data,
+          directory: Directory.Documents,
+          recursive: true,
+        });
+        savedToDevice = true;
+        savedPath = `Documents/KalkulatorGajiKu/${safeName}`;
+      } catch {
+        // Fallback to Directory.Data if public Documents is restricted on scoped storage
+        try {
+          await Filesystem.writeFile({
+            path: `KalkulatorGajiKu/${safeName}`,
+            data: base64Data,
+            directory: Directory.Data,
+            recursive: true,
+          });
+          savedToDevice = true;
+          savedPath = `KalkulatorGajiKu/${safeName}`;
+        } catch {
+          // Ignore if all storage writes fail
+        }
+      }
     }
   }
 
-  if (!options.shareTitle && savedToDocs) {
-    return 'saved';
+  // Never open Android Share sheet unless explicitly requested
+  if (!shouldOpenShare) {
+    if (savedToDevice) {
+      return { status: 'saved', savedPath };
+    }
+    throw new Error('Gagal menyimpan file ke penyimpanan internal perangkat.');
   }
 
   const cached = await Filesystem.writeFile({
@@ -95,17 +169,26 @@ export async function downloadBlobFile(
       url: cached.uri,
       dialogTitle: options.shareTitle || `Simpan atau Bagikan ${safeName}`,
     });
-    return 'shared';
+    return { status: 'shared', savedPath };
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : '';
     if (msg.includes('cancel')) {
-      return savedToDocs ? 'saved' : 'cancelled';
+      return { status: savedToDevice ? 'saved' : 'cancelled', savedPath };
     }
-    if (savedToDocs) {
-      return 'saved';
+    if (savedToDevice) {
+      return { status: 'saved', savedPath };
     }
     throw err;
   }
+}
+
+export async function downloadBlobFile(
+  blob: Blob,
+  fileName: string,
+  options: NativeDownloadOptions = {}
+): Promise<'downloaded' | 'saved' | 'shared' | 'cancelled'> {
+  const result = await downloadBlobFileDetailed(blob, fileName, options);
+  return result.status;
 }
 
 export interface JsPdfLike {
@@ -114,20 +197,22 @@ export interface JsPdfLike {
 }
 
 /**
- * Saves a jsPDF document on web or via native Android Filesystem/Share on Capacitor APK.
+ * Saves a jsPDF document on web or directly to internal phone storage on Capacitor APK.
  */
 export async function saveJsPdfDocument(
   doc: JsPdfLike,
   fileName: string,
-  shareTitle?: string
-): Promise<void> {
+  shareTitle?: string,
+  openShareSheet = false
+): Promise<DownloadBlobResult> {
   if (!isCapacitorNative()) {
     doc.save(fileName);
-    return;
+    return { status: 'downloaded' };
   }
   const blob = doc.output('blob');
-  await downloadBlobFile(blob, fileName, {
+  return downloadBlobFileDetailed(blob, fileName, {
     saveToDocuments: true,
-    shareTitle: shareTitle || fileName,
+    shareTitle: openShareSheet ? shareTitle || fileName : undefined,
+    openShareSheet,
   });
 }

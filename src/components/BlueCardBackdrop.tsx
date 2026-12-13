@@ -89,7 +89,7 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
               cx="2"
               cy="2"
               r="1.1"
-              fill={isLight ? '#38BDF8' : '#E0F2FE'}
+              fill={isLight ? '#3EA1FC' : '#E0F2FE'}
               fillOpacity={isLight ? '0.26' : isSidebar ? '0.24' : '0.4'}
             />
           </pattern>
@@ -107,33 +107,33 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
           <linearGradient id={waveGradA} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop
               offset="0%"
-              stopColor={isLight ? '#7DD3FC' : '#BAE6FD'}
+              stopColor={isLight ? '#40D5FF' : '#BAE6FD'}
               stopOpacity="0"
             />
             <stop
               offset="45%"
-              stopColor={isLight ? '#38BDF8' : '#E0F2FE'}
-              stopOpacity={isLight ? '0.28' : '0.32'}
+              stopColor={isLight ? '#3EB8F9' : '#E0F2FE'}
+              stopOpacity={isLight ? '0.3' : '0.32'}
             />
             <stop
               offset="100%"
-              stopColor={isLight ? '#0284C7' : '#38BDF8'}
-              stopOpacity={isLight ? '0.14' : '0.08'}
+              stopColor={isLight ? '#3EA1FC' : '#38BDF8'}
+              stopOpacity={isLight ? '0.16' : '0.08'}
             />
           </linearGradient>
 
           <linearGradient id={waveGradB} x1="100%" y1="0%" x2="0%" y2="100%">
             <stop
               offset="0%"
-              stopColor={isLight ? '#0284C7' : '#FFFFFF'}
-              stopOpacity={isLight ? '0.18' : '0.24'}
+              stopColor={isLight ? '#3EA1FC' : '#FFFFFF'}
+              stopOpacity={isLight ? '0.2' : '0.24'}
             />
             <stop
               offset="60%"
-              stopColor={isLight ? '#38BDF8' : '#7DD3FC'}
-              stopOpacity={isLight ? '0.12' : '0.1'}
+              stopColor={isLight ? '#40D5FF' : '#7DD3FC'}
+              stopOpacity={isLight ? '0.14' : '0.1'}
             />
-            <stop offset="100%" stopColor="#0284C7" stopOpacity="0" />
+            <stop offset="100%" stopColor={isLight ? '#3EA1FC' : '#0284C7'} stopOpacity="0" />
           </linearGradient>
         </defs>
 
@@ -179,16 +179,16 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
               cx="735"
               cy="65"
               r="145"
-              stroke={isLight ? '#38BDF8' : '#E0F2FE'}
-              strokeOpacity={isLight ? '0.2' : '0.12'}
+              stroke={isLight ? '#3EB8F9' : '#E0F2FE'}
+              strokeOpacity={isLight ? '0.22' : '0.12'}
               strokeWidth="1"
             />
             <circle
               cx="735"
               cy="65"
               r="98"
-              stroke={isLight ? '#0284C7' : '#BAE6FD'}
-              strokeOpacity={isLight ? '0.18' : '0.16'}
+              stroke={isLight ? '#3EA1FC' : '#BAE6FD'}
+              strokeOpacity={isLight ? '0.2' : '0.16'}
               strokeWidth="1"
               strokeDasharray="4 6"
             />

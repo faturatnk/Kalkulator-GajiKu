@@ -11,13 +11,13 @@ import {
   Download,
   ExternalLink,
   EyeOff,
-  Fingerprint,
   FolderSync,
   HardDriveDownload,
   HardDriveUpload,
   Lock,
   RefreshCw,
   RotateCcw,
+  Share2,
   Shield,
   Trash2,
   Unlink,
@@ -26,14 +26,10 @@ import {
 import { AppSettings, PTKPStatus, PayslipProfile } from '../types/income';
 import { PTKP_OPTIONS, formatIDR } from '../utils/formatters';
 import {
-  BiometricSupportStatus,
-  checkBiometricSupport,
-  registerBiometricCredential,
-} from '../utils/biometricAuth';
-import {
   LinkedAutoBackupFileInfo,
   formatLastBackupSummary,
 } from '../utils/autoBackupFile';
+import { isCapacitorNative } from '../utils/nativeFileDownload';
 import {
   APP_CURRENT_VERSION,
   AppUpdateCheckResult,
@@ -60,6 +56,7 @@ interface AppSettingsPanelProps {
   onLockNow: () => void;
   onRequestDeletePin: () => void;
   onExportBackup: () => void;
+  onShareBackup?: () => void;
   onRequestRestoreBackup: (rawData: unknown, fileName: string) => void;
   onRequestFactoryReset: () => void;
   onOpenSetupWizard?: () => void;
@@ -260,6 +257,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onLockNow,
   onRequestDeletePin,
   onExportBackup,
+  onShareBackup,
   onRequestRestoreBackup,
   onRequestFactoryReset,
   onOpenSetupWizard,
@@ -295,11 +293,8 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     String(settings.payrollCutoffDay || 25)
   );
   const [restoreError, setRestoreError] = useState<string | null>(null);
-  const [biometricSupport, setBiometricSupport] =
-    useState<BiometricSupportStatus | null>(null);
-  const [isRegisteringBiometric, setIsRegisteringBiometric] = useState(false);
-  const [biometricStatusMsg, setBiometricStatusMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const isNativeApp = isCapacitorNative();
 
   useEffect(() => {
     setPinDraft(settings.pinCode?.length === 6 ? settings.pinCode : '');
@@ -311,16 +306,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     setIsCustomCutoff(isCustom);
     setCustomCutoffDraft(String(settings.payrollCutoffDay || 25));
   }, [settings.payrollCutoffDay]);
-
-  useEffect(() => {
-    let active = true;
-    checkBiometricSupport().then((res) => {
-      if (active) setBiometricSupport(res);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const toggleGroup = (id: SettingsGroupId) => {
     setOpenGroups((prev) => ({
@@ -425,62 +410,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     onShowToast('PIN 6 digit berhasil disimpan');
   };
 
-  const handleToggleBiometric = async (enabled: boolean) => {
-    setBiometricStatusMsg(null);
-    if (!enabled) {
-      onChangeSettings({
-        ...settings,
-        biometricEnabled: false,
-        biometricCredentialId: '',
-      });
-      onShowToast('Buka kunci biometrik dinonaktifkan');
-      return;
-    }
-
-    const cleanedPin = (settings.pinCode || pinDraft).replace(/\D/g, '').slice(0, 6);
-    if (cleanedPin.length !== 6) {
-      onShowToast(
-        'Simpan PIN 6 digit terlebih dahulu sebagai cadangan sebelum mengaktifkan biometrik'
-      );
-      return;
-    }
-
-    if (isRegisteringBiometric) return;
-    setIsRegisteringBiometric(true);
-    try {
-      const result = await registerBiometricCredential(
-        payslipProfile.employeeName.trim() || undefined
-      );
-      if (!result.ok || !result.credentialId) {
-        const msg =
-          result.errorMessage ||
-          'Gagal mendaftarkan kunci biometrik pada perangkat ini.';
-        setBiometricStatusMsg(msg);
-        onShowToast('Pendaftaran biometrik belum berhasil');
-        return;
-      }
-
-      onChangeSettings({
-        ...settings,
-        pinCode: cleanedPin,
-        pinLockEnabled:
-          !settings.pinLockEnabled && !settings.pinLockHistory
-            ? true
-            : settings.pinLockEnabled,
-        biometricEnabled: true,
-        biometricCredentialId: result.credentialId,
-      });
-      onShowToast('Buka kunci Sidik Jari / Face ID berhasil diaktifkan');
-    } catch {
-      setBiometricStatusMsg(
-        'Terjadi kendala saat menghubungkan Sidik Jari / Face ID pada perangkat ini.'
-      );
-      onShowToast('Pendaftaran biometrik belum berhasil');
-    } finally {
-      setIsRegisteringBiometric(false);
-    }
-  };
-
   const handleRestoreFileChange = async (
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -563,9 +492,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     settings.showTodayShiftBanner ? 'Banner Shift Aktif' : 'Banner Shift Nonaktif',
   ].join(' · ');
 
-  const isBiometricActive = Boolean(
-    settings.biometricEnabled && settings.biometricCredentialId
-  );
   const hasSavedPin = settings.pinCode.length === 6;
   const securitySummaryParts: string[] = [];
   if (!hasSavedPin || (!settings.pinLockEnabled && !settings.pinLockHistory)) {
@@ -577,7 +503,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     if (settings.pinLockEnabled) scopeLabels.push('Aplikasi');
     if (settings.pinLockHistory) scopeLabels.push('Riwayat');
     securitySummaryParts.push(`PIN Aktif (${scopeLabels.join(' & ')})`);
-    if (isBiometricActive) securitySummaryParts.push('Biometrik Aktif');
     if ((settings.autoLockMinutes ?? 0) > 0) {
       securitySummaryParts.push(`Otomatis ${settings.autoLockMinutes} mnt`);
     }
@@ -625,10 +550,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
 
       {/* Daftar 6 Kelompok Pengaturan Ringkas */}
       <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden divide-y divide-sky-100">
-        {/* 1. Profil & Slip Gaji */}
+        {/* 1. Profil */}
         <AccordionGroup
           id="profile"
-          title="Profil & Slip Gaji"
+          title="Profil"
           summary={profileSummary}
           icon={<UserRound className="w-4.5 h-4.5" />}
           isOpen={openGroups.profile}
@@ -736,7 +661,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
           onToggle={toggleGroup}
         >
           <div className="space-y-5">
-            {/* Pembagi Tarif Lembur */}
+            {/* Pembagi Tarif Lembur (Ringkas) */}
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <label
@@ -750,7 +675,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {DIVISOR_PRESETS.map((preset) => {
                   const active = settings.overtimeDivisor === preset.value;
                   return (
@@ -758,7 +683,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       key={preset.value}
                       type="button"
                       onClick={() => updateSetting('overtimeDivisor', preset.value)}
-                      className={`min-h-[44px] py-2 px-3 text-xs font-mono font-semibold rounded-xl border transition-colors cursor-pointer ${
+                      className={`h-8 px-2.5 text-[11.5px] font-mono font-semibold rounded-lg border transition-colors cursor-pointer ${
                         active
                           ? 'bg-sky-600 text-white border-sky-600'
                           : 'bg-sky-50/70 text-slate-700 hover:bg-sky-100/70 border-sky-200/80'
@@ -768,25 +693,23 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     </button>
                   );
                 })}
-              </div>
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 shrink-0">Kustom: 1 /</span>
-                <input
-                  id="set-overtime-divisor"
-                  type="number"
-                  min={1}
-                  max={400}
-                  value={settings.overtimeDivisor}
-                  onChange={(e) => {
-                    const val = Math.max(1, Math.min(400, Number(e.target.value) || 173));
-                    updateSetting('overtimeDivisor', val);
-                  }}
-                  className="w-24 h-10 px-3 text-right font-mono text-xs font-semibold tabular-nums bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
-                />
-                <span className="text-[11px] text-slate-400">
-                  (Standar Kepmenaker RI: 173)
-                </span>
+                <div className="inline-flex items-center gap-1.5 pl-1">
+                  <span className="text-[11.5px] text-slate-500 shrink-0">1 /</span>
+                  <input
+                    id="set-overtime-divisor"
+                    type="number"
+                    min={1}
+                    max={400}
+                    aria-label="Pembagi upah lembur per jam kustom"
+                    value={settings.overtimeDivisor}
+                    onChange={(e) => {
+                      const val = Math.max(1, Math.min(400, Number(e.target.value) || 173));
+                      updateSetting('overtimeDivisor', val);
+                    }}
+                    className="w-16 h-8 px-2 text-center font-mono text-[11.5px] font-semibold tabular-nums bg-white border border-sky-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                  />
+                </div>
               </div>
             </div>
 
@@ -994,46 +917,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               onChange={handleToggleHistoryPinLock}
             />
 
-            <div className="py-1">
-              <ToggleRow
-                id="set-biometric-lock"
-                icon={<Fingerprint className="w-4 h-4 text-sky-600 shrink-0" />}
-                title="Buka Kunci Biometrik (Sidik Jari / Wajah)"
-                description="Gunakan sensor sidik jari atau Face ID untuk membuka layar PIN lebih cepat. PIN 6 digit tetap menjadi cadangan aman."
-                checked={isBiometricActive}
-                disabled={
-                  isRegisteringBiometric ||
-                  (biometricSupport !== null && !biometricSupport.supported)
-                }
-                onChange={() => handleToggleBiometric(!isBiometricActive)}
-              />
-
-              {isRegisteringBiometric && (
-                <p className="pb-2.5 text-[11px] font-medium text-sky-700">
-                  Menunggu konfirmasi sensor sidik jari / wajah perangkat...
-                </p>
-              )}
-
-              {isBiometricActive && (
-                <p className="pb-2.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>Kunci biometrik aktif pada perangkat ini</span>
-                </p>
-              )}
-
-              {biometricSupport && !biometricSupport.supported && (
-                <p className="pb-2.5 text-[11px] text-amber-700 leading-relaxed">
-                  {biometricSupport.reason}
-                </p>
-              )}
-
-              {biometricStatusMsg && (
-                <p role="alert" className="pb-2.5 text-[11px] text-rose-700 leading-relaxed">
-                  {biometricStatusMsg}
-                </p>
-              )}
-            </div>
-
             <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <label
@@ -1221,19 +1104,41 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </div>
 
               <ToggleRow
-                id="toggle-auto-backup-archive"
-                title="Backup JSON Otomatis Saat Arsip Bulan"
-                description="Otomatis mengunduh file cadangan (.json) terbaru setiap kali Anda menyimpan atau mengarsipkan rekap gaji bulanan."
-                checked={settings.autoBackupOnArchive !== false}
+                id="toggle-auto-backup-internal"
+                title="Otomatis Backup ke Storage Internal HP"
+                description="Otomatis menyimpan file backup JSON terbaru (kalkulator-gajiku-auto-backup.json) langsung ke folder Download/KalkulatorGajiKu di penyimpanan internal HP saat data diperbarui maupun saat menyimpan data bulanan."
+                checked={
+                  settings.autoBackupToInternalStorage !== false &&
+                  settings.autoBackupOnArchive !== false
+                }
                 onChange={(checked) => {
                   onChangeSettings({
                     ...settings,
+                    autoBackupToInternalStorage: checked,
                     autoBackupOnArchive: checked,
                   });
                   onShowToast(
                     checked
-                      ? 'Backup JSON otomatis saat arsip bulan diaktifkan'
-                      : 'Backup JSON otomatis saat arsip bulan dinonaktifkan'
+                      ? 'Backup otomatis ke storage internal HP diaktifkan'
+                      : 'Backup otomatis ke storage internal HP dinonaktifkan'
+                  );
+                }}
+              />
+
+              <ToggleRow
+                id="toggle-save-backup-internal"
+                title="Simpan Backup JSON ke Storage Internal HP"
+                description="Saat mencadangkan data manual (.json), simpan file langsung ke folder Download/KalkulatorGajiKu di storage internal HP tanpa membuka menu bagikan."
+                checked={settings.backupSaveToInternalStorage !== false}
+                onChange={(checked) => {
+                  onChangeSettings({
+                    ...settings,
+                    backupSaveToInternalStorage: checked,
+                  });
+                  onShowToast(
+                    checked
+                      ? 'Backup JSON manual akan langsung disimpan ke storage internal HP'
+                      : 'Backup JSON manual akan membuka menu bagikan di HP'
                   );
                 }}
               />
@@ -1302,7 +1207,11 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <HardDriveDownload className="w-4 h-4 text-sky-600 shrink-0" />
-                <span>Cadangkan Data (.json)</span>
+                <span>
+                  {settings.backupSaveToInternalStorage !== false
+                    ? 'Simpan Backup ke Storage (.json)'
+                    : 'Cadangkan Data (.json)'}
+                </span>
               </button>
 
               <button
@@ -1313,6 +1222,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 <HardDriveUpload className="w-4 h-4 text-sky-600 shrink-0" />
                 <span>Pulihkan Backup (.json)</span>
               </button>
+
+              {isNativeApp && onShareBackup && (
+                <button
+                  type="button"
+                  onClick={onShareBackup}
+                  className="sm:col-span-2 flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-sky-50/60 border border-slate-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span>Bagikan File Backup (.json) ke Aplikasi Lain</span>
+                </button>
+              )}
 
               <input
                 ref={fileInputRef}

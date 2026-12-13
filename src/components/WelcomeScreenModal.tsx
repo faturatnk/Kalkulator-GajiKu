@@ -15,6 +15,7 @@ import {
 import { BrandLogo } from './BrandLogo';
 import { BlueCardBackdrop } from './BlueCardBackdrop';
 import { useScrollLock } from '../hooks/useScrollLock';
+import logoKgSrc from '../assets/logo-kg.png';
 
 interface WelcomeScreenModalProps {
   isOpen: boolean;
@@ -99,14 +100,14 @@ const MINI_CALENDAR_CELLS = [
 ];
 
 const PREVIEW_CARD_CLS =
-  'w-full max-w-[318px] bg-white rounded-2xl ring-1 ring-sky-200/85 shadow-[0_28px_64px_-12px_rgba(2,132,199,0.34),0_14px_30px_-8px_rgba(29,99,255,0.2),0_4px_12px_-2px_rgba(14,165,233,0.12)] overflow-hidden text-left select-none';
+  'w-full max-w-[318px] bg-white rounded-2xl ring-1 ring-[#3EA1FC]/25 shadow-[0_28px_64px_-12px_rgba(62,161,252,0.34),0_14px_30px_-8px_rgba(64,213,255,0.24),0_4px_12px_-2px_rgba(62,161,252,0.14)] overflow-hidden text-left select-none';
 
 const InAppVisualPreview: React.FC<{ slideId: string }> = ({ slideId }) => {
   switch (slideId) {
     case 'hitung-gaji':
       return (
         <div className={PREVIEW_CARD_CLS} aria-hidden="true">
-          <div className="relative overflow-hidden px-4 py-3.5 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] text-white">
+          <div className="relative overflow-hidden px-4 py-3.5 bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] text-white">
             <BlueCardBackdrop variant="compact" />
             <div className="relative flex items-center justify-between gap-2 text-[10px] text-sky-100">
               <span className="font-semibold text-white">Ringkasan Pendapatan</span>
@@ -145,7 +146,7 @@ const InAppVisualPreview: React.FC<{ slideId: string }> = ({ slideId }) => {
     case 'input-lembur':
       return (
         <div className={PREVIEW_CARD_CLS} aria-hidden="true">
-          <div className="relative overflow-hidden px-4 py-3 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] text-white flex items-center justify-between gap-2">
+          <div className="relative overflow-hidden px-4 py-3 bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] text-white flex items-center justify-between gap-2">
             <BlueCardBackdrop variant="compact" />
             <div className="relative">
               <p className="text-[10px] font-medium text-sky-100">
@@ -207,7 +208,7 @@ const InAppVisualPreview: React.FC<{ slideId: string }> = ({ slideId }) => {
     case 'riwayat-gaji':
       return (
         <div className={PREVIEW_CARD_CLS} aria-hidden="true">
-          <div className="relative overflow-hidden px-4 py-3 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] text-white flex items-center justify-between gap-2">
+          <div className="relative overflow-hidden px-4 py-3 bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] text-white flex items-center justify-between gap-2">
             <BlueCardBackdrop variant="compact" />
             <div className="relative flex items-center gap-1.5">
               <FileText className="w-3.5 h-3.5 text-sky-100 shrink-0" />
@@ -264,7 +265,7 @@ const InAppVisualPreview: React.FC<{ slideId: string }> = ({ slideId }) => {
     case 'kalender-shift':
       return (
         <div className={PREVIEW_CARD_CLS} aria-hidden="true">
-          <div className="relative overflow-hidden px-4 py-2.5 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] text-white flex items-center justify-between gap-2">
+          <div className="relative overflow-hidden px-4 py-2.5 bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] text-white flex items-center justify-between gap-2">
             <BlueCardBackdrop variant="compact" />
             <span className="relative font-display text-xs font-bold text-white">
               November 2026
@@ -310,7 +311,7 @@ const InAppVisualPreview: React.FC<{ slideId: string }> = ({ slideId }) => {
     case 'tabel-umk':
       return (
         <div className={PREVIEW_CARD_CLS} aria-hidden="true">
-          <div className="relative overflow-hidden px-3.5 py-2.5 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9]">
+          <div className="relative overflow-hidden px-3.5 py-2.5 bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF]">
             <BlueCardBackdrop variant="compact" />
             <div className="relative h-7 px-2.5 rounded-lg bg-white/95 border border-white/80 flex items-center gap-2 text-[10.5px] text-slate-500 shadow-xs">
               <Search className="w-3 h-3 text-sky-600 shrink-0" />
@@ -358,7 +359,7 @@ const InAppVisualPreview: React.FC<{ slideId: string }> = ({ slideId }) => {
     default:
       return (
         <div className={PREVIEW_CARD_CLS} aria-hidden="true">
-          <div className="relative overflow-hidden px-4 py-3 bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] text-white flex items-center justify-between gap-2">
+          <div className="relative overflow-hidden px-4 py-3 bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] text-white flex items-center justify-between gap-2">
             <BlueCardBackdrop variant="compact" />
             <div className="relative flex items-center gap-1.5">
               <FileSearch className="w-3.5 h-3.5 text-sky-100 shrink-0" />
@@ -482,7 +483,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
       aria-labelledby="welcome-slide-title"
     >
       <div
-        className="relative w-full h-full sm:max-w-[440px] sm:h-[min(700px,92dvh)] bg-white sm:rounded-[32px] sm:border sm:border-sky-200/80 sm:shadow-[0_28px_70px_-18px_rgba(2,132,199,0.28)] flex flex-col overflow-hidden"
+        className="relative w-full h-full sm:max-w-[440px] sm:h-[min(700px,92dvh)] bg-white sm:rounded-[32px] sm:border sm:border-[#3EA1FC]/25 sm:shadow-[0_28px_70px_-18px_rgba(62,161,252,0.28)] flex flex-col overflow-hidden"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
@@ -496,74 +497,46 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
           <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-white via-white/92 to-transparent" />
         </div>
 
-        {/* Header seragam di semua slide agar posisi logo dan tombol X selalu tetap sama */}
+        {/* Header seragam di semua slide: halaman depan tanpa logo atas, slide 2+ dengan logo di kiri */}
         <header className="relative z-30 bg-gradient-to-b from-white via-white/95 to-transparent px-5 sm:px-6 pt-[max(1.125rem,env(safe-area-inset-top))] sm:pt-5 pb-3 flex items-center justify-between gap-3 shrink-0">
-          <BrandLogo size="sm" variant="default" />
+          <div className="min-h-[40px] flex items-center min-w-0">
+            {!isFirstSlide && <BrandLogo size="sm" variant="default" />}
+          </div>
           <button
             type="button"
             onClick={onContinueToSetup}
             aria-label={needsSetup ? 'Lewati' : 'Tutup'}
-            className="w-10 h-10 rounded-full bg-sky-50/90 hover:bg-sky-100 border border-sky-200/80 text-sky-700 shadow-xs inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            className="w-10 h-10 rounded-full bg-gradient-to-br from-[#3EA1FC]/14 via-[#3EB8F9]/12 to-[#40D5FF]/18 hover:from-[#3EA1FC]/22 hover:to-[#40D5FF]/26 border border-[#3EA1FC]/35 text-[#3EA1FC] shadow-[0_6px_16px_-6px_rgba(62,161,252,0.35)] inline-flex items-center justify-center transition-all shrink-0 cursor-pointer"
           >
-            <X className="w-4.5 h-4.5" />
+            <X className="w-4.5 h-4.5 stroke-[2.25]" />
           </button>
         </header>
 
         {isFirstSlide ? (
-          /* Halaman Paling Depan: Kanvas putih bersih + aksen emblem ringan agar tidak terlalu polos */
+          /* Halaman Paling Depan: Kanvas putih bersih + emblem logo KG */
           <div className="relative z-20 flex-1 min-h-0 flex flex-col justify-end px-6 sm:px-7 pt-2 pb-[max(1.375rem,env(safe-area-inset-bottom))] text-slate-900">
             <div className="my-auto pt-4 pb-6 flex flex-col items-start">
-              <div
-                className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] text-white ring-8 ring-sky-100/80 shadow-[0_22px_48px_-10px_rgba(2,132,199,0.45)] flex items-center justify-center mb-6"
-                aria-hidden="true"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  className="w-7 h-7 text-white"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <rect
-                    x="3"
-                    y="5"
-                    width="18"
-                    height="14"
-                    rx="3"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  />
-                  <path
-                    d="M3 9.5H21"
-                    stroke="currentColor"
-                    strokeWidth="1.75"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M7.5 14.5H12.5"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="16.5" cy="14.5" r="1.25" fill="currentColor" />
-                </svg>
-              </div>
+              <img
+                src={logoKgSrc}
+                alt="Logo Kalkulator GajiKu"
+                className="w-16 h-16 rounded-[18px] ring-4 ring-[#3EA1FC]/15 shadow-[0_22px_48px_-10px_rgba(62,161,252,0.45)] mb-6 select-none object-cover"
+              />
 
               <div
-                className="w-10 h-1 rounded-full bg-gradient-to-r from-[#1D63FF] to-[#0EA5E9] mb-3.5"
+                className="w-10 h-1 rounded-full bg-gradient-to-r from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] mb-3.5"
                 aria-hidden="true"
               />
               <h1
                 id="welcome-slide-title"
-                className="font-display text-[48px] sm:text-[56px] font-bold tracking-tight leading-[0.98] text-slate-900"
+                className="font-display text-[48px] sm:text-[56px] font-bold tracking-tight leading-[1.08] text-slate-900"
               >
                 <span className="block">Selamat</span>
-                <span className="block text-sky-600">Datang</span>
+                <span className="inline-block pb-1.5 pr-1 bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] bg-clip-text text-transparent">
+                  Datang!
+                </span>
               </h1>
-              <p className="mt-3.5 text-[14.5px] sm:text-[15px] text-slate-600 leading-relaxed max-w-[32ch]">
+              <p className="mt-2.5 text-[14.5px] sm:text-[15px] text-slate-600 leading-relaxed max-w-[32ch]">
                 {activeSlide.description}
-              </p>
-              <p className="mt-4 text-xs font-medium text-sky-700/90">
-                Hitung Gaji · Lembur PP 35/2021 · Slip PDF
               </p>
             </div>
 
@@ -588,8 +561,8 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                       <span
                         className={`block h-2 rounded-full transition-all duration-150 ${
                           isActive
-                            ? 'w-5 bg-sky-600'
-                            : 'w-2 bg-sky-200 hover:bg-sky-300'
+                            ? 'w-5 bg-[#3EA1FC]'
+                            : 'w-2 bg-[#3EA1FC]/25 hover:bg-[#3EA1FC]/45'
                         }`}
                       />
                     </button>
@@ -601,7 +574,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                 type="button"
                 onClick={() => setCurrentSlide(1)}
                 aria-label="Fitur berikutnya"
-                className="w-11 h-11 rounded-full bg-gradient-to-br from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] hover:opacity-95 text-white shadow-[0_12px_28px_-6px_rgba(2,132,199,0.5)] inline-flex items-center justify-center transition-opacity shrink-0 cursor-pointer"
+                className="w-11 h-11 rounded-full bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] hover:opacity-95 text-white shadow-[0_12px_28px_-6px_rgba(62,161,252,0.52)] inline-flex items-center justify-center transition-opacity shrink-0 cursor-pointer"
               >
                 <ArrowRight className="w-5 h-5" />
               </button>
@@ -616,7 +589,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
 
             <div className="relative z-10 shrink-0 bg-gradient-to-t from-white via-white/95 to-white/80 px-6 sm:px-8 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
               <div className="text-center">
-                <p className="text-[11.5px] font-semibold tracking-wide text-sky-700">
+                <p className="text-[11.5px] font-semibold tracking-wide text-[#1B85E8]">
                   {activeSlide.eyebrow}
                 </p>
                 <h1
@@ -636,7 +609,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                     <button
                       type="button"
                       onClick={onContinueToSetup}
-                      className="w-full min-h-[46px] sm:min-h-[48px] px-6 rounded-full bg-gradient-to-r from-[#1D63FF] via-[#0284C7] to-[#0EA5E9] hover:opacity-95 text-white text-[14.5px] sm:text-[15px] font-semibold shadow-[0_12px_28px_-8px_rgba(2,132,199,0.55)] inline-flex items-center justify-center gap-2 transition-opacity whitespace-nowrap cursor-pointer"
+                      className="w-full min-h-[46px] sm:min-h-[48px] px-6 rounded-full bg-gradient-to-r from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] hover:opacity-95 text-white text-[14.5px] sm:text-[15px] font-semibold shadow-[0_12px_28px_-8px_rgba(62,161,252,0.55)] inline-flex items-center justify-center gap-2 transition-opacity whitespace-nowrap cursor-pointer"
                     >
                       <Check className="w-4 h-4 shrink-0" />
                       <span>Masuk ke Aplikasi</span>
@@ -654,8 +627,8 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                           <span
                             className={`block h-1.5 rounded-full transition-all duration-150 ${
                               index === currentSlide
-                                ? 'w-5 bg-sky-600'
-                                : 'w-1.5 bg-sky-200 hover:bg-sky-300'
+                                ? 'w-5 bg-[#3EA1FC]'
+                                : 'w-1.5 bg-[#3EA1FC]/25 hover:bg-[#3EA1FC]/45'
                             }`}
                           />
                         </button>
@@ -684,8 +657,8 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                             <span
                               className={`block h-2 rounded-full transition-all duration-150 ${
                                 isActive
-                                  ? 'w-5 bg-sky-600'
-                                  : 'w-2 bg-sky-200 hover:bg-sky-300'
+                                  ? 'w-5 bg-[#3EA1FC]'
+                                  : 'w-2 bg-[#3EA1FC]/25 hover:bg-[#3EA1FC]/45'
                               }`}
                             />
                           </button>
@@ -698,9 +671,9 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                         type="button"
                         onClick={() => setCurrentSlide((prev) => Math.max(0, prev - 1))}
                         aria-label="Halaman sebelumnya"
-                        className="w-11 h-11 rounded-full border border-sky-200 bg-white hover:bg-sky-50 text-slate-600 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="w-11 h-11 rounded-full bg-gradient-to-br from-[#3EA1FC]/12 via-[#3EB8F9]/10 to-[#40D5FF]/15 hover:from-[#3EA1FC]/20 hover:to-[#40D5FF]/24 border border-[#3EA1FC]/35 text-[#3EA1FC] shadow-[0_6px_16px_-6px_rgba(62,161,252,0.28)] inline-flex items-center justify-center transition-all cursor-pointer"
                       >
-                        <ArrowLeft className="w-4.5 h-4.5" />
+                        <ArrowLeft className="w-4.5 h-4.5 stroke-[2.25]" />
                       </button>
                       <button
                         type="button"
@@ -710,7 +683,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
                           )
                         }
                         aria-label="Fitur berikutnya"
-                        className="w-11 h-11 rounded-full bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-sky-700 inline-flex items-center justify-center transition-colors cursor-pointer"
+                        className="w-11 h-11 rounded-full bg-gradient-to-br from-[#3EA1FC] via-[#3EB8F9] to-[#40D5FF] hover:opacity-95 text-white shadow-[0_12px_28px_-6px_rgba(62,161,252,0.52)] inline-flex items-center justify-center transition-opacity cursor-pointer"
                       >
                         <ArrowRight className="w-5 h-5" />
                       </button>

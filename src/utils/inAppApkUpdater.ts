@@ -7,6 +7,11 @@ export interface ApkDownloadProgress {
   totalBytes: number;
 }
 
+export interface ApkInstallStatusEvent {
+  status: 'pending_user_action' | 'succeeded' | 'aborted' | 'failed';
+  message?: string;
+}
+
 export interface NativeInstallResult {
   status: 'ready' | 'installing' | 'needs_permission' | 'cancelled';
   filePath?: string;
@@ -25,6 +30,14 @@ interface InAppUpdaterPlugin {
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (data: ApkDownloadProgress) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'installProgress',
+    listenerFunc: (data: ApkDownloadProgress) => void
+  ): Promise<{ remove: () => Promise<void> }>;
+  addListener(
+    eventName: 'installStatus',
+    listenerFunc: (data: ApkInstallStatusEvent) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
 
@@ -45,9 +58,14 @@ export async function startNativeInAppApkUpdate(
   url: string,
   fileName: string,
   expectedTotalBytes: number,
-  onProgress: (progress: ApkDownloadProgress) => void
-): Promise<NativeInstallResult> {
-  const listener = await InAppUpdater.addListener('downloadProgress', (data) => {
+  onProgress: (progress: ApkDownloadProgress) => void,
+  onInstallProgress?: (progress: ApkDownloadProgress) => void,
+  onInstallStatus?: (status: ApkInstallStatusEvent) => void
+): Promise<{
+  result: NativeInstallResult;
+  cleanupListeners: () => Promise<void>;
+}> {
+  const dlListener = await InAppUpdater.addListener('downloadProgress', (data) => {
     const total =
       data.totalBytes > 0 ? data.totalBytes : Math.max(0, expectedTotalBytes);
     const downloaded = Math.max(0, data.bytesDownloaded || 0);
@@ -64,17 +82,108 @@ export async function startNativeInAppApkUpdate(
     });
   });
 
+  const installProgListener = await InAppUpdater.addListener(
+    'installProgress',
+    (data) => {
+      if (!onInstallProgress) return;
+      const total =
+        data.totalBytes > 0 ? data.totalBytes : Math.max(0, expectedTotalBytes);
+      const processed = Math.max(0, data.bytesDownloaded || 0);
+      const pct =
+        data.percent >= 0
+          ? Math.min(100, Math.round(data.percent))
+          : total > 0
+          ? Math.min(100, Math.round((processed / total) * 100))
+          : 0;
+      onInstallProgress({
+        percent: pct,
+        bytesDownloaded: processed,
+        totalBytes: total,
+      });
+    }
+  );
+
+  const installStatusListener = await InAppUpdater.addListener(
+    'installStatus',
+    (data) => {
+      onInstallStatus?.(data);
+    }
+  );
+
+  const cleanupListeners = async () => {
+    await Promise.all([
+      dlListener.remove().catch(() => {}),
+      installProgListener.remove().catch(() => {}),
+      installStatusListener.remove().catch(() => {}),
+    ]);
+  };
+
   try {
-    return await InAppUpdater.downloadAndInstall({ url, fileName });
-  } finally {
-    await listener.remove().catch(() => {});
+    const result = await InAppUpdater.downloadAndInstall({ url, fileName });
+    if (result.status !== 'installing') {
+      await cleanupListeners();
+    }
+    return { result, cleanupListeners };
+  } catch (err) {
+    await cleanupListeners();
+    throw err;
   }
 }
 
 export async function installSavedNativeApk(
-  filePath: string
-): Promise<{ status: 'installing' | 'needs_permission' }> {
-  return InAppUpdater.installSavedApk({ filePath });
+  filePath: string,
+  onInstallProgress?: (progress: ApkDownloadProgress) => void,
+  onInstallStatus?: (status: ApkInstallStatusEvent) => void,
+  expectedTotalBytes = 0
+): Promise<{
+  status: 'installing' | 'needs_permission';
+  cleanupListeners: () => Promise<void>;
+}> {
+  const installProgListener = await InAppUpdater.addListener(
+    'installProgress',
+    (data) => {
+      if (!onInstallProgress) return;
+      const total =
+        data.totalBytes > 0 ? data.totalBytes : Math.max(0, expectedTotalBytes);
+      const processed = Math.max(0, data.bytesDownloaded || 0);
+      const pct =
+        data.percent >= 0
+          ? Math.min(100, Math.round(data.percent))
+          : total > 0
+          ? Math.min(100, Math.round((processed / total) * 100))
+          : 0;
+      onInstallProgress({
+        percent: pct,
+        bytesDownloaded: processed,
+        totalBytes: total,
+      });
+    }
+  );
+
+  const installStatusListener = await InAppUpdater.addListener(
+    'installStatus',
+    (data) => {
+      onInstallStatus?.(data);
+    }
+  );
+
+  const cleanupListeners = async () => {
+    await Promise.all([
+      installProgListener.remove().catch(() => {}),
+      installStatusListener.remove().catch(() => {}),
+    ]);
+  };
+
+  try {
+    const res = await InAppUpdater.installSavedApk({ filePath });
+    if (res.status !== 'installing') {
+      await cleanupListeners();
+    }
+    return { status: res.status, cleanupListeners };
+  } catch (err) {
+    await cleanupListeners();
+    throw err;
+  }
 }
 
 export async function openAndroidInstallPermissionSettings(): Promise<void> {
@@ -137,7 +246,6 @@ export async function downloadApkInBrowserWithProgress(
     });
     await downloadBlobFile(blob, fileName, {
       saveToDocuments: true,
-      shareTitle: `Update ${fileName}`,
     });
     return;
   }
@@ -177,6 +285,5 @@ export async function downloadApkInBrowserWithProgress(
   });
   await downloadBlobFile(apkBlob, fileName, {
     saveToDocuments: true,
-    shareTitle: `Update ${fileName}`,
   });
 }

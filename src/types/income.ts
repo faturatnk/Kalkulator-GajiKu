@@ -191,6 +191,8 @@ export interface AppSettings {
   quickShortcutsDefaultV2Migrated?: boolean;
   backupReminderIntervalDays?: 0 | 7 | 14 | 30;
   autoBackupOnArchive?: boolean;
+  backupSaveToInternalStorage?: boolean;
+  autoBackupToInternalStorage?: boolean;
   lastBackupAt?: string;
   backupReminderSnoozedUntil?: string;
   backupReminderBaselineAt?: string;

@@ -103,9 +103,11 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p resources
-          cp public/pwa-512x512.png resources/icon-only.png
+          cp public/android-icon-fg.png resources/icon-foreground.png
+          cp public/android-icon-bg.png resources/icon-background.png
+          cp public/android-icon-maskable.png resources/icon-only.png
           cp public/pwa-512x512.png resources/splash.png
-          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#f5faff' --iconBackgroundColorDark '#0f172a' --splashBackgroundColor '#f5faff' --splashBackgroundColorDark '#0f172a'
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#3ea4fc' --iconBackgroundColorDark '#3ea4fc' --splashBackgroundColor '#ffffff' --splashBackgroundColorDark '#0f172a'
           node --input-type=commonjs -e "
             const fs = require('fs');
             const path = require('path');
@@ -122,7 +124,7 @@ jobs:
               fs.mkdirSync(valuesDir, { recursive: true });
               fs.writeFileSync(
                 path.join(valuesDir, 'ic_launcher_background.xml'),
-                '<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <color name=\"ic_launcher_background\">#F5FAFF</color>\n</resources>\n',
+                '<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <color name=\"ic_launcher_background\">#3EA4FC</color>\n</resources>\n',
                 'utf8'
               );
               const anydpiDir = path.join(resDir, 'mipmap-anydpi-v26');
