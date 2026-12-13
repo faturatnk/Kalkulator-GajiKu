@@ -7,7 +7,6 @@ import {
   ExternalLink,
   RefreshCw,
   ShieldAlert,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import logoKgSrc from '../assets/logo-kg.png';
@@ -290,35 +289,35 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         }
       }}
     >
-      <div className="w-full max-w-[400px] bg-white rounded-3xl ring-1 ring-sky-100 shadow-[0_24px_60px_-15px_rgba(2,132,199,0.34),0_10px_28px_-10px_rgba(29,99,255,0.18)] overflow-hidden">
+      <div className="w-full max-w-[356px] bg-white rounded-3xl ring-1 ring-sky-100 shadow-[0_24px_60px_-15px_rgba(2,132,199,0.34),0_10px_28px_-10px_rgba(29,99,255,0.18)] overflow-hidden">
         {/* Header bertema biru serasi Kalkulator GajiKu */}
-        <div className="relative overflow-hidden px-5 py-4 bg-gradient-to-br from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] text-white flex items-start justify-between gap-3">
+        <div className="relative overflow-hidden px-4 py-3.5 bg-gradient-to-br from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] text-white flex items-center justify-between gap-2.5">
           <BlueCardBackdrop variant="compact" />
-          <div className="relative z-10 flex items-center gap-3 min-w-0">
+          <div className="relative z-10 flex items-center gap-2.5 min-w-0">
             {stage === 'downloading' ? (
-              <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
-                <Download className="w-5 h-5 animate-bounce" />
+              <div className="w-9 h-9 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
+                <Download className="w-4.5 h-4.5 animate-bounce" />
               </div>
             ) : stage === 'installing' ? (
-              <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
-                <RefreshCw className="w-5 h-5 animate-spin" />
+              <div className="w-9 h-9 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
+                <RefreshCw className="w-4.5 h-4.5 animate-spin" />
               </div>
             ) : stage === 'ready' ? (
-              <div className="w-10 h-10 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-xl bg-white/18 border border-white/30 text-white flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4.5 h-4.5" />
               </div>
             ) : (
               <img
                 src={logoKgSrc}
                 alt=""
                 aria-hidden="true"
-                className="w-10 h-10 rounded-xl ring-1 ring-white/40 shadow-sm shrink-0 object-cover"
+                className="w-9 h-9 rounded-xl ring-1 ring-white/40 shadow-sm shrink-0 object-cover"
               />
             )}
             <div className="min-w-0">
               <h2
                 id="app-update-modal-title"
-                className="font-display text-[15px] sm:text-base font-bold text-white leading-tight"
+                className="font-display text-[15px] font-bold text-white leading-tight truncate"
               >
                 {stage === 'downloading'
                   ? 'Mengunduh Pembaruan'
@@ -330,12 +329,10 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                   ? 'Izin Pemasangan'
                   : stage === 'error'
                   ? 'Gagal Memproses Update'
-                  : 'Update Terbaru Tersedia'}
+                  : 'Update Tersedia'}
               </h2>
-              <p className="text-xs text-sky-50 mt-0.5 truncate">
-                {isLoadingStage
-                  ? `Kalkulator GajiKu ${nextLabel}`
-                  : 'Versi baru Kalkulator GajiKu siap dipasang'}
+              <p className="text-[11.5px] text-sky-50/95 mt-0.5 truncate">
+                {`Kalkulator GajiKu ${nextLabel}`}
               </p>
             </div>
           </div>
@@ -354,81 +351,74 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
 
         {/* Body */}
         {stage === 'idle' && (
-          <div className="p-5 space-y-4">
-            {/* Version comparison */}
-            <div className="p-3.5 rounded-2xl bg-sky-50/60 border border-sky-100 flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-medium text-slate-500">
-                  Terpasang Sekarang
-                </p>
-                <p className="text-xs font-semibold text-slate-800 mt-0.5 tabular-nums">
-                  {currentLabel}
-                </p>
+          <div className="p-4 space-y-3">
+            {/* Version & size summary */}
+            <div className="px-3.5 py-2.5 rounded-2xl bg-sky-50/75 border border-sky-100 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-medium text-slate-500">
+                    Versi Sekarang
+                  </p>
+                  <p className="text-[13px] font-bold text-slate-800 tabular-nums">
+                    {currentLabel}
+                  </p>
+                </div>
+                <ArrowRight className="w-4 h-4 text-sky-600 shrink-0" />
+                <div className="text-right">
+                  <p className="text-[11px] font-medium text-sky-600">
+                    Versi Baru
+                  </p>
+                  <p className="text-[13px] font-extrabold text-sky-800 tabular-nums">
+                    {nextLabel}
+                  </p>
+                </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-sky-600 shrink-0" />
-              <div className="text-right">
-                <p className="text-[11px] font-medium text-sky-600">
-                  Versi Terbaru
-                </p>
-                <p className="text-xs font-bold text-sky-800 mt-0.5 tabular-nums">
-                  {nextLabel}
-                </p>
-              </div>
+
+              {(sizeLabel || dateLabel) && (
+                <div className="pt-1.5 border-t border-sky-200/60 flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span className="truncate">{dateLabel || 'Rilis Terbaru'}</span>
+                  {sizeLabel && (
+                    <span className="font-semibold text-slate-700 tabular-nums shrink-0">
+                      {sizeLabel}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
-            {(sizeLabel || dateLabel) && (
-              <div className="flex items-center justify-between text-xs text-slate-500 px-0.5">
-                <span>{dateLabel ? `Dirilis: ${dateLabel}` : 'Rilis Terbaru'}</span>
-                {sizeLabel && (
-                  <span className="font-medium text-slate-700 tabular-nums">
-                    Ukuran APK: {sizeLabel}
-                  </span>
-                )}
-              </div>
-            )}
-
             {release.changelog && (
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-                <p className="text-[11px] font-bold tracking-wide text-sky-700">
+              <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-0.5">
+                <p className="text-[11px] font-bold text-sky-700">
                   Catatan Pembaruan
                 </p>
-                <p className="text-xs text-slate-700 leading-relaxed">
+                <p className="text-xs text-slate-700 leading-snug line-clamp-3">
                   {release.changelog}
                 </p>
               </div>
             )}
 
-            <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <p className="text-xs text-emerald-900 leading-relaxed">
-                {release.isSignedRelease
-                  ? 'APK resmi bertanda tangan permanen — langsung memperbarui aplikasi tanpa menghapus data gaji Anda.'
-                  : 'File APK diunduh dan dipasang langsung di dalam aplikasi agar lebih cepat dan praktis.'}
-              </p>
-            </div>
-
-            <div className="space-y-2 pt-1">
+            <div className="space-y-1.5 pt-0.5">
               <button
                 type="button"
                 onClick={() => void handleStartDownload()}
-                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs sm:text-[13px] font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
+                className="w-full h-10.5 px-4 inline-flex items-center justify-center gap-2 text-[13px] font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 <span>Unduh &amp; Update Sekarang</span>
               </button>
 
-              <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center justify-between gap-2 pt-0.5">
                 <button
                   type="button"
                   onClick={() => onSkipVersion(release.releaseKey)}
-                  className="px-3 py-2 text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                  className="px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
                 >
-                  Lewati Versi Ini
+                  Lewati Versi
                 </button>
                 <button
                   type="button"
                   onClick={handleCloseModal}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
                 >
                   Nanti Saja
                 </button>
@@ -438,8 +428,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         )}
 
         {isLoadingStage && (
-          <div className="p-6 flex flex-col items-center text-center space-y-4">
-            {/* Circular Progress Ring (Identik untuk Downloading & Installing) */}
+          <div className="p-5 flex flex-col items-center text-center space-y-3.5">
+            {/* Circular Progress Ring Only (Identik untuk Downloading & Installing) */}
             <div className="relative w-24 h-24 flex items-center justify-center">
               <svg className="w-24 h-24 -rotate-90" viewBox="0 0 88 88">
                 <circle
@@ -460,7 +450,11 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                   strokeLinecap="round"
                   strokeDasharray={ringCircumference}
                   strokeDashoffset={ringOffset}
-                  className="transition-[stroke-dashoffset] duration-150 ease-out"
+                  className={`transition-[stroke-dashoffset] duration-150 ease-out ${
+                    stage === 'installing' && percentClamped >= 100
+                      ? 'animate-pulse'
+                      : ''
+                  }`}
                 />
                 <defs>
                   <linearGradient
@@ -481,18 +475,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
               </span>
             </div>
 
-            <div className="w-full space-y-2">
-              <div className="w-full h-2.5 bg-sky-100 rounded-full overflow-hidden">
-                <div
-                  className={`h-full bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] rounded-full transition-[width] duration-150 ease-out ${
-                    stage === 'installing' && percentClamped >= 100
-                      ? 'animate-pulse'
-                      : ''
-                  }`}
-                  style={{ width: `${percentClamped}%` }}
-                />
-              </div>
-
+            <div className="w-full space-y-1">
               {stage === 'downloading' ? (
                 <>
                   <p className="text-xs font-semibold text-slate-800 tabular-nums">
@@ -502,8 +485,8 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                         : `${downloadedLabel} terunduh`
                       : 'Menghubungkan ke server rilis...'}
                   </p>
-                  <p className="text-[11.5px] text-slate-500 leading-relaxed max-w-[30ch] mx-auto">
-                    Proses unduhan berjalan langsung di dalam aplikasi. Mohon tunggu sebentar.
+                  <p className="text-[11.5px] text-slate-500 leading-snug max-w-[28ch] mx-auto">
+                    Mengunduh langsung di dalam aplikasi.
                   </p>
                 </>
               ) : (
@@ -517,12 +500,12 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                       ? 'Pembaruan selesai dipasang!'
                       : 'Menyiapkan pemasangan aplikasi...'}
                   </p>
-                  <p className="text-[11.5px] text-slate-500 leading-relaxed max-w-[32ch] mx-auto">
+                  <p className="text-[11.5px] text-slate-500 leading-snug max-w-[30ch] mx-auto">
                     {installStatus?.status === 'pending_user_action'
-                      ? 'Konfirmasi pemasangan tetap berjalan di dalam aplikasi. Ketuk Instal jika dialog muncul.'
+                      ? 'Ketuk Instal jika dialog konfirmasi muncul.'
                       : installStatus?.status === 'aborted'
-                      ? 'Anda dapat mengulang konfirmasi pemasangan langsung dari sini tanpa mengunduh ulang.'
-                      : 'Unduhan selesai. Proses pemasangan sedang disiapkan langsung di dalam aplikasi.'}
+                      ? 'Ketuk tombol di bawah untuk mengulang pemasangan.'
+                      : 'Proses pemasangan berjalan di dalam aplikasi.'}
                   </p>
                 </>
               )}
@@ -537,7 +520,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                 Batalkan Unduhan
               </button>
             ) : installStatus ? (
-              <div className="w-full space-y-2 pt-0.5">
+              <div className="w-full space-y-2">
                 {installStatus.status !== 'succeeded' && (
                   <button
                     type="button"
@@ -548,7 +531,7 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
                     <span>
                       {installStatus.status === 'aborted'
                         ? 'Pasang Ulang Sekarang'
-                        : 'Tampilkan Konfirmasi Pemasangan'}
+                        : 'Tampilkan Konfirmasi'}
                     </span>
                   </button>
                 )}
@@ -565,89 +548,87 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
         )}
 
         {stage === 'ready' && (
-          <div className="p-6 flex flex-col items-center text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 className="w-8 h-8" />
+          <div className="p-5 flex flex-col items-center text-center space-y-3.5">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+              <CheckCircle2 className="w-7 h-7" />
             </div>
 
-            <div className="space-y-1.5">
-              <h3 className="font-display text-base font-bold text-slate-900">
+            <div className="space-y-1">
+              <h3 className="font-display text-[15px] font-bold text-slate-900">
                 File APK Berhasil Diunduh
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed max-w-[32ch] mx-auto">
-                {`File ${release.apkFileName} sudah selesai diunduh. Buka file tersebut untuk memperbarui aplikasi.`}
+              <p className="text-xs text-slate-600 leading-snug max-w-[30ch] mx-auto">
+                {`Buka file ${release.apkFileName} untuk menyelesaikan pembaruan.`}
               </p>
             </div>
 
-            <div className="w-full space-y-2 pt-1">
-              <button
-                type="button"
-                onClick={handleCloseModal}
-                className="w-full h-10 px-4 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
-              >
-                Tutup
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleCloseModal}
+              className="w-full h-10 px-4 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+            >
+              Tutup
+            </button>
           </div>
         )}
 
         {stage === 'needs_permission' && (
-          <div className="p-6 flex flex-col items-center text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
-              <ShieldAlert className="w-8 h-8" />
+          <div className="p-5 flex flex-col items-center text-center space-y-3.5">
+            <div className="w-14 h-14 rounded-full bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
+              <ShieldAlert className="w-7 h-7" />
             </div>
 
-            <div className="space-y-1.5">
-              <h3 className="font-display text-base font-bold text-slate-900">
+            <div className="space-y-1">
+              <h3 className="font-display text-[15px] font-bold text-slate-900">
                 Aktifkan Izin Instal Aplikasi
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed max-w-[34ch] mx-auto">
-                File update sudah selesai diunduh. Aktifkan izin{' '}
-                <strong>Izinkan dari sumber ini</strong> pada pengaturan Android agar pembaruan dapat langsung dipasang.
+              <p className="text-xs text-slate-600 leading-snug max-w-[32ch] mx-auto">
+                Aktifkan{' '}
+                <strong>Izinkan dari sumber ini</strong> pada pengaturan Android untuk memasang pembaruan.
               </p>
             </div>
 
-            <div className="w-full space-y-2 pt-1">
+            <div className="w-full space-y-2">
               <button
                 type="button"
                 onClick={() => void handleInstallSaved()}
-                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
+                className="w-full h-10.5 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
               >
                 <Download className="w-4 h-4 shrink-0" />
-                <span>Sudah Diizinkan, Pasang Sekarang</span>
+                <span>Sudah Diizinkan, Pasang</span>
               </button>
               <button
                 type="button"
                 onClick={() => void openAndroidInstallPermissionSettings()}
                 className="w-full h-10 px-4 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors cursor-pointer"
               >
-                Buka Pengaturan Izin Android
+                Buka Pengaturan Izin
               </button>
             </div>
           </div>
         )}
 
         {stage === 'error' && (
-          <div className="p-6 flex flex-col items-center text-center space-y-4">
-            <div className="w-16 h-16 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center">
-              <ShieldAlert className="w-8 h-8" />
+          <div className="p-5 flex flex-col items-center text-center space-y-3.5">
+            <div className="w-14 h-14 rounded-full bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center">
+              <ShieldAlert className="w-7 h-7" />
             </div>
 
-            <div className="space-y-1.5">
-              <h3 className="font-display text-base font-bold text-slate-900">
-                Pembaruan Tidak Dapat Dilanjutkan
+            <div className="space-y-1">
+              <h3 className="font-display text-[15px] font-bold text-slate-900">
+                Pembaruan Gagal
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed max-w-[34ch] mx-auto">
+              <p className="text-xs text-slate-600 leading-snug max-w-[32ch] mx-auto">
                 {errorMessage ||
                   'Terjadi kendala saat memproses pembaruan di dalam aplikasi.'}
               </p>
             </div>
 
-            <div className="w-full space-y-2 pt-1">
+            <div className="w-full space-y-2">
               <button
                 type="button"
                 onClick={() => void handleStartDownload()}
-                className="w-full h-11 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
+                className="w-full h-10.5 px-4 inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-gradient-to-r from-[#3EA1FC] via-[#0284C7] to-[#40D5FF] hover:opacity-95 rounded-xl shadow-[0_10px_22px_-8px_rgba(2,132,199,0.5)] transition-opacity cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4 shrink-0" />
                 <span>Coba Unduh Ulang</span>

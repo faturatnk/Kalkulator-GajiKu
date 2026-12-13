@@ -90,7 +90,9 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
               cy="2"
               r="1.1"
               fill={isLight ? '#3EA1FC' : '#E0F2FE'}
-              fillOpacity={isLight ? '0.26' : isSidebar ? '0.24' : '0.4'}
+              fillOpacity={
+                isLight ? (isSidebar ? '0.34' : '0.26') : isSidebar ? '0.24' : '0.4'
+              }
             />
           </pattern>
 
@@ -198,36 +200,36 @@ export const BlueCardBackdrop: React.FC<BlueCardBackdropProps> = ({
             <path
               d="M-30 120 C75 65, 165 140, 310 85"
               stroke={`url(#${waveGradA})`}
-              strokeWidth="1.2"
-              strokeOpacity="0.6"
+              strokeWidth="1.3"
+              strokeOpacity={isLight ? '0.85' : '0.6'}
             />
             <path
               d="M-30 148 C85 92, 175 168, 310 112"
               stroke={`url(#${waveGradA})`}
-              strokeWidth="1"
-              strokeOpacity="0.45"
+              strokeWidth="1.1"
+              strokeOpacity={isLight ? '0.65' : '0.45'}
             />
             <path
               d="M-20 675 C75 615, 190 660, 310 595"
               stroke={`url(#${waveGradB})`}
-              strokeWidth="1.2"
-              strokeOpacity="0.65"
+              strokeWidth="1.3"
+              strokeOpacity={isLight ? '0.88' : '0.65'}
             />
             <circle
               cx="240"
               cy="75"
               r="110"
               stroke={isLight ? '#38BDF8' : '#E0F2FE'}
-              strokeOpacity={isLight ? '0.18' : '0.1'}
-              strokeWidth="1"
+              strokeOpacity={isLight ? '0.24' : '0.1'}
+              strokeWidth="1.1"
             />
             <circle
               cx="45"
               cy="740"
               r="130"
               stroke={isLight ? '#0284C7' : '#BAE6FD'}
-              strokeOpacity={isLight ? '0.16' : '0.1'}
-              strokeWidth="1"
+              strokeOpacity={isLight ? '0.22' : '0.1'}
+              strokeWidth="1.1"
               strokeDasharray="4 6"
             />
           </>

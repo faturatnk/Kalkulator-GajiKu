@@ -3839,17 +3839,17 @@ export default function App() {
       {/* Desktop Internet Banking Left Sidebar (lg+) */}
       <aside
         aria-label="Sidebar Internet Banking"
-        className="relative overflow-hidden hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-gradient-to-b from-sky-600 via-sky-700 to-sky-800 text-white border-r border-sky-800/20 shadow-[4px_0_24px_-8px_rgba(3,105,161,0.28)] no-print"
+        className="relative overflow-hidden hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-white text-slate-900 border-r border-sky-200/80 shadow-[4px_0_24px_-8px_rgba(14,165,233,0.12)] no-print"
       >
-        <BlueCardBackdrop variant="sidebar" />
+        <BlueCardBackdrop variant="sidebar" tone="light" />
 
-        <div className="relative h-14 px-5 border-b border-white/15 flex items-center shrink-0">
+        <div className="relative h-14 px-5 border-b border-sky-100 flex items-center shrink-0">
           <button
             type="button"
             onClick={() => handleNavigateTab('ringkasan')}
             className="text-left focus:outline-none whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <BrandLogo size="sm" variant="light" />
+            <BrandLogo size="sm" />
           </button>
         </div>
 
@@ -3858,7 +3858,7 @@ export default function App() {
           className="relative flex-1 px-2.5 py-2.5 space-y-2.5 overflow-y-auto"
         >
           <div className="space-y-0.5">
-            <p className="px-2.5 pb-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-white">
+            <p className="px-2.5 pb-1 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-sky-700">
               Menu Utama
             </p>
             {topNavItems.map((nav) => {
@@ -3869,17 +3869,17 @@ export default function App() {
                   type="button"
                   onClick={() => handleNavigateTab(nav.target)}
                   aria-current={nav.isActive ? 'page' : undefined}
-                  className={`group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-all text-left whitespace-nowrap cursor-pointer ${
+                  className={`group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13.5px] transition-all text-left whitespace-nowrap cursor-pointer ${
                     nav.isActive
-                      ? 'bg-white text-sky-900 font-semibold shadow-sm'
-                      : 'text-sky-50/90 hover:bg-white/14 hover:text-white font-medium'
+                      ? 'bg-gradient-to-r from-[#3EA1FC]/14 via-sky-50 to-[#40D5FF]/15 text-sky-900 font-bold ring-1 ring-sky-200/90 shadow-[0_2px_8px_-3px_rgba(2,132,199,0.2)]'
+                      : 'text-slate-700 hover:bg-sky-50/85 hover:text-sky-900 font-semibold'
                   }`}
                 >
                   <Icon
                     className={`w-4 h-4 shrink-0 transition-colors ${
                       nav.isActive
                         ? 'text-sky-600'
-                        : 'text-sky-200/85 group-hover:text-white'
+                        : 'text-slate-500 group-hover:text-sky-600'
                     }`}
                   />
                   <span className="truncate">{nav.label}</span>
@@ -3889,7 +3889,7 @@ export default function App() {
           </div>
 
           <div className="space-y-0.5">
-            <p className="px-2.5 pb-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-white">
+            <p className="px-2.5 pb-1 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-sky-700">
               Fitur Lainnya
             </p>
             {otherNavItems.map((nav) => {
@@ -3900,17 +3900,17 @@ export default function App() {
                   type="button"
                   onClick={() => handleNavigateTab(nav.target)}
                   aria-current={nav.isActive ? 'page' : undefined}
-                  className={`group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-all text-left whitespace-nowrap cursor-pointer ${
+                  className={`group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13.5px] transition-all text-left whitespace-nowrap cursor-pointer ${
                     nav.isActive
-                      ? 'bg-white text-sky-900 font-semibold shadow-sm'
-                      : 'text-sky-50/90 hover:bg-white/14 hover:text-white font-medium'
+                      ? 'bg-gradient-to-r from-[#3EA1FC]/14 via-sky-50 to-[#40D5FF]/15 text-sky-900 font-bold ring-1 ring-sky-200/90 shadow-[0_2px_8px_-3px_rgba(2,132,199,0.2)]'
+                      : 'text-slate-700 hover:bg-sky-50/85 hover:text-sky-900 font-semibold'
                   }`}
                 >
                   <Icon
                     className={`w-4 h-4 shrink-0 transition-colors ${
                       nav.isActive
                         ? 'text-sky-600'
-                        : 'text-sky-200/85 group-hover:text-white'
+                        : 'text-slate-500 group-hover:text-sky-600'
                     }`}
                   />
                   <span className="truncate">{nav.sidebarLabel ?? nav.label}</span>
@@ -4113,18 +4113,18 @@ export default function App() {
               aria-hidden="true"
             />
 
-            {/* Blue Sky Side Panel stretching top-to-bottom */}
-            <aside className="fixed inset-y-0 right-0 w-72 max-w-[82vw] overflow-hidden bg-gradient-to-b from-sky-600 via-sky-700 to-sky-800 border-sky-800/30 shadow-xl text-white border-l flex flex-col animate-slide-in-right overscroll-contain">
-              <BlueCardBackdrop variant="sidebar" />
+            {/* White Side Panel with Pattern stretching top-to-bottom */}
+            <aside className="fixed inset-y-0 right-0 w-72 max-w-[82vw] overflow-hidden bg-white border-sky-200/80 shadow-2xl text-slate-900 border-l flex flex-col animate-slide-in-right overscroll-contain">
+              <BlueCardBackdrop variant="sidebar" tone="light" />
 
               {/* Drawer Header */}
-              <div className="relative h-14 px-5 border-b border-white/15 flex items-center justify-between gap-3 shrink-0 touch-none select-none">
-                <BrandLogo size="sm" variant="light" />
+              <div className="relative h-14 px-5 border-b border-sky-100 flex items-center justify-between gap-3 shrink-0 touch-none select-none">
+                <BrandLogo size="sm" />
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   aria-label="Tutup menu navigasi"
-                  className="p-2 text-sky-100 hover:text-white hover:bg-white/15 rounded-xl transition-colors"
+                  className="p-2 text-slate-500 hover:text-slate-900 hover:bg-sky-50 rounded-xl transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -4136,7 +4136,7 @@ export default function App() {
                 className="relative flex-1 px-3 py-3 space-y-3 overflow-y-auto overscroll-contain touch-pan-y"
               >
                 <div className="space-y-0.5">
-                  <p className="px-3 pb-1 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-white">
+                  <p className="px-3 pb-1 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-sky-700">
                     Menu Utama
                   </p>
                   {topNavItems.map((nav) => {
@@ -4146,17 +4146,17 @@ export default function App() {
                         key={nav.label}
                         type="button"
                         onClick={() => handleNavigateTab(nav.target)}
-                        className={`group w-full flex items-center gap-2.5 px-3 py-2 text-[13px] rounded-xl transition-all text-left whitespace-nowrap ${
+                        className={`group w-full flex items-center gap-2.5 px-3 py-2 text-[14px] rounded-xl transition-all text-left whitespace-nowrap ${
                           nav.isActive
-                            ? 'bg-white text-sky-900 font-semibold shadow-sm'
-                            : 'text-sky-50/90 hover:bg-white/14 hover:text-white font-medium'
+                            ? 'bg-gradient-to-r from-[#3EA1FC]/14 via-sky-50 to-[#40D5FF]/15 text-sky-900 font-bold ring-1 ring-sky-200/90 shadow-[0_2px_8px_-3px_rgba(2,132,199,0.2)]'
+                            : 'text-slate-700 hover:bg-sky-50/85 hover:text-sky-900 font-semibold'
                         }`}
                       >
                         <Icon
                           className={`w-4 h-4 shrink-0 transition-colors ${
                             nav.isActive
                               ? 'text-sky-600'
-                              : 'text-sky-200/85 group-hover:text-white'
+                              : 'text-slate-500 group-hover:text-sky-600'
                           }`}
                         />
                         <span className="truncate">{nav.label}</span>
@@ -4166,7 +4166,7 @@ export default function App() {
                 </div>
 
                 <div className="space-y-0.5">
-                  <p className="px-3 pb-1 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-white">
+                  <p className="px-3 pb-1 text-[11.5px] font-extrabold uppercase tracking-[0.08em] text-sky-700">
                     Fitur Lainnya
                   </p>
                   {otherNavItems.map((nav) => {
@@ -4176,17 +4176,17 @@ export default function App() {
                         key={nav.target}
                         type="button"
                         onClick={() => handleNavigateTab(nav.target)}
-                        className={`group w-full flex items-center gap-2.5 px-3 py-2 text-[13px] rounded-xl transition-all text-left whitespace-nowrap ${
+                        className={`group w-full flex items-center gap-2.5 px-3 py-2 text-[14px] rounded-xl transition-all text-left whitespace-nowrap ${
                           nav.isActive
-                            ? 'bg-white text-sky-900 font-semibold shadow-sm'
-                            : 'text-sky-50/90 hover:bg-white/14 hover:text-white font-medium'
+                            ? 'bg-gradient-to-r from-[#3EA1FC]/14 via-sky-50 to-[#40D5FF]/15 text-sky-900 font-bold ring-1 ring-sky-200/90 shadow-[0_2px_8px_-3px_rgba(2,132,199,0.2)]'
+                            : 'text-slate-700 hover:bg-sky-50/85 hover:text-sky-900 font-semibold'
                         }`}
                       >
                         <Icon
                           className={`w-4 h-4 shrink-0 transition-colors ${
                             nav.isActive
                               ? 'text-sky-600'
-                              : 'text-sky-200/85 group-hover:text-white'
+                              : 'text-slate-500 group-hover:text-sky-600'
                           }`}
                         />
                         <span className="truncate">
