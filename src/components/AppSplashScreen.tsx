@@ -17,8 +17,8 @@ export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const holdMs = prefersReduced ? 280 : 1050;
-    const fadeMs = prefersReduced ? 150 : 340;
+    const holdMs = prefersReduced ? 400 : 1700;
+    const fadeMs = prefersReduced ? 150 : 300;
 
     const fadeTimer = window.setTimeout(() => {
       setIsLeaving(true);

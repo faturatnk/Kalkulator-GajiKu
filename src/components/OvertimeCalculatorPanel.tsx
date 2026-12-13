@@ -38,6 +38,7 @@ import {
 import { CalendarOvertimeQuickAddModal } from './CalendarOvertimeQuickAddModal';
 import { ThemedSelect } from './ThemedSelect';
 import { getDynamicYearOptions, useRealtimeNow } from '../hooks/useRealtimeNow';
+import { getDefaultTimesForBackupManPower } from '../utils/shiftSchedule';
 import { BlueCardBackdrop } from './BlueCardBackdrop';
 
 interface OvertimeCalculatorPanelProps {
@@ -313,6 +314,21 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
     [editDraft, config.enabled, result.hourlyRate, holidayMap]
   );
 
+  const getPresetTimesForForm = (
+    otType: OvertimeShiftType,
+    dateStr: string
+  ): { start: string; end: string } => {
+    if (!otType) return { start: '', end: '' };
+    if (otType === 'backup_man_power') {
+      return getDefaultTimesForBackupManPower(dateStr, shiftCalendar);
+    }
+    const preset = OVERTIME_SHIFT_PRESETS[otType];
+    return {
+      start: preset?.defaultStart ?? '',
+      end: preset?.defaultEnd ?? '',
+    };
+  };
+
   const handleDraftTypeChange = (nextType: OvertimeShiftType) => {
     setFormError(null);
     if (!nextType) {
@@ -328,16 +344,18 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       return;
     }
 
-    const preset = OVERTIME_SHIFT_PRESETS[nextType];
-    setDraft((prev) => ({
-      ...prev,
-      type: nextType,
-      backupPersonName: nextType === 'backup_man_power' ? prev.backupPersonName : '',
-      isHolidayOverride: isAutoHolidayShiftType(nextType),
-      startTime: preset?.defaultStart ?? '',
-      endTime: preset?.defaultEnd ?? '',
-      manualDuration: '',
-    }));
+    setDraft((prev) => {
+      const defaultTimes = getPresetTimesForForm(nextType, prev.date);
+      return {
+        ...prev,
+        type: nextType,
+        backupPersonName: nextType === 'backup_man_power' ? prev.backupPersonName : '',
+        isHolidayOverride: isAutoHolidayShiftType(nextType),
+        startTime: defaultTimes.start,
+        endTime: defaultTimes.end,
+        manualDuration: '',
+      };
+    });
   };
 
   const handleSubmitDraft = (e: React.FormEvent) => {
@@ -440,16 +458,18 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       return;
     }
 
-    const preset = OVERTIME_SHIFT_PRESETS[nextType];
-    setEditDraft((prev) => ({
-      ...prev,
-      type: nextType,
-      backupPersonName: nextType === 'backup_man_power' ? prev.backupPersonName : '',
-      isHolidayOverride: isAutoHolidayShiftType(nextType),
-      startTime: preset?.defaultStart || prev.startTime,
-      endTime: preset?.defaultEnd || prev.endTime,
-      manualDuration: '',
-    }));
+    setEditDraft((prev) => {
+      const defaultTimes = getPresetTimesForForm(nextType, prev.date);
+      return {
+        ...prev,
+        type: nextType,
+        backupPersonName: nextType === 'backup_man_power' ? prev.backupPersonName : '',
+        isHolidayOverride: isAutoHolidayShiftType(nextType),
+        startTime: defaultTimes.start || prev.startTime,
+        endTime: defaultTimes.end || prev.endTime,
+        manualDuration: '',
+      };
+    });
   };
 
   const handleSaveEditRow = () => {
@@ -714,11 +734,38 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                 holidayDates={holidayMap}
                 onChange={(nextDate) => {
                   setFormError(null);
-                  setDraft((prev) => ({
-                    ...prev,
-                    date: nextDate,
-                    isHolidayOverride: isAutoHolidayShiftType(prev.type),
-                  }));
+                  setDraft((prev) => {
+                    if (prev.type === 'backup_man_power') {
+                      const prevDefault = getDefaultTimesForBackupManPower(
+                        prev.date,
+                        shiftCalendar
+                      );
+                      const isStillDefault =
+                        (!prev.startTime && !prev.endTime) ||
+                        (prev.startTime === prevDefault.start &&
+                          prev.endTime === prevDefault.end);
+                      const nextDefault = isStillDefault
+                        ? getDefaultTimesForBackupManPower(nextDate, shiftCalendar)
+                        : null;
+                      return {
+                        ...prev,
+                        date: nextDate,
+                        isHolidayOverride: isAutoHolidayShiftType(prev.type),
+                        ...(nextDefault
+                          ? {
+                              startTime: nextDefault.start,
+                              endTime: nextDefault.end,
+                              manualDuration: '',
+                            }
+                          : {}),
+                      };
+                    }
+                    return {
+                      ...prev,
+                      date: nextDate,
+                      isHolidayOverride: isAutoHolidayShiftType(prev.type),
+                    };
+                  });
                 }}
               />
               {draftPreview.dayName && (
@@ -837,9 +884,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                 id="draft-ot-start"
                 ariaLabel="Pilih jam mulai lembur"
                 value={draft.startTime}
-                defaultValue={
-                  draft.type ? (OVERTIME_SHIFT_PRESETS[draft.type]?.defaultStart ?? '') : ''
-                }
+                defaultValue={getPresetTimesForForm(draft.type, draft.date).start}
                 onChange={(nextVal) => {
                   setFormError(null);
                   setDraft((prev) => ({
@@ -863,9 +908,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                 id="draft-ot-end"
                 ariaLabel="Pilih jam selesai lembur"
                 value={draft.endTime}
-                defaultValue={
-                  draft.type ? (OVERTIME_SHIFT_PRESETS[draft.type]?.defaultEnd ?? '') : ''
-                }
+                defaultValue={getPresetTimesForForm(draft.type, draft.date).end}
                 onChange={(nextVal) => {
                   setFormError(null);
                   setDraft((prev) => ({
@@ -1127,11 +1170,41 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                                     holidayDates={holidayMap}
                                     onChange={(nextDate) => {
                                       setEditError(null);
-                                      setEditDraft((prev) => ({
-                                        ...prev,
-                                        date: nextDate,
-                                        isHolidayOverride: isAutoHolidayShiftType(prev.type),
-                                      }));
+                                      setEditDraft((prev) => {
+                                        if (prev.type === 'backup_man_power') {
+                                          const prevDefault = getDefaultTimesForBackupManPower(
+                                            prev.date,
+                                            shiftCalendar
+                                          );
+                                          const isStillDefault =
+                                            (!prev.startTime && !prev.endTime) ||
+                                            (prev.startTime === prevDefault.start &&
+                                              prev.endTime === prevDefault.end);
+                                          const nextDefault = isStillDefault
+                                            ? getDefaultTimesForBackupManPower(
+                                                nextDate,
+                                                shiftCalendar
+                                              )
+                                            : null;
+                                          return {
+                                            ...prev,
+                                            date: nextDate,
+                                            isHolidayOverride: isAutoHolidayShiftType(prev.type),
+                                            ...(nextDefault
+                                              ? {
+                                                  startTime: nextDefault.start,
+                                                  endTime: nextDefault.end,
+                                                  manualDuration: '',
+                                                }
+                                              : {}),
+                                          };
+                                        }
+                                        return {
+                                          ...prev,
+                                          date: nextDate,
+                                          isHolidayOverride: isAutoHolidayShiftType(prev.type),
+                                        };
+                                      });
                                     }}
                                   />
                                   {editPreview.dayName && (
@@ -1246,9 +1319,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                                     ariaLabel={`Edit jam mulai lembur #${idx + 1}`}
                                     value={editDraft.startTime}
                                     defaultValue={
-                                      editDraft.type
-                                        ? (OVERTIME_SHIFT_PRESETS[editDraft.type]?.defaultStart ?? '')
-                                        : ''
+                                      getPresetTimesForForm(editDraft.type, editDraft.date).start
                                     }
                                     onChange={(nextVal) => {
                                       setEditError(null);
@@ -1273,9 +1344,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                                     ariaLabel={`Edit jam selesai lembur #${idx + 1}`}
                                     value={editDraft.endTime}
                                     defaultValue={
-                                      editDraft.type
-                                        ? (OVERTIME_SHIFT_PRESETS[editDraft.type]?.defaultEnd ?? '')
-                                        : ''
+                                      getPresetTimesForForm(editDraft.type, editDraft.date).end
                                     }
                                     onChange={(nextVal) => {
                                       setEditError(null);

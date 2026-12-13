@@ -118,8 +118,8 @@ export const OVERTIME_SHIFT_PRESETS: Record<
     id: 'backup_man_power',
     shortCode: 'Backup MP',
     label: 'Backup Man Power',
-    defaultStart: '06:00',
-    defaultEnd: '14:00',
+    defaultStart: '14:00',
+    defaultEnd: '18:00',
   },
   overtime_holiday: {
     id: 'overtime_holiday',

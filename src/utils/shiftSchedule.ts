@@ -101,6 +101,86 @@ export const SHIFT_META: Record<Exclude<ShiftCode, ''>, ShiftMetaInfo> = {
   },
 };
 
+export const OVERTIME_TIMES_BY_SHIFT: Record<
+  WorkingShiftCode,
+  { start: string; end: string }
+> = {
+  shift_1: {
+    start: OVERTIME_SHIFT_PRESETS.overtime_shift_1.defaultStart,
+    end: OVERTIME_SHIFT_PRESETS.overtime_shift_1.defaultEnd,
+  },
+  shift_2: {
+    start: OVERTIME_SHIFT_PRESETS.overtime_shift_2.defaultStart,
+    end: OVERTIME_SHIFT_PRESETS.overtime_shift_2.defaultEnd,
+  },
+  shift_3: {
+    start: OVERTIME_SHIFT_PRESETS.overtime_shift_3.defaultStart,
+    end: OVERTIME_SHIFT_PRESETS.overtime_shift_3.defaultEnd,
+  },
+};
+
+export const BACKUP_MAN_POWER_TIMES_BY_SHIFT: Record<
+  WorkingShiftCode,
+  { start: string; end: string }
+> = {
+  shift_1: {
+    start: OVERTIME_SHIFT_PRESETS.overtime_shift_1.defaultStart,
+    end: OVERTIME_SHIFT_PRESETS.overtime_shift_1.defaultEnd,
+  },
+  shift_2: {
+    start: '18:00',
+    end: '22:00',
+  },
+  shift_3: {
+    start: OVERTIME_SHIFT_PRESETS.overtime_shift_3.defaultStart,
+    end: OVERTIME_SHIFT_PRESETS.overtime_shift_3.defaultEnd,
+  },
+};
+
+export function getScheduledWorkingShiftForDate(
+  dateStr: string,
+  calendarConfig?: ShiftCalendarConfig
+): WorkingShiftCode {
+  const targetDate = parseDateString(dateStr);
+  if (!targetDate || !calendarConfig) return 'shift_1';
+
+  const manualShift = calendarConfig.shiftByDate?.[dateStr];
+  if (
+    manualShift === 'shift_1' ||
+    manualShift === 'shift_2' ||
+    manualShift === 'shift_3'
+  ) {
+    return manualShift;
+  }
+
+  const rotation = getResolvedRotation(
+    calendarConfig.rotation,
+    getMondayStr(targetDate)
+  );
+  return getRotatedWeekShift(dateStr, rotation) ?? 'shift_1';
+}
+
+export function getDefaultTimesForBackupManPower(
+  dateStr?: string,
+  calendarConfig?: ShiftCalendarConfig,
+  weekdayShift?: WorkingShiftCode | null
+): { start: string; end: string } {
+  if (weekdayShift) {
+    return BACKUP_MAN_POWER_TIMES_BY_SHIFT[weekdayShift];
+  }
+  if (dateStr && calendarConfig) {
+    const shift = getScheduledWorkingShiftForDate(dateStr, calendarConfig);
+    return BACKUP_MAN_POWER_TIMES_BY_SHIFT[shift];
+  }
+  if (calendarConfig) {
+    const now = new Date();
+    const todayStr = toDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+    const shift = getScheduledWorkingShiftForDate(todayStr, calendarConfig);
+    return BACKUP_MAN_POWER_TIMES_BY_SHIFT[shift];
+  }
+  return BACKUP_MAN_POWER_TIMES_BY_SHIFT.shift_1;
+}
+
 export function isCutiBersama(holiday: HolidayEntry): boolean {
   return holiday.name.toLowerCase().includes('cuti bersama');
 }

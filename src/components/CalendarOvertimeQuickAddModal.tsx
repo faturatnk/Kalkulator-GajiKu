@@ -23,7 +23,10 @@ import {
   isAutoHolidayShiftType,
   isWeekendDate,
 } from '../utils/formatters';
-import { SHIFT_META } from '../utils/shiftSchedule';
+import {
+  SHIFT_META,
+  getDefaultTimesForBackupManPower,
+} from '../utils/shiftSchedule';
 import { TimeScrollPicker } from './TimeScrollPicker';
 import { ThemedSelect } from './ThemedSelect';
 import { useScrollLock } from '../hooks/useScrollLock';
@@ -71,6 +74,9 @@ function getDefaultTimesForType(
 ): { start: string; end: string } {
   if (type === 'overtime_holiday') {
     return SHIFT_DEFAULT_TIMES[weekdayShift];
+  }
+  if (type === 'backup_man_power') {
+    return getDefaultTimesForBackupManPower(undefined, undefined, weekdayShift);
   }
   const preset =
     OVERTIME_SHIFT_PRESETS[type] ?? OVERTIME_SHIFT_PRESETS.overtime_shift_1;
@@ -204,8 +210,10 @@ export const CalendarOvertimeQuickAddModal: React.FC<
 
   if (!dateStr || typeof document === 'undefined') return null;
 
-  const activeSelectedPreset =
-    OVERTIME_SHIFT_PRESETS[selectedType] ?? OVERTIME_SHIFT_PRESETS.overtime_shift_1;
+  const activeDefaultTimes = getDefaultTimesForType(
+    selectedType,
+    scheduledWeekdayShift
+  );
 
   const yearNum = Number(dateStr.slice(0, 4));
   const monthIdx = Number(dateStr.slice(5, 7)) - 1;
@@ -489,12 +497,20 @@ export const CalendarOvertimeQuickAddModal: React.FC<
                 }
                 options={OVERTIME_TYPE_LIST.map((key) => {
                   const preset = OVERTIME_SHIFT_PRESETS[key];
+                  const dynamicTimes =
+                    key === 'backup_man_power'
+                      ? getDefaultTimesForBackupManPower(
+                          undefined,
+                          undefined,
+                          scheduledWeekdayShift
+                        )
+                      : null;
+                  const startLabel = dynamicTimes?.start ?? preset.defaultStart;
+                  const endLabel = dynamicTimes?.end ?? preset.defaultEnd;
                   return {
                     value: key,
                     label: `${preset.shortCode} — ${preset.label}${
-                      preset.defaultStart
-                        ? ` (${preset.defaultStart}–${preset.defaultEnd})`
-                        : ''
+                      startLabel ? ` (${startLabel}–${endLabel})` : ''
                     }`,
                   };
                 })}
@@ -535,7 +551,7 @@ export const CalendarOvertimeQuickAddModal: React.FC<
                 id="cal-quick-ot-start"
                 ariaLabel="Jam mulai lembur"
                 value={startTime}
-                defaultValue={activeSelectedPreset.defaultStart || '08:00'}
+                defaultValue={activeDefaultTimes.start}
                 onChange={setStartTime}
               />
             </div>
@@ -550,7 +566,7 @@ export const CalendarOvertimeQuickAddModal: React.FC<
                 id="cal-quick-ot-end"
                 ariaLabel="Jam selesai lembur"
                 value={endTime}
-                defaultValue={activeSelectedPreset.defaultEnd || '16:00'}
+                defaultValue={activeDefaultTimes.end}
                 onChange={setEndTime}
               />
             </div>

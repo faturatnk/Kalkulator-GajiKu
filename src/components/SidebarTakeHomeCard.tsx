@@ -1,7 +1,6 @@
 import React from 'react';
 import { Eye, EyeOff, Wallet } from 'lucide-react';
 import { formatIDR } from '../utils/formatters';
-import { BlueCardBackdrop } from './BlueCardBackdrop';
 
 interface SidebarTakeHomeCardProps {
   periodLabel: string;
@@ -18,7 +17,33 @@ export const SidebarTakeHomeCard: React.FC<SidebarTakeHomeCardProps> = ({
 }) => {
   return (
     <div className="relative overflow-hidden mx-3 mb-3 mt-1 px-4 py-3.5 rounded-2xl bg-gradient-to-br from-[#3EA1FC] via-[#0284C7] to-[#0369A1] text-white shadow-[0_14px_28px_-10px_rgba(2,132,199,0.52)] space-y-2 shrink-0">
-      <BlueCardBackdrop variant="compact" />
+      {/* Clean Proportional Backdrop (tanpa garis terpotong) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute inset-0 overflow-hidden rounded-2xl"
+      >
+        <div className="absolute -top-10 -right-10 w-36 h-36 rounded-full bg-[#6AE0FF]/35 blur-2xl" />
+        <div className="absolute -bottom-10 -left-10 w-32 h-32 rounded-full bg-sky-300/20 blur-2xl" />
+        <svg
+          className="absolute inset-0 w-full h-full"
+          viewBox="0 0 240 112"
+          preserveAspectRatio="none"
+          fill="none"
+        >
+          <path
+            d="M -10 88 C 60 108, 150 54, 250 76 L 250 120 L -10 120 Z"
+            fill="#FFFFFF"
+            fillOpacity="0.06"
+          />
+          <path
+            d="M -10 96 C 70 72, 165 106, 250 56"
+            stroke="#FFFFFF"
+            strokeOpacity="0.14"
+            strokeWidth="1"
+          />
+        </svg>
+        <div className="absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/25" />
+      </div>
 
       {/* Card Header */}
       <div className="relative flex items-center justify-between gap-2">

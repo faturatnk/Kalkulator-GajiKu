@@ -16,6 +16,7 @@ interface AddIncomeModalProps {
   isOpen: boolean;
   selectedYear?: number;
   selectedWorkUmkId?: string;
+  baseSalary?: number;
   onChangeWorkUmkId?: (id: string) => void;
   onClose: () => void;
   onAdd: (item: Omit<IncomeItem, 'id'>) => void;
@@ -41,19 +42,19 @@ const QUICK_SUGGESTIONS: {
   },
   {
     label: 'THR / Tunjangan Hari Raya',
-    category: 'lainnya',
+    category: 'bonus',
     defaultAmount: 0,
     notes: 'Tunjangan Hari Raya tahunan',
   },
   {
     label: 'Bonus PKWT',
-    category: 'lainnya',
+    category: 'bonus',
     defaultAmount: 0,
     notes: 'Bonus atau kompensasi kontrak PKWT',
   },
   {
     label: 'Bonus Tahunan',
-    category: 'lainnya',
+    category: 'bonus',
     defaultAmount: 0,
     notes: 'Bonus kinerja atau pencapaian tahunan',
   },
@@ -63,6 +64,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
   isOpen,
   selectedYear = new Date().getFullYear(),
   selectedWorkUmkId = '',
+  baseSalary = 0,
   onChangeWorkUmkId,
   onClose,
   onAdd,
@@ -71,6 +73,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
   const [category, setCategory] = useState<IncomeCategory>('tunjangan');
   const [inputMode, setInputMode] = useState<'fixed' | 'commission'>('fixed');
   const [amount, setAmount] = useState(0);
+  const [bonusMonthsInput, setBonusMonthsInput] = useState('12');
   const [salesBase, setSalesBase] = useState(0);
   const [commissionPct, setCommissionPct] = useState(0);
   const [notes, setNotes] = useState('');
@@ -98,6 +101,32 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
 
   if (!isOpen || typeof document === 'undefined') return null;
 
+  const isPkwtBonus = /\bpkwt\b|kompensasi\s*kontrak/i.test(name);
+  const isThrBonus = /\bthr\b|tunjangan\s*hari\s*raya/i.test(name);
+  const isMonthBasedBonus = inputMode === 'fixed' && (isPkwtBonus || isThrBonus);
+  const maxBonusMonths = isThrBonus ? 12 : 120;
+  const parsedBonusMonths = Math.min(
+    maxBonusMonths,
+    Math.max(0, Number(bonusMonthsInput.replace(',', '.')) || 0)
+  );
+  const bonusWageBasis = Math.max(0, baseSalary);
+
+  const computeBonusFromMonths = (monthsVal: number) => {
+    if (bonusWageBasis <= 0 || monthsVal <= 0) return 0;
+    return Math.round((monthsVal / 12) * bonusWageBasis);
+  };
+
+  const applyBonusMonths = (nextMonthsStr: string) => {
+    setBonusMonthsInput(nextMonthsStr);
+    const parsed = Math.min(
+      maxBonusMonths,
+      Math.max(0, Number(nextMonthsStr.replace(',', '.')) || 0)
+    );
+    if (nextMonthsStr !== '' && baseSalary > 0) {
+      setAmount(computeBonusFromMonths(parsed));
+    }
+  };
+
   const computedCommission = Math.round((salesBase * commissionPct) / 100);
   const finalAmount = inputMode === 'commission' ? computedCommission : amount;
 
@@ -123,6 +152,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
     setName('');
     setNotes('');
     setAmount(0);
+    setBonusMonthsInput('12');
     setSalesBase(0);
     setCommissionPct(0);
     setInputMode('fixed');
@@ -163,11 +193,21 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
                     key={s.label}
                     type="button"
                     onClick={() => {
+                      const nextIsPkwt = /\bpkwt\b/i.test(s.label);
+                      const nextIsThr = /\bthr\b/i.test(s.label);
                       setName(s.label);
                       setCategory(s.category);
-                      setAmount(s.defaultAmount);
                       setNotes(s.notes);
                       setInputMode('fixed');
+                      if (nextIsPkwt || nextIsThr) {
+                        const defaultMo = 12;
+                        setBonusMonthsInput(String(defaultMo));
+                        setAmount(
+                          baseSalary > 0 ? Math.round((defaultMo / 12) * baseSalary) : 0
+                        );
+                      } else {
+                        setAmount(s.defaultAmount);
+                      }
                     }}
                     className="px-2.5 py-1 text-xs font-medium text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200/70 rounded-lg transition-colors"
                   >
@@ -190,7 +230,21 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
                   type="text"
                   required
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    const becameMonthBonus =
+                      /\bpkwt\b|kompensasi\s*kontrak|\bthr\b|tunjangan\s*hari\s*raya/i.test(
+                        nextName
+                      );
+                    setName(nextName);
+                    if (becameMonthBonus && amount === 0 && baseSalary > 0) {
+                      const mo = Math.max(
+                        0,
+                        Number(bonusMonthsInput.replace(',', '.')) || 12
+                      );
+                      setAmount(computeBonusFromMonths(mo));
+                    }
+                  }}
                   placeholder="Misal: Tunjangan Makan"
                   className="w-full h-10 px-3 text-sm bg-slate-50 border border-sky-200/80 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
                 />
@@ -210,7 +264,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
                   value={category}
                   onChange={(val) => setCategory(val as IncomeCategory)}
                   options={(
-                    ['gaji', 'tunjangan', 'lainnya'] as IncomeCategory[]
+                    ['gaji', 'tunjangan', 'bonus', 'lainnya'] as IncomeCategory[]
                   ).map((cat) => ({
                     value: cat,
                     label: CATEGORY_LABELS[cat],
@@ -251,26 +305,117 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
             </div>
 
             {inputMode === 'fixed' ? (
-              <div>
-                <label
-                  htmlFor="inc-amount"
-                  className="block text-xs font-semibold text-slate-700 mb-1.5"
-                >
-                  Nominal Pemasukan (IDR)
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400">
-                    Rp
-                  </span>
-                  <input
-                    id="inc-amount"
-                    type="text"
-                    inputMode="numeric"
-                    required
-                    value={formatNumberID(amount)}
-                    onChange={(e) => setAmount(parseCurrencyDigits(e.target.value))}
-                    className="w-full h-10 pl-9 pr-3 text-sm font-mono font-medium tabular-nums bg-slate-50 border border-sky-200/80 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
-                  />
+              <div className="space-y-3">
+                {isMonthBasedBonus && (
+                  <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-sky-900">
+                        {isPkwtBonus
+                          ? 'Durasi Kontrak PKWT (Bulan)'
+                          : 'Masa Kerja THR (Bulan)'}
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {(isPkwtBonus ? [3, 6, 12, 24, 36] : [3, 6, 9, 12]).map(
+                          (mo) => (
+                            <button
+                              key={mo}
+                              type="button"
+                              onClick={() => applyBonusMonths(String(mo))}
+                              className={`px-2 py-0.5 text-[11px] font-mono font-medium rounded-md border transition-colors ${
+                                parsedBonusMonths === mo
+                                  ? 'bg-sky-600 text-white border-sky-600'
+                                  : 'text-sky-700 bg-white hover:bg-sky-100 border-sky-200/80'
+                              }`}
+                            >
+                              {mo} bln
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <div className="relative w-32">
+                        <input
+                          id="inc-bonus-months"
+                          type="text"
+                          inputMode="decimal"
+                          aria-label="Jumlah bulan perhitungan"
+                          value={bonusMonthsInput}
+                          onChange={(e) => {
+                            const normalized = e.target.value
+                              .replace(/,/g, '.')
+                              .replace(/[^0-9.]/g, '');
+                            if (!normalized) {
+                              setBonusMonthsInput('');
+                              return;
+                            }
+                            const dotIdx = normalized.indexOf('.');
+                            const cleanDecimal =
+                              dotIdx === -1
+                                ? normalized
+                                : `${normalized.slice(0, dotIdx + 1)}${normalized
+                                    .slice(dotIdx + 1)
+                                    .replace(/\./g, '')}`;
+                            const stripped = cleanDecimal.replace(/^0+(?=\d)/, '');
+                            const parsed = Number(stripped);
+                            if (Number.isFinite(parsed) && parsed > maxBonusMonths) {
+                              applyBonusMonths(String(maxBonusMonths));
+                              return;
+                            }
+                            applyBonusMonths(
+                              stripped.startsWith('.') ? `0${stripped}` : stripped
+                            );
+                          }}
+                          placeholder="3"
+                          className="w-full h-9 pl-3 pr-11 text-right font-mono text-xs font-bold tabular-nums bg-white border border-sky-200 rounded-lg text-slate-900 focus:outline-none focus:border-sky-600"
+                        />
+                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-slate-400 pointer-events-none">
+                          bulan
+                        </span>
+                      </div>
+
+                      <p className="text-[11.5px] text-slate-600 leading-snug tabular-nums flex-1 min-w-0">
+                        {baseSalary > 0 ? (
+                          <>
+                            Otomatis:{' '}
+                            <strong className="font-mono text-sky-800">
+                              {bonusMonthsInput || '0'}/12 × {formatIDR(bonusWageBasis)}
+                            </strong>{' '}
+                            ={' '}
+                            <strong className="font-mono text-sky-700">
+                              {formatIDR(computeBonusFromMonths(parsedBonusMonths))}
+                            </strong>
+                          </>
+                        ) : (
+                          'Isi Gaji Pokok terlebih dahulu agar otomatis terhitung, atau ketik nominal langsung di bawah.'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="inc-amount"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
+                    Nominal Pemasukan (IDR){isMonthBasedBonus ? ' · Bisa Diedit' : ''}
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400">
+                      Rp
+                    </span>
+                    <input
+                      id="inc-amount"
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      value={formatNumberID(amount)}
+                      onChange={(e) => setAmount(parseCurrencyDigits(e.target.value))}
+                      className="w-full h-10 pl-9 pr-3 text-sm font-mono font-medium tabular-nums bg-slate-50 border border-sky-200/80 rounded-xl text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                    />
+                  </div>
                 </div>
 
                 {category === 'gaji' && (

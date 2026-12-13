@@ -1726,7 +1726,14 @@ export default function App() {
       if (item.category === 'tunjangan') {
         return {
           ...item,
+          enabled: true,
           amount: proratedItemsMap.get(item.id) ?? item.amount,
+        };
+      }
+      if (item.category !== 'lembur') {
+        return {
+          ...item,
+          enabled: true,
         };
       }
       return item;
@@ -2399,6 +2406,9 @@ export default function App() {
       {
         ...newItem,
         id,
+        ...(newItem.category !== 'lembur' && newItem.category !== 'tunjangan_perusahaan'
+          ? { enabled: true }
+          : {}),
         ...(isTransport
           ? {
               autoCutByAbsence: newItem.autoCutByAbsence ?? true,
@@ -3843,11 +3853,11 @@ export default function App() {
       >
         <BlueCardBackdrop variant="sidebar" tone="light" />
 
-        <div className="relative h-14 px-5 border-b border-sky-100 flex items-center shrink-0">
+        <div className="relative px-3 pt-3.5 pb-2.5 border-b border-sky-100/80 shrink-0">
           <button
             type="button"
             onClick={() => handleNavigateTab('ringkasan')}
-            className="text-left focus:outline-none whitespace-nowrap shrink-0 cursor-pointer"
+            className="w-full px-3.5 py-2 rounded-xl bg-white border border-sky-200/85 shadow-[0_4px_14px_-4px_rgba(2,132,199,0.14)] hover:border-sky-300/90 transition-colors flex items-center text-left focus:outline-none whitespace-nowrap cursor-pointer"
           >
             <BrandLogo size="sm" />
           </button>
@@ -4118,13 +4128,15 @@ export default function App() {
               <BlueCardBackdrop variant="sidebar" tone="light" />
 
               {/* Drawer Header */}
-              <div className="relative h-14 px-5 border-b border-sky-100 flex items-center justify-between gap-3 shrink-0 touch-none select-none">
-                <BrandLogo size="sm" />
+              <div className="relative px-3 pt-3.5 pb-2.5 border-b border-sky-100/80 flex items-center justify-between gap-2 shrink-0 touch-none select-none">
+                <div className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-sky-200/85 shadow-[0_4px_14px_-4px_rgba(2,132,199,0.14)] flex items-center">
+                  <BrandLogo size="sm" />
+                </div>
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   aria-label="Tutup menu navigasi"
-                  className="p-2 text-slate-500 hover:text-slate-900 hover:bg-sky-50 rounded-xl transition-colors"
+                  className="p-2.5 bg-white border border-sky-200/85 shadow-xs text-slate-500 hover:text-slate-900 hover:bg-sky-50 rounded-xl transition-colors shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -5257,6 +5269,7 @@ export default function App() {
         isOpen={isAddModalOpen}
         selectedYear={selectedYear}
         selectedWorkUmkId={selectedWorkUmkId}
+        baseSalary={baseSalary}
         onChangeWorkUmkId={handleSelectWorkLocation}
         onClose={() => setIsAddModalOpen(false)}
         onAdd={handleAddIncome}

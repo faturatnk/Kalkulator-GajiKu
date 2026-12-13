@@ -96,6 +96,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
   const [editingDedId, setEditingDedId] = useState<string | null>(null);
   const [isMandatoryOpen, setIsMandatoryOpen] = useState(false);
   const [isCompanyBpjsOpen, setIsCompanyBpjsOpen] = useState(false);
+  const [isTaxOpen, setIsTaxOpen] = useState(false);
   const [isAbsenceOpen, setIsAbsenceOpen] = useState(false);
   const [isOtherOpen, setIsOtherOpen] = useState(false);
 
@@ -210,6 +211,20 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
       ),
     [taxDeductions, baseSalary, fixedBase, taxableBruto]
   );
+
+  const taxSummaryText = useMemo(() => {
+    if (taxDeductions.length === 0) return '';
+    if (taxDeductions.length === 1) {
+      const ded = taxDeductions[0];
+      const info = getPPh21TERInfo(ded.ptkpStatus ?? 'TK/0', taxableBruto);
+      const rateLabel = String(info.ratePct).replace('.', ',');
+      return ded.enabled
+        ? `Aktif · Status ${ded.ptkpStatus ?? 'TK/0'} · TER ${info.terCategory} (${rateLabel}%)`
+        : `Nonaktif · Status ${ded.ptkpStatus ?? 'TK/0'}`;
+    }
+    const activeTaxCount = taxDeductions.filter((d) => d.enabled).length;
+    return `${activeTaxCount} dari ${taxDeductions.length} pajak aktif`;
+  }, [taxDeductions, taxableBruto]);
 
   const absenceTotal = useMemo(
     () =>
@@ -681,50 +696,28 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
         )}
       </section>
 
-      {/* 1b. Potongan BPJS Perusahaan — Grup Terpisah Ter-collapse dengan Total & Detail */}
+      {/* 1b. Potongan BPJS Perusahaan — Ter-collapse seperti Potongan Wajib dengan Ceklis di Dalam */}
       {companyDeductions.length > 0 && (
-        <section
-          className={`bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden ${
-            activeCompanyCount === 0 ? 'opacity-70' : ''
-          }`}
-        >
-          <div className="px-4 sm:px-5 py-3.5 bg-sky-50/40 flex items-center justify-between gap-3">
-            <div className="flex items-start gap-2 min-w-0 flex-1">
-              <CompactCheckbox
-                checked={allCompanyBpjsEnabled}
-                onChange={() => onToggleCompanyBpjsGroup?.(!allCompanyBpjsEnabled)}
-                ariaLabel="Aktifkan seluruh Potongan BPJS Perusahaan"
-                className="mt-1"
-              />
-              <button
-                type="button"
-                onClick={() => setIsCompanyBpjsOpen((prev) => !prev)}
-                aria-expanded={isCompanyBpjsOpen}
-                className="flex items-start gap-2 min-w-0 flex-1 text-left"
-              >
-                <Building2 className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
-                <div className="min-w-0 flex-1">
-                  <h3 className="font-display text-sm sm:text-[15px] font-bold tracking-tight text-slate-900">
-                    Potongan BPJS Perusahaan
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-snug break-words tabular-nums">
-                    {activeCompanyCount} dari {companyDeductions.length} komponen aktif · Penyeimbang tunjangan perusahaan
-                  </p>
-                </div>
-              </button>
+        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setIsCompanyBpjsOpen((prev) => !prev)}
+            aria-expanded={isCompanyBpjsOpen}
+            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <Building2 className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <h3 className="font-display text-sm sm:text-[15px] font-bold tracking-tight text-slate-900">
+                  Potongan BPJS Perusahaan
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 leading-snug break-words tabular-nums">
+                  {activeCompanyCount} dari {companyDeductions.length} komponen aktif · Penyeimbang tunjangan perusahaan
+                </p>
+              </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsCompanyBpjsOpen((prev) => !prev)}
-              aria-expanded={isCompanyBpjsOpen}
-              aria-label={
-                isCompanyBpjsOpen
-                  ? 'Tutup detail potongan BPJS perusahaan'
-                  : 'Lihat detail potongan BPJS perusahaan'
-              }
-              className="flex items-center gap-2 shrink-0"
-            >
+            <div className="flex items-center gap-2.5 shrink-0">
               <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
                 {companyBpjsTotal > 0 ? `-${formatIDR(companyBpjsTotal)}` : formatIDR(0)}
               </span>
@@ -733,11 +726,28 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                   isCompanyBpjsOpen ? 'rotate-180' : ''
                 }`}
               />
-            </button>
-          </div>
+            </div>
+          </button>
 
           {isCompanyBpjsOpen && (
             <div className="border-t border-sky-100 divide-y divide-sky-100">
+              <div className="px-4 sm:px-5 py-3 bg-sky-50/30 flex items-start gap-2.5">
+                <CompactCheckbox
+                  checked={allCompanyBpjsEnabled}
+                  onChange={() => onToggleCompanyBpjsGroup?.(!allCompanyBpjsEnabled)}
+                  ariaLabel="Aktifkan seluruh Potongan BPJS Perusahaan"
+                  className="mt-0.5"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs sm:text-[13px] font-semibold text-slate-800 leading-snug">
+                    Aktifkan seluruh Potongan BPJS Perusahaan
+                  </p>
+                  <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                    Menyeimbangkan nilai tunjangan BPJS perusahaan pada slip gaji
+                  </p>
+                </div>
+              </div>
+
               {companyDeductions.map((ded) => {
                 const amount = calculateDeductionAmount(
                   ded,
@@ -748,11 +758,11 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                 return (
                   <div
                     key={ded.id}
-                    className={`px-4 sm:px-5 pl-8 sm:pl-9 py-2.5 flex items-center justify-between gap-2.5 ${
+                    className={`px-4 sm:px-5 py-3 flex items-center justify-between gap-2.5 ${
                       !ded.enabled ? 'opacity-55 bg-sky-50/20' : ''
                     }`}
                   >
-                    <div className="flex items-start gap-2 min-w-0 flex-1">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <CompactCheckbox
                         checked={ded.enabled}
                         onChange={() => onToggle(ded.id)}
@@ -784,111 +794,131 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
         </section>
       )}
 
-      {/* 2. Pajak Penghasilan (PPh 21) — Terpisah & Opsi PTKP Langsung Tersedia */}
+      {/* 2. Pajak Penghasilan (PPh 21) — Ter-collapse seperti Potongan Wajib dengan Ceklis & PTKP di Dalam */}
       {taxDeductions.length > 0 && (
         <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-5 py-3.5 border-b border-sky-100 bg-sky-50/40 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
-              <Landmark className="w-4.5 h-4.5 text-sky-700 shrink-0" />
-              <h3 className="font-display text-sm sm:text-[15px] font-bold tracking-tight text-slate-900">
-                Pajak Penghasilan (PPh 21)
-              </h3>
+          <button
+            type="button"
+            onClick={() => setIsTaxOpen((prev) => !prev)}
+            aria-expanded={isTaxOpen}
+            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <Landmark className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <h3 className="font-display text-sm sm:text-[15px] font-bold tracking-tight text-slate-900">
+                  Pajak Penghasilan (PPh 21)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 leading-snug break-words tabular-nums">
+                  {taxSummaryText}
+                </p>
+              </div>
             </div>
-            <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
-              {taxTotal > 0 ? `-${formatIDR(taxTotal)}` : formatIDR(0)}
-            </span>
-          </div>
 
-          <div className="divide-y divide-sky-100">
-            {taxDeductions.map((ded) => {
-              const pphInfo = getPPh21TERInfo(ded.ptkpStatus ?? 'TK/0', taxableBruto);
-              const computedTax = calculateDeductionAmount(
-                ded,
-                baseSalary,
-                fixedBase,
-                taxableBruto
-              );
-              const rateText = String(pphInfo.ratePct).replace('.', ',');
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
+                {taxTotal > 0 ? `-${formatIDR(taxTotal)}` : formatIDR(0)}
+              </span>
+              <ChevronDown
+                className={`w-4.5 h-4.5 text-slate-500 transition-transform duration-200 shrink-0 ${
+                  isTaxOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
 
-              return (
-                <div
-                  key={ded.id}
-                  className={`px-4 sm:px-5 py-3.5 space-y-3 ${
-                    !ded.enabled ? 'opacity-55 bg-sky-50/20' : ''
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0 flex-1">
-                      <CompactCheckbox
-                        checked={ded.enabled}
-                        onChange={() => onToggle(ded.id)}
-                        ariaLabel={`Aktifkan ${ded.name}`}
-                        className="mt-0.5"
-                      />
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-snug break-words">
-                          {ded.name}
-                        </p>
-                        <p className="text-xs text-slate-500 leading-relaxed break-words tabular-nums">
-                          TER Kategori {pphInfo.terCategory} · Tarif {rateText}%
-                          {pphInfo.ratePct === 0 && taxableBruto > 0
-                            ? ` (0% selama Bruto Pajak ≤ ${formatIDR(pphInfo.zeroTaxLimit)})`
-                            : ` × Bruto Pajak ${formatIDR(taxableBruto)}`}
-                          {absenceTotal > 0
-                            ? ` (sudah dikurangi Absensi ${formatIDR(absenceTotal)})`
-                            : ''}
-                        </p>
+          {isTaxOpen && (
+            <div className="border-t border-sky-100 divide-y divide-sky-100">
+              {taxDeductions.map((ded) => {
+                const pphInfo = getPPh21TERInfo(ded.ptkpStatus ?? 'TK/0', taxableBruto);
+                const computedTax = calculateDeductionAmount(
+                  ded,
+                  baseSalary,
+                  fixedBase,
+                  taxableBruto
+                );
+                const rateText = String(pphInfo.ratePct).replace('.', ',');
+
+                return (
+                  <div
+                    key={ded.id}
+                    className={`px-4 sm:px-5 py-3.5 space-y-3 ${
+                      !ded.enabled ? 'opacity-55 bg-sky-50/20' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <CompactCheckbox
+                          checked={ded.enabled}
+                          onChange={() => onToggle(ded.id)}
+                          ariaLabel={`Aktifkan ${ded.name}`}
+                          className="mt-0.5"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-snug break-words">
+                            {ded.name}
+                          </p>
+                          <p className="text-xs text-slate-500 leading-relaxed break-words tabular-nums">
+                            TER Kategori {pphInfo.terCategory} · Tarif {rateText}%
+                            {pphInfo.ratePct === 0 && taxableBruto > 0
+                              ? ` (0% selama Bruto Pajak ≤ ${formatIDR(pphInfo.zeroTaxLimit)})`
+                              : ` × Bruto Pajak ${formatIDR(taxableBruto)}`}
+                            {absenceTotal > 0
+                              ? ` (sudah dikurangi Absensi ${formatIDR(absenceTotal)})`
+                              : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => onDeleteDeduction(ded.id)}
+                        aria-label={`Hapus ${ded.name}`}
+                        className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Opsi PTKP Langsung Tersedia di Dalam */}
+                    <div className="pl-5.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <label
+                          htmlFor={`ptkp-direct-${ded.id}`}
+                          className="block text-xs font-semibold text-slate-700"
+                        >
+                          Status PTKP (PP 58/2023)
+                        </label>
+                        <ThemedSelect
+                          id={`ptkp-direct-${ded.id}`}
+                          popupTitle="Pilih Status PTKP (PP 58/2023)"
+                          ariaLabel="Status PTKP (PP 58/2023)"
+                          value={ded.ptkpStatus ?? 'TK/0'}
+                          onChange={(val) => onUpdatePtkp(ded.id, val as PTKPStatus)}
+                          options={PTKP_OPTIONS.map((opt) => ({
+                            value: opt.code,
+                            label: opt.label,
+                          }))}
+                          className="w-full min-h-10 py-1.5 px-3 text-xs sm:text-[13px] font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                        />
+                      </div>
+
+                      <div className="sm:text-right shrink-0 pt-1 sm:pt-4">
+                        <span className="block text-[11px] text-slate-500">
+                          Potongan PPh 21
+                        </span>
+                        <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
+                          {ded.enabled && computedTax > 0
+                            ? `-${formatIDR(computedTax)}`
+                            : formatIDR(0)}
+                        </span>
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onDeleteDeduction(ded.id)}
-                      aria-label={`Hapus ${ded.name}`}
-                      className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors shrink-0"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
                   </div>
-
-                  {/* Opsi PTKP Langsung Tersedia Tanpa Klik Edit */}
-                  <div className="pl-5.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                    <div className="flex-1 min-w-0 space-y-1">
-                      <label
-                        htmlFor={`ptkp-direct-${ded.id}`}
-                        className="block text-xs font-semibold text-slate-700"
-                      >
-                        Status PTKP (PP 58/2023)
-                      </label>
-                      <ThemedSelect
-                        id={`ptkp-direct-${ded.id}`}
-                        popupTitle="Pilih Status PTKP (PP 58/2023)"
-                        ariaLabel="Status PTKP (PP 58/2023)"
-                        value={ded.ptkpStatus ?? 'TK/0'}
-                        onChange={(val) => onUpdatePtkp(ded.id, val as PTKPStatus)}
-                        options={PTKP_OPTIONS.map((opt) => ({
-                          value: opt.code,
-                          label: opt.label,
-                        }))}
-                        className="w-full min-h-10 py-1.5 px-3 text-xs sm:text-[13px] font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
-                      />
-                    </div>
-
-                    <div className="sm:text-right shrink-0 pt-1 sm:pt-4">
-                      <span className="block text-[11px] text-slate-500">
-                        Potongan PPh 21
-                      </span>
-                      <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
-                        {ded.enabled && computedTax > 0
-                          ? `-${formatIDR(computedTax)}`
-                          : formatIDR(0)}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
@@ -1241,7 +1271,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className="font-mono text-base sm:text-xl font-bold text-rose-600 tabular-nums whitespace-nowrap">
+            <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
               {otherTotal > 0 ? `-${formatIDR(otherTotal)}` : formatIDR(0)}
             </span>
             <ChevronDown

@@ -1,5 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import { Building2, Check, ChevronDown, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
+import {
+  Banknote,
+  Briefcase,
+  Building2,
+  Car,
+  Check,
+  ChevronDown,
+  Coins,
+  Gift,
+  HeartPulse,
+  MapPin,
+  Pencil,
+  Plus,
+  Trash2,
+  Utensils,
+  X,
+} from 'lucide-react';
 import { IncomeItem } from '../types/income';
 import {
   CATEGORY_COLORS,
@@ -24,7 +40,7 @@ interface IncomeLedgerTableProps {
   absenceDivisorDays?: number;
   onChangeWorkUmkId?: (id: string) => void;
   onShowToast?: (message: string) => void;
-  onToggleItem: (id: string) => void;
+  onToggleItem?: (id: string) => void;
   onToggleGroup?: (ids: string[], enabled: boolean) => void;
   onUpdateAmount: (id: string, amount: number) => void;
   onUpdateName: (id: string, name: string) => void;
@@ -58,7 +74,6 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
   absenceDivisorDays,
   onChangeWorkUmkId,
   onShowToast,
-  onToggleItem,
   onToggleGroup,
   onUpdateAmount,
   onUpdateName,
@@ -69,6 +84,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [isCompanyBenefitsOpen, setIsCompanyBenefitsOpen] = useState(false);
   const [isUmkOpen, setIsUmkOpen] = useState(false);
+  const [editBonusMonthsInput, setEditBonusMonthsInput] = useState('12');
 
   const effectiveAbsenceDivisor = Math.max(
     1,
@@ -123,39 +139,63 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
     [regularItems]
   );
 
+  const baseSalaryAmount = baseSalaryItem?.amount ?? 0;
+
+  const renderIncomeItemIcon = (item: IncomeItem) => {
+    const iconClass = 'w-4 h-4 text-sky-600 shrink-0';
+    const lower = item.name.toLowerCase();
+    if (item.category === 'gaji') {
+      return <Banknote className={iconClass} />;
+    }
+    if (item.category === 'tunjangan_perusahaan') {
+      return <Building2 className={iconClass} />;
+    }
+    if (/transport/i.test(lower)) {
+      return <Car className={iconClass} />;
+    }
+    if (/makan|meal|konsumsi/i.test(lower)) {
+      return <Utensils className={iconClass} />;
+    }
+    if (/kesehatan|bpjs|medis|obat/i.test(lower)) {
+      return <HeartPulse className={iconClass} />;
+    }
+    if (/thr|pkwt|bonus|insentif|komisi|hadiah/i.test(lower) || item.category === 'bonus') {
+      return <Gift className={iconClass} />;
+    }
+    if (item.category === 'tunjangan') {
+      return <Briefcase className={iconClass} />;
+    }
+    return <Coins className={iconClass} />;
+  };
+
   const orderedRegularItems = useMemo(
     () => [...fixedRegularItems, ...variableRegularItems],
     [fixedRegularItems, variableRegularItems]
   );
 
-  const companyBenefitItems = useMemo(
+  const activeCompanyBenefitItems = useMemo(
     () =>
-      items.filter((item) => item.category === 'tunjangan_perusahaan'),
+      items.filter(
+        (item) => item.category === 'tunjangan_perusahaan' && item.enabled
+      ),
     [items]
   );
 
   const companyBenefitsTotal = useMemo(
     () =>
-      companyBenefitItems.reduce(
-        (sum, item) => (item.enabled ? sum + item.amount : sum),
-        0
-      ),
-    [companyBenefitItems]
+      activeCompanyBenefitItems.reduce((sum, item) => sum + item.amount, 0),
+    [activeCompanyBenefitItems]
   );
-
-  const activeCompanyBenefitCount = useMemo(
-    () => companyBenefitItems.filter((item) => item.enabled).length,
-    [companyBenefitItems]
-  );
-
-  const allCompanyBenefitsEnabled =
-    companyBenefitItems.length > 0 &&
-    activeCompanyBenefitCount === companyBenefitItems.length;
 
   const totalNonOvertimeActive = useMemo(
-    () => items.reduce((sum, item) => (item.enabled ? sum + item.amount : sum), 0),
-    [items]
+    () =>
+      orderedRegularItems.reduce((sum, item) => sum + item.amount, 0) +
+      companyBenefitsTotal,
+    [orderedRegularItems, companyBenefitsTotal]
   );
+
+  const visibleActiveCount =
+    orderedRegularItems.length + activeCompanyBenefitItems.length;
 
   const showCompanyBenefitsDetail = isCompanyBenefitsOpen;
 
@@ -219,7 +259,6 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                     type="button"
                     onClick={() => {
                       onUpdateAmount(baseSalaryItem.id, workUmkEntry.amount);
-                      if (!baseSalaryItem.enabled) onToggleItem(baseSalaryItem.id);
                       onShowToast?.(
                         `${baseSalaryItem.name} disesuaikan dengan UMK ${workUmkEntry.region} (${formatIDR(workUmkEntry.amount)})`
                       );
@@ -244,7 +283,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
               Rincian Sumber Pendapatan
             </h3>
             <p className="text-xs sm:text-[13px] text-slate-500 tabular-nums">
-              {items.filter((i) => i.enabled).length} dari {items.length} aktif ·{' '}
+              {visibleActiveCount} komponen aktif ·{' '}
               <span className="font-mono text-sm sm:text-[15px] font-bold text-sky-700">
                 {formatIDR(totalNonOvertimeActive)}
               </span>
@@ -262,7 +301,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
         </div>
 
         {/* Daftar Sumber Pendapatan Susunan Vertikal Jelas */}
-        {items.length === 0 ? (
+        {visibleActiveCount === 0 ? (
           <div className="px-6 py-10 text-center">
             <p className="text-sm font-semibold text-slate-800">
               Belum ada sumber pendapatan yang dicatat
@@ -292,10 +331,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                 idx === fixedRegularItems.length &&
                 fixedRegularItems.length > 0 &&
                 variableRegularItems.length > 0;
-              const share =
-                item.enabled && totalBruto > 0
-                  ? (item.amount / totalBruto) * 100
-                  : 0;
+              const share = totalBruto > 0 ? (item.amount / totalBruto) * 100 : 0;
             const isEditing = editingItemId === item.id && !item.autoRule;
             const isBaseSalaryItem = item.category === 'gaji' && !item.autoRule;
             const isAllowanceItem = item.category === 'tunjangan' && !item.autoRule;
@@ -392,6 +428,84 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                             className="w-full h-11 pl-10 pr-3.5 text-right font-mono text-base font-bold tabular-nums bg-white border border-sky-600 ring-2 ring-sky-500/15 rounded-xl text-slate-900 focus:outline-none"
                           />
                         </div>
+
+                        {(/\bpkwt\b|kompensasi\s*kontrak|\bthr\b|tunjangan\s*hari\s*raya/i.test(
+                          item.name
+                        )) && (
+                          <div className="mt-2.5 p-3 rounded-xl bg-white border border-sky-200/80 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-sky-900">
+                                Hitung Otomatis per Bulan ({/\bpkwt\b|kompensasi\s*kontrak/i.test(item.name) ? 'Bonus PKWT' : 'THR'})
+                              </span>
+                              <div className="flex flex-wrap items-center gap-1">
+                                {(/\bpkwt\b|kompensasi\s*kontrak/i.test(item.name)
+                                  ? [3, 6, 12, 24]
+                                  : [3, 6, 9, 12]
+                                ).map((mo) => {
+                                  const activeMo = Number(editBonusMonthsInput.replace(',', '.')) || 0;
+                                  return (
+                                    <button
+                                      key={mo}
+                                      type="button"
+                                      onClick={() => {
+                                        setEditBonusMonthsInput(String(mo));
+                                        if (baseSalaryAmount > 0) {
+                                          onUpdateAmount(
+                                            item.id,
+                                            Math.round((mo / 12) * baseSalaryAmount)
+                                          );
+                                        }
+                                      }}
+                                      className={`px-2 py-0.5 text-[11px] font-mono font-medium rounded-md border transition-colors ${
+                                        activeMo === mo
+                                          ? 'bg-sky-600 text-white border-sky-600'
+                                          : 'text-sky-700 bg-sky-50 hover:bg-sky-100 border-sky-200/80'
+                                      }`}
+                                    >
+                                      {mo} bln
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="relative w-28">
+                                <input
+                                  type="text"
+                                  inputMode="decimal"
+                                  aria-label="Jumlah bulan perhitungan"
+                                  value={editBonusMonthsInput}
+                                  onChange={(e) => {
+                                    const normalized = e.target.value
+                                      .replace(/,/g, '.')
+                                      .replace(/[^0-9.]/g, '');
+                                    const isPkwt = /\bpkwt\b|kompensasi\s*kontrak/i.test(item.name);
+                                    const maxM = isPkwt ? 120 : 12;
+                                    const num = Math.min(maxM, Math.max(0, Number(normalized) || 0));
+                                    setEditBonusMonthsInput(normalized);
+                                    if (baseSalaryAmount > 0 && normalized !== '') {
+                                      onUpdateAmount(
+                                        item.id,
+                                        Math.round((num / 12) * baseSalaryAmount)
+                                      );
+                                    }
+                                  }}
+                                  placeholder="3"
+                                  className="w-full h-8.5 pl-2.5 pr-9 text-right font-mono text-xs font-semibold tabular-nums bg-sky-50/40 border border-sky-200 rounded-lg text-slate-900 focus:outline-none focus:border-sky-600"
+                                />
+                                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400 pointer-events-none">
+                                  bln
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-slate-500 tabular-nums">
+                                {baseSalaryAmount > 0
+                                  ? `(${editBonusMonthsInput || '0'}/12 × Gaji Pokok ${formatIDR(baseSalaryAmount)})`
+                                  : 'Isi Gaji Pokok terlebih dahulu untuk hitung otomatis'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -677,22 +791,11 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                     Bonus &amp; Tambahan Lainnya
                   </div>
                 )}
-                <div
-                  className={`px-4 sm:px-6 py-3.5 space-y-2.5 hover:bg-sky-50/25 transition-colors ${
-                    !item.enabled ? 'opacity-55 bg-sky-50/20' : ''
-                  }`}
-                >
-                {/* Baris Atas: Checkbox + Nama Lengkap & Keterangan (Tanpa Terpotong) */}
-                <div className="flex items-start gap-2">
-                  <CompactCheckbox
-                    checked={item.enabled}
-                    onChange={() => onToggleItem(item.id)}
-                    ariaLabel={`Aktifkan ${item.name}`}
-                    className="mt-1"
-                  />
-
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <div className="px-4 sm:px-6 py-3.5 space-y-2.5 hover:bg-sky-50/25 transition-colors">
+                {/* Baris Atas: Ikon + Nama Lengkap & Keterangan (Semua Aktif Tanpa Opsi Centang) */}
+                <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {renderIncomeItemIcon(item)}
                       <span className="text-sm sm:text-[15px] font-semibold text-slate-900 break-words leading-snug">
                         {item.name}
                       </span>
@@ -742,10 +845,9 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                       </div>
                     )}
                   </div>
-                </div>
 
                 {/* Baris Bawah (Susunan ke Bawah Rapi): Nominal Ketuk-untuk-Edit + Tombol Aksi */}
-                <div className="pl-5.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   {!item.autoRule ? (
                     <button
                       type="button"
@@ -776,7 +878,6 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                         onClick={() => {
                           if (workUmkEntry) {
                             onUpdateAmount(item.id, workUmkEntry.amount);
-                            if (!item.enabled) onToggleItem(item.id);
                             onShowToast?.(
                               `${item.name} diisi sesuai UMK ${workUmkEntry.region} (${formatIDR(workUmkEntry.amount)})`
                             );
@@ -822,109 +923,102 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
             );
           })}
 
-          {/* Grup Tunggal Tunjangan Perusahaan (BPJS) dengan Opsi Collapse/Expand */}
-          {companyBenefitItems.length > 0 && (
-            <div className={activeCompanyBenefitCount === 0 ? 'opacity-65 bg-sky-50/20' : ''}>
+          {/* Grup Tunggal Tunjangan Perusahaan (BPJS) Aktif Tanpa Opsi Centang */}
+          {activeCompanyBenefitItems.length > 0 && (
+            <div>
               <div className="px-4 sm:px-6 py-3.5 space-y-2.5 bg-sky-50/25">
-                <div className="flex items-start gap-2">
-                  <CompactCheckbox
-                    checked={allCompanyBenefitsEnabled}
-                    onChange={() => {
-                      const ids = companyBenefitItems.map((i) => i.id);
-                      if (onToggleGroup) {
-                        onToggleGroup(ids, !allCompanyBenefitsEnabled);
-                      } else if (companyBenefitItems[0]) {
-                        onToggleItem(companyBenefitItems[0].id);
-                      }
-                    }}
-                    ariaLabel="Aktifkan seluruh Tunjangan Perusahaan (BPJS)"
-                    className="mt-1"
-                  />
+                <button
+                  type="button"
+                  onClick={() => setIsCompanyBenefitsOpen((prev) => !prev)}
+                  aria-expanded={showCompanyBenefitsDetail}
+                  className="w-full min-w-0 text-left space-y-0.5"
+                >
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <Building2 className="w-4 h-4 text-sky-600 shrink-0" />
+                    <span className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-snug">
+                      Tunjangan Perusahaan (BPJS)
+                    </span>
+                    <span
+                      className="text-xs font-semibold"
+                      style={{ color: CATEGORY_COLORS.tunjangan_perusahaan }}
+                    >
+                      {CATEGORY_LABELS.tunjangan_perusahaan}
+                    </span>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsCompanyBenefitsOpen((prev) => !prev)}
-                    aria-expanded={showCompanyBenefitsDetail}
-                    className="min-w-0 flex-1 text-left space-y-0.5"
-                  >
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <Building2 className="w-4 h-4 text-sky-600 shrink-0" />
-                      <span className="text-sm sm:text-[15px] font-semibold text-slate-900 leading-snug">
-                        Tunjangan Perusahaan (BPJS)
-                      </span>
-                      <span
-                        className="text-xs font-semibold"
-                        style={{ color: CATEGORY_COLORS.tunjangan_perusahaan }}
-                      >
-                        {CATEGORY_LABELS.tunjangan_perusahaan}
-                      </span>
-                    </div>
+                  <p className="text-xs text-slate-500 leading-relaxed break-words tabular-nums">
+                    {activeCompanyBenefitItems.length} komponen aktif · Porsi{' '}
+                    {(totalBruto > 0
+                      ? (companyBenefitsTotal / totalBruto) * 100
+                      : 0
+                    )
+                      .toFixed(1)
+                      .replace('.', ',')}
+                    % bruto
+                  </p>
+                </button>
 
-                    <p className="text-xs text-slate-500 leading-relaxed break-words tabular-nums">
-                      {activeCompanyBenefitCount} dari {companyBenefitItems.length} komponen aktif · Porsi{' '}
-                      {(totalBruto > 0
-                        ? (companyBenefitsTotal / totalBruto) * 100
-                        : 0
-                      )
-                        .toFixed(1)
-                        .replace('.', ',')}
-                      % bruto
-                    </p>
-                  </button>
-                </div>
-
-                <div className="pl-5.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-base sm:text-lg font-bold text-slate-900 tabular-nums whitespace-nowrap">
                     {formatIDR(companyBenefitsTotal)}
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsCompanyBenefitsOpen((prev) => !prev)}
-                    aria-expanded={showCompanyBenefitsDetail}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-semibold text-sky-700 bg-white hover:bg-sky-50 border border-sky-200/80 rounded-lg transition-colors whitespace-nowrap"
-                  >
-                    <span>
-                      {showCompanyBenefitsDetail ? 'Tutup Detail' : 'Lihat Detail'}
-                    </span>
-                    <ChevronDown
-                      className={`w-4 h-4 transition-transform duration-200 ${
-                        showCompanyBenefitsDetail ? 'rotate-180' : ''
-                      }`}
-                    />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsCompanyBenefitsOpen((prev) => !prev)}
+                      aria-expanded={showCompanyBenefitsDetail}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 text-xs font-semibold text-sky-700 bg-white hover:bg-sky-50 border border-sky-200/80 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <span>
+                        {showCompanyBenefitsDetail ? 'Tutup Detail' : 'Lihat Detail'}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform duration-200 ${
+                          showCompanyBenefitsDetail ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ids = activeCompanyBenefitItems.map((i) => i.id);
+                        if (onToggleGroup) {
+                          onToggleGroup(ids, false);
+                        } else if (activeCompanyBenefitItems[0]) {
+                          onDeleteItem(activeCompanyBenefitItems[0].id);
+                        }
+                      }}
+                      aria-label="Hapus Tunjangan Perusahaan (BPJS)"
+                      title="Hapus Tunjangan Perusahaan (BPJS)"
+                      className="w-9 h-9 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
 
               {showCompanyBenefitsDetail && (
                 <div className="border-t border-sky-100 divide-y divide-sky-100/80 bg-white">
-                  {companyBenefitItems.map((item) => (
+                  {activeCompanyBenefitItems.map((item) => (
                     <div
                       key={item.id}
-                      className={`px-4 sm:px-6 pl-8 sm:pl-9 py-2.5 flex items-center justify-between gap-2.5 ${
-                        !item.enabled ? 'opacity-55' : ''
-                      }`}
+                      className="px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2.5"
                     >
-                      <div className="flex items-start gap-2 min-w-0 flex-1">
-                        <CompactCheckbox
-                          checked={item.enabled}
-                          onChange={() => onToggleItem(item.id)}
-                          ariaLabel={`Aktifkan ${item.name}`}
-                          className="mt-0.5"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs sm:text-[13px] font-semibold text-slate-800 leading-snug break-words">
-                            {item.name}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs sm:text-[13px] font-semibold text-slate-800 leading-snug break-words">
+                          {item.name}
+                        </p>
+                        {item.notes && (
+                          <p className="text-[11px] text-slate-500 mt-0.5 leading-snug break-words">
+                            {item.notes}
                           </p>
-                          {item.notes && (
-                            <p className="text-[11px] text-slate-500 mt-0.5 leading-snug break-words">
-                              {item.notes}
-                            </p>
-                          )}
-                        </div>
+                        )}
                       </div>
                       <span className="font-mono text-xs sm:text-sm font-bold text-slate-900 tabular-nums whitespace-nowrap shrink-0">
-                        {item.enabled ? formatIDR(item.amount) : formatIDR(0)}
+                        {formatIDR(item.amount)}
                       </span>
                     </div>
                   ))}
@@ -936,10 +1030,10 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
       )}
 
       {/* Subtotal Bawah */}
-      {items.length > 0 && (
+      {visibleActiveCount > 0 && (
         <div className="px-4 sm:px-6 py-3.5 bg-sky-50/40 border-t border-sky-100 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs sm:text-[13px] font-medium text-slate-600">
-            Subtotal ({items.filter((i) => i.enabled).length} aktif)
+            Subtotal ({visibleActiveCount} komponen aktif)
           </span>
           <div className="flex items-center gap-2.5 tabular-nums">
             <span className="font-mono text-xs text-slate-500">
