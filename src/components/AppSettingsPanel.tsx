@@ -2,8 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  BellRing,
   BookOpen,
   Calculator,
+  CalendarClock,
   CheckCircle2,
   ChevronDown,
   Compass,
@@ -17,13 +19,19 @@ import {
   Lock,
   RefreshCw,
   RotateCcw,
+  Send,
   Share2,
   Shield,
   Trash2,
   Unlink,
   UserRound,
 } from 'lucide-react';
-import { AppSettings, PTKPStatus, PayslipProfile } from '../types/income';
+import {
+  AppSettings,
+  PTKPStatus,
+  PayslipProfile,
+  ShiftCalendarConfig,
+} from '../types/income';
 import { PTKP_OPTIONS, formatIDR } from '../utils/formatters';
 import {
   LinkedAutoBackupFileInfo,
@@ -34,6 +42,13 @@ import {
   APP_CURRENT_VERSION,
   AppUpdateCheckResult,
 } from '../utils/appUpdateChecker';
+import {
+  NotificationPermissionState,
+  buildUpcomingReminderSchedule,
+  getNotificationPermissionStatus,
+  requestNotificationPermission,
+  showSystemNotification,
+} from '../utils/reminderNotifications';
 import { UMK_DATA_2026 } from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
 
@@ -72,12 +87,14 @@ interface AppSettingsPanelProps {
   onCheckForUpdate?: () => Promise<void> | void;
   onOpenUpdateModal?: () => void;
   dataSummary?: SettingsDataSummary;
+  shiftCalendar?: ShiftCalendarConfig;
 }
 
 type SettingsGroupId =
   | 'profile'
   | 'payroll'
   | 'display'
+  | 'notifications'
   | 'security'
   | 'backup'
   | 'app';
@@ -273,11 +290,13 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onCheckForUpdate,
   onOpenUpdateModal,
   dataSummary,
+  shiftCalendar,
 }) => {
   const [openGroups, setOpenGroups] = useState<Record<SettingsGroupId, boolean>>({
     profile: false,
     payroll: false,
     display: false,
+    notifications: false,
     security: false,
     backup: false,
     app: false,
@@ -293,8 +312,33 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     String(settings.payrollCutoffDay || 25)
   );
   const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [notifPermStatus, setNotifPermStatus] =
+    useState<NotificationPermissionState>('prompt');
+  const [isTestingNotif, setIsTestingNotif] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isNativeApp = isCapacitorNative();
+
+  useEffect(() => {
+    let active = true;
+    const refreshPerm = () => {
+      void getNotificationPermissionStatus().then((status) => {
+        if (active) setNotifPermStatus(status);
+      });
+    };
+    refreshPerm();
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshPerm();
+      }
+    };
+    window.addEventListener('focus', refreshPerm);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', refreshPerm);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     setPinDraft(settings.pinCode?.length === 6 ? settings.pinCode : '');
@@ -321,6 +365,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       profile: nextState,
       payroll: nextState,
       display: nextState,
+      notifications: nextState,
       security: nextState,
       backup: nextState,
       app: nextState,
@@ -491,6 +536,114 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     settings.compactHistoryNumbers ? 'Format Singkat' : 'Format Lengkap',
     settings.showTodayShiftBanner ? 'Banner Shift Aktif' : 'Banner Shift Nonaktif',
   ].join(' · ');
+
+  const activeNotifTypes: string[] = [];
+  if (settings.notifyHolidayOvertime !== false) activeNotifTypes.push('Libur Nasional');
+  if (settings.notifyWeekendOvertime !== false) activeNotifTypes.push('Akhir Pekan');
+  if (settings.notifyCutoffReminder !== false) {
+    activeNotifTypes.push(`Cut-Off H-${settings.cutoffReminderDaysBefore ?? 3}`);
+  }
+  const isFollowShiftReminder = settings.reminderTimeMode !== 'custom';
+  const reminderHourLabel = isFollowShiftReminder
+    ? 'Sesuai Jam Shift'
+    : `${String(settings.reminderTimeHour ?? 8).padStart(2, '0')}.00`;
+  const notificationsSummary = settings.notificationsEnabled
+    ? activeNotifTypes.length > 0
+      ? `Aktif (${reminderHourLabel}) · ${activeNotifTypes.join(', ')}`
+      : `Aktif (${reminderHourLabel}) · Pilih jenis pengingat`
+    : 'Nonaktif · Pengingat libur nasional, akhir pekan & cut-off';
+
+  const upcomingReminders = React.useMemo(() => {
+    if (!shiftCalendar) return [];
+    return buildUpcomingReminderSchedule(settings, shiftCalendar).slice(0, 4);
+  }, [settings, shiftCalendar]);
+
+  const handleToggleMasterNotifications = async (checked: boolean) => {
+    if (!checked) {
+      updateSetting('notificationsEnabled', false);
+      onShowToast('Notifikasi pengingat dinonaktifkan');
+      return;
+    }
+
+    const currentStatus = await getNotificationPermissionStatus();
+    let finalStatus: NotificationPermissionState = currentStatus;
+    if (currentStatus === 'prompt') {
+      finalStatus = await requestNotificationPermission();
+    }
+    setNotifPermStatus(finalStatus);
+
+    onChangeSettings({
+      ...settings,
+      notificationsEnabled: true,
+      notifyHolidayOvertime: settings.notifyHolidayOvertime ?? true,
+      notifyWeekendOvertime: settings.notifyWeekendOvertime ?? true,
+      notifyCutoffReminder: settings.notifyCutoffReminder ?? true,
+      cutoffReminderDaysBefore: settings.cutoffReminderDaysBefore ?? 3,
+      reminderTimeMode: settings.reminderTimeMode ?? 'follow_shift',
+      reminderTimeHour: settings.reminderTimeHour ?? 8,
+    });
+
+    if (finalStatus === 'granted') {
+      onShowToast('Notifikasi pengingat aktif');
+    } else if (finalStatus === 'denied') {
+      onShowToast(
+        'Pengingat aktif dalam mode aplikasi (izin notifikasi sistem browser belum aktif)'
+      );
+    } else {
+      onShowToast('Pengingat jadwal diaktifkan di dalam aplikasi');
+    }
+  };
+
+  const handleRequestPermissionOnly = async () => {
+    const status = await requestNotificationPermission();
+    setNotifPermStatus(status);
+    if (status === 'granted') {
+      onChangeSettings({
+        ...settings,
+        notificationsEnabled: true,
+        notifyHolidayOvertime: settings.notifyHolidayOvertime ?? true,
+        notifyWeekendOvertime: settings.notifyWeekendOvertime ?? true,
+        notifyCutoffReminder: settings.notifyCutoffReminder ?? true,
+        cutoffReminderDaysBefore: settings.cutoffReminderDaysBefore ?? 3,
+        reminderTimeMode: settings.reminderTimeMode ?? 'follow_shift',
+        reminderTimeHour: settings.reminderTimeHour ?? 8,
+      });
+      onShowToast('Izin notifikasi disetujui dan pengingat diaktifkan');
+    } else if (status === 'denied') {
+      onShowToast('Izin sistem ditolak — aktifkan izin notifikasi di setelan HP atau browser Anda.');
+    } else if (status === 'unsupported') {
+      onShowToast('Browser ini menggunakan mode pengingat langsung di dalam aplikasi.');
+    }
+  };
+
+  const handleSendTestNotification = async () => {
+    setIsTestingNotif(true);
+    try {
+      let status: NotificationPermissionState = await getNotificationPermissionStatus();
+      if (status === 'prompt') {
+        status = await requestNotificationPermission();
+      }
+      setNotifPermStatus(status);
+
+      if (status === 'granted') {
+        const shown = await showSystemNotification(
+          'Tes Pengingat Kalkulator GajiKu',
+          'Pengingat lembur libur nasional, akhir pekan, dan batas cut-off siap bekerja di perangkat Anda.',
+          'lembur'
+        );
+        if (shown) {
+          onShowToast('Tes notifikasi sistem berhasil dikirim ke perangkat Anda');
+          return;
+        }
+      }
+
+      onShowToast(
+        'Tes pengingat aktif: Pengingat Libur Nasional, Akhir Pekan & Cut-Off siap tampil di dalam aplikasi'
+      );
+    } finally {
+      setIsTestingNotif(false);
+    }
+  };
 
   const hasSavedPin = settings.pinCode.length === 6;
   const securitySummaryParts: string[] = [];
@@ -888,6 +1041,234 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               checked={settings.showTodayShiftBanner}
               onChange={(val) => updateSetting('showTodayShiftBanner', val)}
             />
+          </div>
+        </AccordionGroup>
+
+        {/* 4. Notifikasi & Pengingat */}
+        <AccordionGroup
+          id="notifications"
+          title="Notifikasi & Pengingat"
+          summary={notificationsSummary}
+          summaryHighlight={Boolean(settings.notificationsEnabled)}
+          icon={<BellRing className="w-4.5 h-4.5" />}
+          isOpen={openGroups.notifications}
+          onToggle={toggleGroup}
+        >
+          <div className="space-y-4">
+            {/* Status Izin Perangkat */}
+            <div className="p-3.5 bg-sky-50/70 border border-sky-200/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      notifPermStatus === 'granted'
+                        ? 'bg-emerald-500'
+                        : notifPermStatus === 'denied' || notifPermStatus === 'unsupported'
+                        ? 'bg-rose-500'
+                        : 'bg-amber-500'
+                    }`}
+                  />
+                  <span>
+                    {notifPermStatus === 'granted'
+                      ? 'Izin notifikasi perangkat sudah aktif'
+                      : notifPermStatus === 'denied'
+                      ? 'Izin notifikasi sistem belum aktif — pengingat tampil di aplikasi'
+                      : notifPermStatus === 'unsupported'
+                      ? 'Mode pengingat di dalam aplikasi aktif'
+                      : 'Izin notifikasi perangkat belum diaktifkan'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  {isNativeApp
+                    ? 'Pengingat dijadwalkan langsung di sistem Android agar tetap muncul tepat waktu meskipun aplikasi ditutup.'
+                    : 'Di web/PWA, pengingat muncul saat aplikasi dibuka pada hari pengingat. Untuk jadwal latar belakang penuh, gunakan aplikasi APK Android.'}
+                </p>
+              </div>
+
+              {(notifPermStatus === 'prompt' || (isNativeApp && notifPermStatus === 'denied')) && (
+                <button
+                  type="button"
+                  onClick={() => void handleRequestPermissionOnly()}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Bell className="w-3.5 h-3.5 shrink-0" />
+                  <span>Izinkan Notifikasi</span>
+                </button>
+              )}
+            </div>
+
+            <div className="-my-2 divide-y divide-sky-100">
+              <ToggleRow
+                id="set-notif-master"
+                title="Aktifkan Pengingat Push Notifikasi"
+                description="Menyalakan pengingat otomatis untuk jadwal lembur hari libur nasional, akhir pekan, dan batas cut-off gaji."
+                checked={Boolean(settings.notificationsEnabled)}
+                onChange={(val) => void handleToggleMasterNotifications(val)}
+              />
+
+              <ToggleRow
+                id="set-notif-holiday"
+                title="Pengingat Lembur Libur Nasional"
+                description="Mengingatkan pada tanggal merah libur nasional agar Anda tidak lupa menginput jam lembur OT Holiday jika masuk kerja."
+                checked={settings.notifyHolidayOvertime !== false}
+                disabled={!settings.notificationsEnabled}
+                onChange={(val) => updateSetting('notifyHolidayOvertime', val)}
+              />
+
+              <ToggleRow
+                id="set-notif-weekend"
+                title="Pengingat Lembur Akhir Pekan"
+                description="Mengingatkan setiap hari Sabtu & Minggu untuk mengisi data lembur akhir pekan atau jadwal longshift."
+                checked={settings.notifyWeekendOvertime !== false}
+                disabled={!settings.notificationsEnabled}
+                onChange={(val) => updateSetting('notifyWeekendOvertime', val)}
+              />
+
+              <ToggleRow
+                id="set-notif-cutoff"
+                title="Pengingat Mendekati Tanggal Cut-Off"
+                description="Mengingatkan menjelang akhir periode gaji sesuai tanggal cut-off Anda agar segera melengkapi seluruh data bulan tersebut."
+                checked={settings.notifyCutoffReminder !== false}
+                disabled={!settings.notificationsEnabled}
+                onChange={(val) => updateSetting('notifyCutoffReminder', val)}
+              />
+            </div>
+
+            {/* Waktu Kirim & Jarak Hari Cut-Off */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-sky-100">
+              <div>
+                <label
+                  htmlFor="set-notif-hour"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
+                  Jam Kirim Pengingat
+                </label>
+                <ThemedSelect
+                  id="set-notif-hour"
+                  popupTitle="Pilih Jam Kirim Notifikasi"
+                  ariaLabel="Jam kirim pengingat"
+                  value={
+                    settings.reminderTimeMode === 'custom'
+                      ? String(settings.reminderTimeHour ?? 8)
+                      : 'auto_shift'
+                  }
+                  onChange={(val) => {
+                    if (val === 'auto_shift') {
+                      onChangeSettings({
+                        ...settings,
+                        reminderTimeMode: 'follow_shift',
+                      });
+                      return;
+                    }
+                    const nextHour = Number(val);
+                    onChangeSettings({
+                      ...settings,
+                      reminderTimeMode: 'custom',
+                      reminderTimeHour: Number.isFinite(nextHour)
+                        ? nextHour
+                        : 8,
+                    });
+                  }}
+                  options={[
+                    {
+                      value: 'auto_shift',
+                      label: 'Otomatis Sesuai Jadwal Shift (Disarankan)',
+                    },
+                    { value: '6', label: '06.00 Pagi (Tetap)' },
+                    { value: '7', label: '07.00 Pagi (Tetap)' },
+                    { value: '8', label: '08.00 Pagi (Tetap)' },
+                    { value: '12', label: '12.00 Siang (Tetap)' },
+                    { value: '14', label: '14.00 Siang (Tetap)' },
+                    { value: '18', label: '18.00 Sore (Tetap)' },
+                    { value: '20', label: '20.00 Malam (Tetap)' },
+                    { value: '22', label: '22.00 Malam (Tetap)' },
+                  ]}
+                  className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                />
+                <p className="mt-1 text-[11px] text-slate-500 leading-relaxed">
+                  {isFollowShiftReminder
+                    ? `Shift 1 & LS1: 06.00 · Shift 2: 14.00 · LS2: 18.00 · Shift 3: 22.00 · Libur: ${String(settings.reminderTimeHour ?? 8).padStart(2, '0')}.00`
+                    : `Menggunakan jam tetap ${String(settings.reminderTimeHour ?? 8).padStart(2, '0')}.00 setiap hari pengingat.`}
+                </p>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="set-notif-cutoff-days"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
+                  Mulai Ingatkan Sebelum Cut-Off
+                </label>
+                <ThemedSelect
+                  id="set-notif-cutoff-days"
+                  popupTitle="Jarak Pengingat Cut-Off"
+                  ariaLabel="Mulai ingatkan sebelum cut-off"
+                  value={String(settings.cutoffReminderDaysBefore ?? 3)}
+                  onChange={(val) => {
+                    const num = Number(val);
+                    const days: 1 | 2 | 3 | 5 =
+                      num === 1 || num === 2 || num === 3 || num === 5
+                        ? num
+                        : 3;
+                    updateSetting('cutoffReminderDaysBefore', days);
+                  }}
+                  options={[
+                    { value: '1', label: 'H-1 (1 hari sebelum cut-off)' },
+                    { value: '2', label: 'H-2 (2 hari sebelum cut-off)' },
+                    { value: '3', label: 'H-3 (3 hari sebelum cut-off)' },
+                    { value: '5', label: 'H-5 (5 hari sebelum cut-off)' },
+                  ]}
+                  className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Juga mengirim pengingat final tepat pada hari penutupan periode.
+                </p>
+              </div>
+            </div>
+
+            {/* Pratinjau Jadwal Pengingat Terdekat & Tombol Tes */}
+            <div className="pt-4 border-t border-sky-100 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                  <CalendarClock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span>Jadwal Pengingat Terdekat</span>
+                </p>
+
+                <button
+                  type="button"
+                  disabled={isTestingNotif}
+                  onClick={() => void handleSendTestNotification()}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 disabled:opacity-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span>{isTestingNotif ? 'Mengirim...' : 'Kirim Tes Notifikasi'}</span>
+                </button>
+              </div>
+
+              {upcomingReminders.length > 0 ? (
+                <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl bg-slate-50/50 overflow-hidden">
+                  {upcomingReminders.map((item) => (
+                    <div
+                      key={item.id}
+                      className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-800 truncate">
+                          {item.title}
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-mono font-medium text-sky-700 tabular-nums whitespace-nowrap shrink-0">
+                        {item.previewDateLabel}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Tidak ada jadwal pengingat aktif dalam 45 hari ke depan.
+                </p>
+              )}
+            </div>
           </div>
         </AccordionGroup>
 

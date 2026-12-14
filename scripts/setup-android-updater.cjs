@@ -674,11 +674,444 @@ public class DeviceStoragePlugin extends Plugin {
 }
 `;
 
+const reminderHelperJava = `package ${appPackage};
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+public final class ReminderNotificationHelper {
+    public static final String CHANNEL_ID = "kalkulator_gajiku_reminders";
+    public static final String EXTRA_ID = "reminderId";
+    public static final String EXTRA_TITLE = "reminderTitle";
+    public static final String EXTRA_BODY = "reminderBody";
+    public static final String EXTRA_TAB = "reminderTargetTab";
+    private static final String PREFS_NAME = "kalkulator_gajiku_reminders_prefs";
+    private static final String KEY_SCHEDULE_JSON = "scheduled_reminders_json";
+
+    private ReminderNotificationHelper() {}
+
+    public static void ensureChannel(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            if (manager == null) return;
+            NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
+            if (existing == null) {
+                NotificationChannel channel = new NotificationChannel(
+                        CHANNEL_ID,
+                        "Pengingat Gaji & Lembur",
+                        NotificationManager.IMPORTANCE_HIGH
+                );
+                channel.setDescription("Pengingat lembur hari libur nasional, akhir pekan, dan batas cut-off gaji.");
+                channel.enableLights(true);
+                channel.setLightColor(Color.parseColor("#0284C7"));
+                channel.enableVibration(true);
+                manager.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    public static boolean showNotification(
+            Context context,
+            int notificationId,
+            String title,
+            String body,
+            String targetTab
+    ) {
+        ensureChannel(context);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+
+        Intent launchIntent = new Intent(context, MainActivity.class);
+        launchIntent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_SINGLE_TOP
+        );
+        if (targetTab != null && !targetTab.isEmpty()) {
+            launchIntent.putExtra(EXTRA_TAB, targetTab);
+        }
+
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                context,
+                notificationId,
+                launchIntent,
+                piFlags
+        );
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_reminder)
+                .setColor(Color.parseColor("#0284C7"))
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setAutoCancel(true)
+                .setContentIntent(contentIntent);
+
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build());
+            return true;
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
+    public static int scheduleReminders(Context context, JSONArray reminders) {
+        cancelAllStoredAlarms(context);
+
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(KEY_SCHEDULE_JSON, reminders.toString()).apply();
+
+        return applyAlarmSchedule(context, reminders);
+    }
+
+    public static void rescheduleFromStorage(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(KEY_SCHEDULE_JSON, "");
+        if (raw == null || raw.isEmpty()) return;
+        try {
+            JSONArray array = new JSONArray(raw);
+            applyAlarmSchedule(context, array);
+        } catch (Exception ignored) {}
+    }
+
+    public static void cancelAllReminders(Context context) {
+        cancelAllStoredAlarms(context);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().remove(KEY_SCHEDULE_JSON).apply();
+    }
+
+    private static void cancelAllStoredAlarms(Context context) {
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(KEY_SCHEDULE_JSON, "");
+        if (raw == null || raw.isEmpty()) return;
+
+        try {
+            JSONArray prev = new JSONArray(raw);
+            int flags = PendingIntent.FLAG_NO_CREATE;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            for (int i = 0; i < prev.length(); i++) {
+                JSONObject obj = prev.optJSONObject(i);
+                if (obj == null) continue;
+                int id = obj.optInt("id", 0);
+                if (id == 0) continue;
+                Intent intent = new Intent(context, ReminderReceiver.class);
+                PendingIntent existing = PendingIntent.getBroadcast(context, id, intent, flags);
+                if (existing != null) {
+                    alarmManager.cancel(existing);
+                    existing.cancel();
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static int applyAlarmSchedule(Context context, JSONArray reminders) {
+        AlarmManager alarmManager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (alarmManager == null) return 0;
+
+        ensureChannel(context);
+        long nowMs = System.currentTimeMillis();
+        int scheduledCount = 0;
+
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+
+        for (int i = 0; i < reminders.length(); i++) {
+            JSONObject item = reminders.optJSONObject(i);
+            if (item == null) continue;
+
+            int id = item.optInt("id", 0);
+            long triggerAtMs = item.optLong("triggerAtMs", 0L);
+            String title = item.optString("title", "Kalkulator GajiKu");
+            String body = item.optString("body", "");
+            String targetTab = item.optString("targetTab", "ringkasan");
+
+            if (id == 0 || triggerAtMs <= nowMs) {
+                continue;
+            }
+
+            Intent intent = new Intent(context, ReminderReceiver.class);
+            intent.putExtra(EXTRA_ID, id);
+            intent.putExtra(EXTRA_TITLE, title);
+            intent.putExtra(EXTRA_BODY, body);
+            intent.putExtra(EXTRA_TAB, targetTab);
+
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(context, id, intent, flags);
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent);
+            } else {
+                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent);
+            }
+            scheduledCount++;
+        }
+
+        return scheduledCount;
+    }
+}
+`;
+
+const reminderReceiverJava = `package ${appPackage};
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+public class ReminderReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null) return;
+        int id = intent.getIntExtra(ReminderNotificationHelper.EXTRA_ID, 1001);
+        String title = intent.getStringExtra(ReminderNotificationHelper.EXTRA_TITLE);
+        String body = intent.getStringExtra(ReminderNotificationHelper.EXTRA_BODY);
+        String targetTab = intent.getStringExtra(ReminderNotificationHelper.EXTRA_TAB);
+
+        if (title == null || title.isEmpty()) {
+            title = "Pengingat Kalkulator GajiKu";
+        }
+        if (body == null) {
+            body = "";
+        }
+
+        ReminderNotificationHelper.showNotification(context, id, title, body, targetTab);
+    }
+}
+`;
+
+const reminderBootReceiverJava = `package ${appPackage};
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+public class ReminderBootReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            ReminderNotificationHelper.rescheduleFromStorage(context);
+        }
+    }
+}
+`;
+
+const reminderPluginJava = `package ${appPackage};
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import org.json.JSONArray;
+
+@CapacitorPlugin(
+    name = "ReminderNotifications",
+    permissions = {
+        @Permission(
+            alias = "notifications",
+            strings = { Manifest.permission.POST_NOTIFICATIONS }
+        )
+    }
+)
+public class ReminderNotificationsPlugin extends Plugin {
+
+    @Override
+    public void load() {
+        ReminderNotificationHelper.ensureChannel(getContext());
+        super.load();
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        if (intent == null) return;
+        String targetTab = intent.getStringExtra(ReminderNotificationHelper.EXTRA_TAB);
+        if (targetTab != null && !targetTab.isEmpty()) {
+            intent.removeExtra(ReminderNotificationHelper.EXTRA_TAB);
+            JSObject payload = new JSObject();
+            payload.put("targetTab", targetTab);
+            notifyListeners("notificationOpened", payload);
+        }
+    }
+
+    @PluginMethod
+    public void checkPermission(PluginCall call) {
+        resolvePermissionStatus(call);
+    }
+
+    @PluginMethod
+    public void requestPermission(PluginCall call) {
+        Context context = getContext();
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            resolvePermissionStatus(call);
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            resolvePermissionStatus(call);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationsPermsCallback");
+    }
+
+    @PermissionCallback
+    public void notificationsPermsCallback(PluginCall call) {
+        resolvePermissionStatus(call);
+    }
+
+    @PluginMethod
+    public void scheduleReminders(PluginCall call) {
+        JSArray rawArray = call.getArray("reminders", new JSArray());
+        JSONArray reminders = rawArray != null ? rawArray : new JSONArray();
+        int count = ReminderNotificationHelper.scheduleReminders(getContext(), reminders);
+        JSObject res = new JSObject();
+        res.put("scheduledCount", count);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void cancelAllReminders(PluginCall call) {
+        ReminderNotificationHelper.cancelAllReminders(getContext());
+        JSObject res = new JSObject();
+        res.put("cancelled", true);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void showTestNotification(PluginCall call) {
+        String title = call.getString("title", "Tes Pengingat Kalkulator GajiKu");
+        String body = call.getString(
+                "body",
+                "Notifikasi pengingat lembur dan tanggal cut-off sudah aktif di perangkat Anda."
+        );
+        String targetTab = call.getString("targetTab", "ringkasan");
+        boolean shown = ReminderNotificationHelper.showNotification(
+                getContext(),
+                (int) (System.currentTimeMillis() % 100000) + 9000,
+                title,
+                body,
+                targetTab
+        );
+        JSObject res = new JSObject();
+        res.put("shown", shown);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void consumePendingNavigation(PluginCall call) {
+        JSObject res = new JSObject();
+        Activity activity = getActivity();
+        if (activity != null && activity.getIntent() != null) {
+            Intent intent = activity.getIntent();
+            String targetTab = intent.getStringExtra(ReminderNotificationHelper.EXTRA_TAB);
+            if (targetTab != null && !targetTab.isEmpty()) {
+                res.put("targetTab", targetTab);
+                intent.removeExtra(ReminderNotificationHelper.EXTRA_TAB);
+            }
+        }
+        call.resolve(res);
+    }
+
+    private void resolvePermissionStatus(PluginCall call) {
+        Context context = getContext();
+        boolean systemEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled();
+        boolean granted;
+        String status;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            boolean runtimeGranted =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                            == PackageManager.PERMISSION_GRANTED;
+            granted = runtimeGranted && systemEnabled;
+            if (granted) {
+                status = "granted";
+            } else if (!runtimeGranted && getPermissionState("notifications") == PermissionState.PROMPT) {
+                status = "prompt";
+            } else {
+                status = "denied";
+            }
+        } else {
+            granted = systemEnabled;
+            status = granted ? "granted" : "denied";
+        }
+
+        JSObject res = new JSObject();
+        res.put("granted", granted);
+        res.put("status", status);
+        call.resolve(res);
+    }
+}
+`;
+
 fs.writeFileSync(path.join(javaDir, 'InAppUpdaterPlugin.java'), pluginJava, 'utf8');
 console.log('Wrote InAppUpdaterPlugin.java');
 
 fs.writeFileSync(path.join(javaDir, 'DeviceStoragePlugin.java'), deviceStorageJava, 'utf8');
 console.log('Wrote DeviceStoragePlugin.java');
+
+fs.writeFileSync(path.join(javaDir, 'ReminderNotificationHelper.java'), reminderHelperJava, 'utf8');
+fs.writeFileSync(path.join(javaDir, 'ReminderReceiver.java'), reminderReceiverJava, 'utf8');
+fs.writeFileSync(path.join(javaDir, 'ReminderBootReceiver.java'), reminderBootReceiverJava, 'utf8');
+fs.writeFileSync(path.join(javaDir, 'ReminderNotificationsPlugin.java'), reminderPluginJava, 'utf8');
+console.log('Wrote ReminderNotificationsPlugin & receivers');
+
+const drawableDir = path.join('android', 'app', 'src', 'main', 'res', 'drawable');
+fs.mkdirSync(drawableDir, { recursive: true });
+const notificationIconXml = `<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z" />
+</vector>
+`;
+fs.writeFileSync(path.join(drawableDir, 'ic_notification_reminder.xml'), notificationIconXml, 'utf8');
+console.log('Wrote ic_notification_reminder.xml');
 
 const mainActivityPath = path.join(javaDir, 'MainActivity.java');
 const mainActivityJava = `package ${appPackage};
@@ -691,12 +1124,13 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(InAppUpdaterPlugin.class);
         registerPlugin(DeviceStoragePlugin.class);
+        registerPlugin(ReminderNotificationsPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
 `;
 fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
-console.log('Updated MainActivity.java to register InAppUpdaterPlugin & DeviceStoragePlugin');
+console.log('Updated MainActivity.java to register InAppUpdaterPlugin, DeviceStoragePlugin & ReminderNotificationsPlugin');
 
 const manifestPath = path.join('android', 'app', 'src', 'main', 'AndroidManifest.xml');
 if (fs.existsSync(manifestPath)) {
@@ -716,9 +1150,41 @@ if (fs.existsSync(manifestPath)) {
     );
     changed = true;
   }
+  if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
+    manifest = manifest.replace(
+      '<application',
+      '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n\n    <application'
+    );
+    changed = true;
+  }
+  if (!manifest.includes('android.permission.RECEIVE_BOOT_COMPLETED')) {
+    manifest = manifest.replace(
+      '<application',
+      '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n\n    <application'
+    );
+    changed = true;
+  }
+  if (!manifest.includes('ReminderReceiver')) {
+    manifest = manifest.replace(
+      '</application>',
+      `        <receiver
+            android:name=".ReminderReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".ReminderBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>`
+    );
+    changed = true;
+  }
   if (changed) {
     fs.writeFileSync(manifestPath, manifest, 'utf8');
-    console.log('Updated permissions in AndroidManifest.xml');
+    console.log('Updated permissions and receivers in AndroidManifest.xml');
   }
 }
 

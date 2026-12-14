@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import {
   AppTab,
-  HrComparisonHistoryRecord,
   MonthlySnapshot,
   PayslipProfile,
 } from '../types/income';
@@ -30,7 +29,6 @@ interface HistoryViewProps {
   snapshots: MonthlySnapshot[];
   currentSnapshot: MonthlySnapshot;
   payslipProfile: PayslipProfile;
-  hrComparisonsByMonth?: Record<string, HrComparisonHistoryRecord>;
   payrollCutoffDay?: number;
   focusMonthKey?: string | null;
   compactNumbers?: boolean;
@@ -46,15 +44,6 @@ interface HistoryViewProps {
   onRequestRestoreBackup: (rawData: unknown, fileName: string) => void;
   onDownloadedPDF: (label: string) => void;
   onSharedImage?: (label: string, mode: 'shared' | 'downloaded') => void;
-  onOpenComparison?: (monthKey: string) => void;
-  onExportComparisonPDF?: (
-    record: HrComparisonHistoryRecord,
-    snapshot: MonthlySnapshot
-  ) => void;
-  onShareComparisonImage?: (
-    record: HrComparisonHistoryRecord,
-    snapshot: MonthlySnapshot
-  ) => Promise<void> | void;
   onNavigateTab?: (tab: AppTab, targetElementId?: string) => void;
   isDemoMode?: boolean;
   onLoadDemoSample?: () => void;
@@ -79,7 +68,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   snapshots,
   currentSnapshot,
   payslipProfile,
-  hrComparisonsByMonth = {},
   payrollCutoffDay = 1,
   focusMonthKey,
   compactNumbers = false,
@@ -95,9 +83,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onRequestRestoreBackup,
   onDownloadedPDF,
   onSharedImage,
-  onOpenComparison,
-  onExportComparisonPDF,
-  onShareComparisonImage,
   onNavigateTab,
   isDemoMode = false,
   onLoadDemoSample,
@@ -323,7 +308,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             workflowCompletion ?? {
               hasBaseSalary: currentSnapshot.bruto > 0,
               hasOvertime: currentSnapshot.overtimeTotal > 0,
-              hasHrComparison: Object.keys(hrComparisonsByMonth).length > 0,
+              hasHrComparison: false,
               hasHistorySnapshots: false,
             }
           }
@@ -446,19 +431,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         desktopSelectedEntry &&
                         getEntryKey(desktopSelectedEntry) === entryKey;
 
-                      const hrRec = hrComparisonsByMonth[snapshot.monthKey];
-                      const hrMatched =
-                        hrRec &&
-                        hrRec.nettoDiff === 0 &&
-                        hrRec.discrepancyCount === 0;
-                      const hrDiffStr = hrRec
-                        ? hrRec.nettoDiff === 0
-                          ? `${hrRec.discrepancyCount} komponen beda`
-                          : `${hrRec.nettoDiff > 0 ? '+' : '-'}${formatCompactIDR(
-                              Math.abs(hrRec.nettoDiff)
-                            )}`
-                        : '';
-
                       return (
                         <button
                           key={entryKey}
@@ -503,22 +475,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                                   : snapshot.isAutoSaved
                                   ? ' · Auto cutoff'
                                   : ''}
-                                {hrRec && (
-                                  <span
-                                    className={`font-semibold ${
-                                      hrMatched
-                                        ? 'text-emerald-700'
-                                        : hrRec.nettoDiff < 0
-                                        ? 'text-rose-600'
-                                        : 'text-sky-700'
-                                    }`}
-                                  >
-                                    {' · '}
-                                    {hrMatched
-                                      ? 'Slip HR: Cocok'
-                                      : `Slip HR: Selisih ${hrDiffStr}`}
-                                  </span>
-                                )}
                               </p>
                             </div>
                           </div>
@@ -624,12 +580,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     snapshot={desktopSelectedEntry.snapshot}
                     isUnsavedActive={desktopSelectedEntry.isUnsavedActive}
                     payslipProfile={payslipProfile}
-                    hrComparison={
-                      hrComparisonsByMonth[desktopSelectedEntry.snapshot.monthKey]
-                    }
-                    onOpenComparison={onOpenComparison}
-                    onExportComparisonPDF={onExportComparisonPDF}
-                    onShareComparisonImage={onShareComparisonImage}
                     onDownloadedPDF={onDownloadedPDF}
                     onSharedImage={onSharedImage}
                     onEdit={() =>
@@ -806,14 +756,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         snapshot={isDetailLocked ? null : modalEntry?.snapshot ?? null}
         isUnsavedActive={modalEntry?.isUnsavedActive}
         payslipProfile={payslipProfile}
-        hrComparison={
-          modalEntry
-            ? hrComparisonsByMonth[modalEntry.snapshot.monthKey]
-            : undefined
-        }
-        onOpenComparison={onOpenComparison}
-        onExportComparisonPDF={onExportComparisonPDF}
-        onShareComparisonImage={onShareComparisonImage}
         onClose={() => setModalEntry(null)}
         onEdit={
           modalEntry

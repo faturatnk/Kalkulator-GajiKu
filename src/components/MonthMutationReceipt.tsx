@@ -6,12 +6,10 @@ import {
   FileDown,
   Image,
   Pencil,
-  Scale,
   Share2,
   Trash2,
 } from 'lucide-react';
 import {
-  HrComparisonHistoryRecord,
   IncomeCategory,
   MonthlySnapshot,
   PayslipProfile,
@@ -44,16 +42,6 @@ interface MonthMutationReceiptProps {
   snapshot: MonthlySnapshot;
   isUnsavedActive?: boolean;
   payslipProfile: PayslipProfile;
-  hrComparison?: HrComparisonHistoryRecord;
-  onOpenComparison?: (monthKey: string) => void;
-  onExportComparisonPDF?: (
-    record: HrComparisonHistoryRecord,
-    snapshot: MonthlySnapshot
-  ) => void;
-  onShareComparisonImage?: (
-    record: HrComparisonHistoryRecord,
-    snapshot: MonthlySnapshot
-  ) => Promise<void> | void;
   onDownloadedPDF: (label: string) => void;
   onSharedImage?: (label: string, mode: 'shared' | 'downloaded') => void;
   onEdit?: () => void;
@@ -65,10 +53,6 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
   snapshot,
   isUnsavedActive = false,
   payslipProfile,
-  hrComparison,
-  onOpenComparison,
-  onExportComparisonPDF,
-  onShareComparisonImage,
   onDownloadedPDF,
   onSharedImage,
   onEdit,
@@ -77,7 +61,6 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
 }) => {
   const [showOvertimeTable, setShowOvertimeTable] = useState(false);
   const [isSharingImage, setIsSharingImage] = useState(false);
-  const [isSharingCompImage, setIsSharingCompImage] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const hasItemizedData =
@@ -338,107 +321,6 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
             {formatIDR(snapshot.netto)}
           </span>
         </div>
-
-        {/* Status Rekonsiliasi Slip HR Per Bulan (jika pernah dibandingkan) */}
-        {hrComparison && (() => {
-          const isMatched =
-            hrComparison.nettoDiff === 0 && hrComparison.discrepancyCount === 0;
-          const isNegative = hrComparison.nettoDiff < 0;
-          const signedDiffStr =
-            hrComparison.nettoDiff === 0
-              ? formatIDR(0)
-              : `${hrComparison.nettoDiff > 0 ? '+' : '-'}${formatIDR(
-                  Math.abs(hrComparison.nettoDiff)
-                )}`;
-
-          return (
-            <div
-              className={`px-3.5 py-3 rounded-xl border space-y-2.5 ${
-                isMatched
-                  ? 'bg-emerald-50/60 border-emerald-200/80'
-                  : isNegative
-                  ? 'bg-rose-50/60 border-rose-200/80'
-                  : 'bg-sky-50/60 border-sky-200/80'
-              }`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-slate-900">
-                    Rekonsiliasi Slip HR ·{' '}
-                    <span
-                      className={
-                        isMatched
-                          ? 'text-emerald-700'
-                          : isNegative
-                          ? 'text-rose-700'
-                          : 'text-sky-700'
-                      }
-                    >
-                      {isMatched
-                        ? 'Cocok 100%'
-                        : hrComparison.nettoDiff === 0
-                        ? `${hrComparison.discrepancyCount} komponen selisih`
-                        : `Selisih ${signedDiffStr}`}
-                    </span>
-                  </p>
-                  <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                    {hrComparison.hrData.fileName} · HR Netto{' '}
-                    <span className="font-mono font-semibold text-slate-800 tabular-nums">
-                      {formatIDR(hrComparison.hrNetto)}
-                    </span>
-                  </p>
-                </div>
-
-                {onOpenComparison && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenComparison(snapshot.monthKey)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11.5px] font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Scale className="w-3 h-3 text-sky-600" />
-                    <span>Buka Bandingkan</span>
-                  </button>
-                )}
-              </div>
-
-              {(onExportComparisonPDF || onShareComparisonImage) && (
-                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/60">
-                  {onExportComparisonPDF && (
-                    <button
-                      type="button"
-                      onClick={() => onExportComparisonPDF(hrComparison, snapshot)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] font-semibold text-sky-900 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      <FileDown className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>Laporan Selisih PDF</span>
-                    </button>
-                  )}
-                  {onShareComparisonImage && (
-                    <button
-                      type="button"
-                      disabled={isSharingCompImage}
-                      onClick={async () => {
-                        if (isSharingCompImage) return;
-                        setIsSharingCompImage(true);
-                        try {
-                          await onShareComparisonImage(hrComparison, snapshot);
-                        } finally {
-                          setIsSharingCompImage(false);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11.5px] font-semibold text-sky-900 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
-                    >
-                      <Share2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>
-                        {isSharingCompImage ? 'Membuat...' : 'Gambar Selisih'}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })()}
       </div>
 
       {/* Aksi Resi Inline (Desktop Split Panel) */}

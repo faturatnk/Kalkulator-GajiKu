@@ -198,6 +198,13 @@ export interface AppSettings {
   backupReminderBaselineAt?: string;
   autoCheckUpdates?: boolean;
   skippedUpdateKey?: string;
+  notificationsEnabled?: boolean;
+  notifyHolidayOvertime?: boolean;
+  notifyWeekendOvertime?: boolean;
+  notifyCutoffReminder?: boolean;
+  cutoffReminderDaysBefore?: 1 | 2 | 3 | 5;
+  reminderTimeMode?: 'follow_shift' | 'custom';
+  reminderTimeHour?: number;
 }
 
 export type ComparisonBucketKey =

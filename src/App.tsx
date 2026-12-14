@@ -12,6 +12,7 @@ import {
   Lock,
   Menu,
   Pencil,
+  Plus,
   Receipt,
   RotateCcw,
   Scale,
@@ -73,7 +74,7 @@ import {
   reconcileOvertimeByMonthForCutoff,
 } from './utils/formatters';
 import { getUmkDatasetForYear } from './data/umkData';
-import { getMondayStr } from './utils/shiftSchedule';
+import { getMondayStr, toDateStr } from './utils/shiftSchedule';
 import { BrandLogo } from './components/BrandLogo';
 import { BlueCardBackdrop } from './components/BlueCardBackdrop';
 import { SidebarTakeHomeCard } from './components/SidebarTakeHomeCard';
@@ -105,14 +106,8 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   AppOvertimeLineDetail,
   NormalizedAppSource,
-  buildNormalizedAppSourceFromSnapshot,
-  computePayslipComparison,
   reconcileHrPayslipItems,
 } from './utils/hrPayslipParser';
-import {
-  exportComparisonReportPDF,
-  shareOrDownloadComparisonReportImage,
-} from './utils/comparisonReportExport';
 import {
   LinkedAutoBackupFileInfo,
   formatLastBackupSummary,
@@ -135,6 +130,13 @@ import {
   GITHUB_REPO_SLUG,
   checkForAppUpdate,
 } from './utils/appUpdateChecker';
+import {
+  consumePendingNotificationTab,
+  resolveReminderScheduleForDate,
+  runWebReminderCheckIfDue,
+  subscribeNotificationOpened,
+  syncScheduledReminders,
+} from './utils/reminderNotifications';
 
 interface DeleteConfirmState {
   title: string;
@@ -199,6 +201,13 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   backupSaveToInternalStorage: true,
   autoBackupToInternalStorage: true,
   autoCheckUpdates: true,
+  notificationsEnabled: false,
+  notifyHolidayOvertime: true,
+  notifyWeekendOvertime: true,
+  notifyCutoffReminder: true,
+  cutoffReminderDaysBefore: 3,
+  reminderTimeMode: 'follow_shift',
+  reminderTimeHour: 8,
 };
 
 const COMPANY_BPJS_INCOME_SPECS: {
@@ -376,6 +385,33 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
       typeof raw.skippedUpdateKey === 'string' && raw.skippedUpdateKey.trim()
         ? raw.skippedUpdateKey
         : undefined,
+    notificationsEnabled: Boolean(raw.notificationsEnabled),
+    notifyHolidayOvertime:
+      typeof raw.notifyHolidayOvertime === 'boolean'
+        ? raw.notifyHolidayOvertime
+        : true,
+    notifyWeekendOvertime:
+      typeof raw.notifyWeekendOvertime === 'boolean'
+        ? raw.notifyWeekendOvertime
+        : true,
+    notifyCutoffReminder:
+      typeof raw.notifyCutoffReminder === 'boolean'
+        ? raw.notifyCutoffReminder
+        : true,
+    cutoffReminderDaysBefore:
+      raw.cutoffReminderDaysBefore === 1 ||
+      raw.cutoffReminderDaysBefore === 2 ||
+      raw.cutoffReminderDaysBefore === 3 ||
+      raw.cutoffReminderDaysBefore === 5
+        ? raw.cutoffReminderDaysBefore
+        : 3,
+    reminderTimeMode:
+      raw.reminderTimeMode === 'custom' ? 'custom' : 'follow_shift',
+    reminderTimeHour:
+      typeof raw.reminderTimeHour === 'number' &&
+      Number.isFinite(raw.reminderTimeHour)
+        ? Math.max(0, Math.min(23, Math.round(raw.reminderTimeHour)))
+        : 8,
   };
 }
 
@@ -804,7 +840,6 @@ export default function App() {
   const [editingSnapshotSession, setEditingSnapshotSession] =
     useState<SnapshotEditSession | null>(initial.editingSnapshotSession ?? null);
   const [focusedHistoryMonthKey, setFocusedHistoryMonthKey] = useState<string | null>(null);
-  const [comparisonFocusMonthKey, setComparisonFocusMonthKey] = useState<string | null>(null);
   const manualPastBrowseRef = useRef<boolean>(false);
   const [payslipProfile, setPayslipProfile] = useState<PayslipProfile>(
     initial.payslipProfile ?? DEFAULT_PAYSLIP_PROFILE
@@ -1394,6 +1429,25 @@ export default function App() {
     }
   }, [activeTab, isHistoryUnlocked, isHistoryUnlockPromptOpen]);
 
+  // Arahkan tab otomatis jika pengguna mengetuk notifikasi pengingat Android
+  useEffect(() => {
+    let active = true;
+    void consumePendingNotificationTab().then((tab) => {
+      if (active && tab) {
+        setActiveTab(tab);
+      }
+    });
+    const unsubscribe = subscribeNotificationOpened((tab) => {
+      if (active && tab) {
+        setActiveTab(tab);
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
   useEffect(() => {
     const handleFlush = () => {
       persistState(latestPayloadRef.current);
@@ -1433,6 +1487,78 @@ export default function App() {
       toastTimerRef.current = null;
     }, 2600);
   }, []);
+
+  // Sinkronkan jadwal notifikasi pengingat (Android native AlarmManager & Web/PWA check harian)
+  useEffect(() => {
+    if (showSplashScreen || isWelcomeOpen || isSetupModalOpen) {
+      return;
+    }
+
+    let scheduledTodayTimer: number | null = null;
+
+    const checkWebDueNow = () => {
+      if (isAppLocked) return;
+      void runWebReminderCheckIfDue(appSettings, shiftCalendar).then((due) => {
+        if (due && due.deliveredVia === 'in_app') {
+          showToast(`${due.title} — ${due.body}`);
+        }
+      });
+    };
+
+    const timer = window.setTimeout(() => {
+      void syncScheduledReminders(appSettings, shiftCalendar);
+      checkWebDueNow();
+
+      if (appSettings.notificationsEnabled && !isAppLocked) {
+        const now = new Date();
+        const todayStr = toDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+        const todaySchedule = resolveReminderScheduleForDate(
+          now,
+          todayStr,
+          appSettings,
+          shiftCalendar
+        );
+        const targetTriggerMs = new Date(
+          now.getFullYear(),
+          now.getMonth(),
+          now.getDate(),
+          todaySchedule.hour,
+          0,
+          5,
+          0
+        ).getTime();
+        const delayMs = targetTriggerMs - Date.now();
+        if (delayMs > 0 && delayMs < 24 * 3_600_000) {
+          scheduledTodayTimer = window.setTimeout(() => {
+            checkWebDueNow();
+          }, delayMs);
+        }
+      }
+    }, 600);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        checkWebDueNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearTimeout(timer);
+      if (scheduledTodayTimer !== null) {
+        window.clearTimeout(scheduledTodayTimer);
+      }
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [
+    appSettings,
+    shiftCalendar,
+    showSplashScreen,
+    isWelcomeOpen,
+    isSetupModalOpen,
+    isAppLocked,
+    showToast,
+  ]);
 
   const handleNavigateTab = (tab: AppTab, targetElementId?: string) => {
     const prevIdx = getPrimarySlideIndex(activeTab);
@@ -3517,72 +3643,7 @@ export default function App() {
     });
   }, []);
 
-  const handleConsumedInitialMonth = useCallback(() => {
-    setComparisonFocusMonthKey(null);
-  }, []);
-
-  const handleOpenComparisonForMonth = (targetMonthKey: string) => {
-    setComparisonFocusMonthKey(targetMonthKey);
-    handleNavigateTab('bandingkan');
-  };
-
-  const handleExportSnapshotComparisonPDF = async (
-    record: HrComparisonHistoryRecord,
-    snapshot: MonthlySnapshot
-  ) => {
-    try {
-      const appSource = buildNormalizedAppSourceFromSnapshot(
-        snapshot,
-        holidayDateSet,
-        appSettings.overtimeDivisor
-      );
-      const comp = computePayslipComparison(appSource, record.hrData);
-      const res = await exportComparisonReportPDF({
-        periodLabel: snapshot.label,
-        monthKey: snapshot.monthKey,
-        profile: payslipProfile,
-        appSource,
-        hrData: record.hrData,
-        comparison: comp,
-      });
-      showToast(
-        res?.savedPath
-          ? `Laporan selisih PDF tersimpan ke ${res.savedPath}`
-          : `Laporan selisih PDF ${snapshot.label} berhasil diunduh`
-      );
-    } catch {
-      showToast('Gagal mengunduh laporan selisih PDF. Coba lagi.');
-    }
-  };
-
-  const handleShareSnapshotComparisonImage = async (
-    record: HrComparisonHistoryRecord,
-    snapshot: MonthlySnapshot
-  ) => {
-    try {
-      const appSource = buildNormalizedAppSourceFromSnapshot(
-        snapshot,
-        holidayDateSet,
-        appSettings.overtimeDivisor
-      );
-      const comp = computePayslipComparison(appSource, record.hrData);
-      const mode = await shareOrDownloadComparisonReportImage({
-        periodLabel: snapshot.label,
-        monthKey: snapshot.monthKey,
-        profile: payslipProfile,
-        appSource,
-        hrData: record.hrData,
-        comparison: comp,
-      });
-      if (mode === 'shared') {
-        showToast(`Gambar laporan selisih ${snapshot.label} siap dikirim ke HRD`);
-      } else if (mode === 'downloaded') {
-        showToast(`Gambar laporan selisih ${snapshot.label} (.png) berhasil diunduh`);
-      }
-    } catch {
-      showToast('Gagal membuat gambar laporan selisih. Coba lagi.');
-    }
-  };
+  const handleConsumedInitialMonth = useCallback(() => {}, []);
 
   const handleLoadDemoSample = () => {
     const stash: PreDemoBackupStash =
@@ -3630,7 +3691,6 @@ export default function App() {
       : undefined;
     setHrPayslipData(firstDemoComp?.hrData ?? null);
     setFocusedHistoryMonthKey(firstDemoKey);
-    setComparisonFocusMonthKey(firstDemoKey);
     showToast(
       'Contoh data uji coba berhasil dimuat — Anda bisa menghapusnya kapan saja'
     );
@@ -3676,7 +3736,6 @@ export default function App() {
     setIsDemoMode(false);
     setEditingSnapshotSession(null);
     setFocusedHistoryMonthKey(null);
-    setComparisonFocusMonthKey(null);
     manualPastBrowseRef.current = false;
     showToast('Contoh data uji coba telah dihapus');
   };
@@ -4600,7 +4659,7 @@ export default function App() {
                   <span className="block text-[10.5px] font-medium text-slate-500">
                     Bruto
                   </span>
-                  <span className="block font-mono text-[11.5px] sm:text-sm font-bold text-slate-900 tabular-nums truncate mt-0.5">
+                  <span className="block font-mono text-[11.5px] sm:text-sm font-bold text-emerald-600 tabular-nums truncate mt-0.5">
                     {formatIDR(financials.totalBruto)}
                   </span>
                 </button>
@@ -4641,21 +4700,32 @@ export default function App() {
               aria-labelledby="kelola-sec-pemasukan-title"
               className="scroll-mt-20 space-y-3.5"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
-                  <Wallet className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2
-                    id="kelola-sec-pemasukan-title"
-                    className="font-display text-base font-bold text-slate-900"
-                  >
-                    1. Gaji &amp; Pemasukan
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Lokasi UMK, gaji pokok, tunjangan, tunjangan perusahaan, dan bonus
-                  </p>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
+                    <Wallet className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h2
+                      id="kelola-sec-pemasukan-title"
+                      className="font-display text-base font-bold text-slate-900 truncate"
+                    >
+                      1. Gaji &amp; Pemasukan
+                    </h2>
+                    <p className="text-xs text-slate-500 leading-snug">
+                      Lokasi UMK, gaji pokok, tunjangan, tunjangan perusahaan, dan bonus
+                    </p>
+                  </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsAddModalOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs sm:text-[13px] font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 ml-auto"
+                >
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>Tambah</span>
+                </button>
               </div>
 
               <IncomeLedgerTable
@@ -4746,7 +4816,7 @@ export default function App() {
                   <div className="divide-y divide-sky-100 text-xs sm:text-[13.5px]">
                     <div className="py-3 flex items-center justify-between gap-4">
                       <span className="text-slate-600">Total Pendapatan Bruto</span>
-                      <span className="font-mono text-sm sm:text-base font-bold text-slate-900 tabular-nums whitespace-nowrap shrink-0">
+                      <span className="font-mono text-sm sm:text-base font-bold text-emerald-600 tabular-nums whitespace-nowrap shrink-0">
                         {formatIDR(financials.totalBruto)}
                       </span>
                     </div>
@@ -4895,7 +4965,6 @@ export default function App() {
             snapshots={snapshots}
             currentSnapshot={currentSnapshot}
             payslipProfile={payslipProfile}
-            hrComparisonsByMonth={hrComparisonsByMonth}
             payrollCutoffDay={appSettings.payrollCutoffDay}
             focusMonthKey={focusedHistoryMonthKey}
             compactNumbers={appSettings.compactHistoryNumbers}
@@ -4931,9 +5000,6 @@ export default function App() {
                   : `Gambar slip gaji ${label} (.png) berhasil diunduh`
               )
             }
-            onOpenComparison={handleOpenComparisonForMonth}
-            onExportComparisonPDF={handleExportSnapshotComparisonPDF}
-            onShareComparisonImage={handleShareSnapshotComparisonImage}
             onNavigateTab={handleNavigateTab}
             isDemoMode={isDemoMode}
             onLoadDemoSample={handleLoadDemoSample}
@@ -4992,7 +5058,7 @@ export default function App() {
             hrComparisonsByMonth={hrComparisonsByMonth}
             onSaveMonthComparison={handleSaveMonthComparison}
             onDeleteMonthComparison={handleDeleteMonthComparison}
-            initialSourceMonthKey={comparisonFocusMonthKey}
+            initialSourceMonthKey={null}
             onConsumedInitialMonth={handleConsumedInitialMonth}
             isDemoMode={isDemoMode}
             onLoadDemoSample={handleLoadDemoSample}
@@ -5081,6 +5147,7 @@ export default function App() {
                 0
               ),
             }}
+            shiftCalendar={shiftCalendar}
             onRequestFactoryReset={() =>
               setDeleteConfirm({
                 title: 'Reset Semua Pengaturan & Data?',
@@ -5113,7 +5180,6 @@ export default function App() {
                   setHrComparisonsByMonth({});
                   setIsDemoMode(false);
                   setPreDemoStash(null);
-                  setComparisonFocusMonthKey(null);
                   setSelectedMonth(resetMonth);
                   setSelectedYear(resetYear);
                   setItems(PRESET_EMPLOYEE_ITEMS);

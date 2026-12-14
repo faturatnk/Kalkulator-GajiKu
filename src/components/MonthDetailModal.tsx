@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  HrComparisonHistoryRecord,
   MonthlySnapshot,
   PayslipProfile,
 } from '../types/income';
@@ -25,16 +24,6 @@ interface MonthDetailModalProps {
   snapshot: MonthlySnapshot | null;
   isUnsavedActive?: boolean;
   payslipProfile: PayslipProfile;
-  hrComparison?: HrComparisonHistoryRecord;
-  onOpenComparison?: (monthKey: string) => void;
-  onExportComparisonPDF?: (
-    record: HrComparisonHistoryRecord,
-    snapshot: MonthlySnapshot
-  ) => void;
-  onShareComparisonImage?: (
-    record: HrComparisonHistoryRecord,
-    snapshot: MonthlySnapshot
-  ) => Promise<void> | void;
   onClose: () => void;
   onEdit?: () => void;
   onDelete?: (id: string) => void;
@@ -46,10 +35,6 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
   snapshot,
   isUnsavedActive = false,
   payslipProfile,
-  hrComparison,
-  onOpenComparison,
-  onExportComparisonPDF,
-  onShareComparisonImage,
   onClose,
   onEdit,
   onDelete,
@@ -259,17 +244,6 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
             snapshot={snapshot}
             isUnsavedActive={isUnsavedActive}
             payslipProfile={payslipProfile}
-            hrComparison={hrComparison}
-            onOpenComparison={
-              onOpenComparison
-                ? (mk) => {
-                    onClose();
-                    onOpenComparison(mk);
-                  }
-                : undefined
-            }
-            onExportComparisonPDF={onExportComparisonPDF}
-            onShareComparisonImage={onShareComparisonImage}
             onDownloadedPDF={onDownloadedPDF}
             onSharedImage={onSharedImage}
             showInlineActions={false}
