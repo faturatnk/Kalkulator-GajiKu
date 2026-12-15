@@ -699,8 +699,11 @@ public final class ReminderNotificationHelper {
     public static final String EXTRA_TITLE = "reminderTitle";
     public static final String EXTRA_BODY = "reminderBody";
     public static final String EXTRA_TAB = "reminderTargetTab";
+    public static final String EXTRA_CATEGORY = "reminderCategory";
+    public static final String EXTRA_SHIFT_SHORT = "reminderShiftShort";
     private static final String PREFS_NAME = "kalkulator_gajiku_reminders_prefs";
     private static final String KEY_SCHEDULE_JSON = "scheduled_reminders_json";
+    private static final String KEY_HISTORY_JSON = "fired_notifications_history_json";
 
     private ReminderNotificationHelper() {}
 
@@ -730,6 +733,18 @@ public final class ReminderNotificationHelper {
             String title,
             String body,
             String targetTab
+    ) {
+        return showNotification(context, notificationId, title, body, targetTab, "test", "");
+    }
+
+    public static boolean showNotification(
+            Context context,
+            int notificationId,
+            String title,
+            String body,
+            String targetTab,
+            String category,
+            String shiftShort
     ) {
         ensureChannel(context);
 
@@ -773,9 +788,61 @@ public final class ReminderNotificationHelper {
 
         try {
             NotificationManagerCompat.from(context).notify(notificationId, builder.build());
+            appendFiredHistory(context, notificationId, category, title, body, targetTab, shiftShort);
             return true;
         } catch (SecurityException ignored) {
             return false;
+        }
+    }
+
+    private static synchronized void appendFiredHistory(
+            Context context,
+            int id,
+            String category,
+            String title,
+            String body,
+            String targetTab,
+            String shiftShort
+    ) {
+        try {
+            SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String existingRaw = prefs.getString(KEY_HISTORY_JSON, "[]");
+            JSONArray array = existingRaw != null && !existingRaw.isEmpty()
+                    ? new JSONArray(existingRaw)
+                    : new JSONArray();
+
+            JSONObject entry = new JSONObject();
+            entry.put("id", id);
+            entry.put("category", category != null && !category.isEmpty() ? category : "test");
+            entry.put("title", title != null ? title : "");
+            entry.put("body", body != null ? body : "");
+            entry.put("targetTab", targetTab != null && !targetTab.isEmpty() ? targetTab : "ringkasan");
+            if (shiftShort != null && !shiftShort.isEmpty()) {
+                entry.put("shiftShort", shiftShort);
+            }
+            entry.put("triggeredAtMs", System.currentTimeMillis());
+
+            JSONArray next = new JSONArray();
+            next.put(entry);
+            int limit = Math.min(array.length(), 79);
+            for (int i = 0; i < limit; i++) {
+                JSONObject prev = array.optJSONObject(i);
+                if (prev != null) {
+                    next.put(prev);
+                }
+            }
+            prefs.edit().putString(KEY_HISTORY_JSON, next.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static synchronized JSONArray consumeFiredHistory(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(KEY_HISTORY_JSON, "[]");
+        prefs.edit().remove(KEY_HISTORY_JSON).apply();
+        try {
+            return raw != null && !raw.isEmpty() ? new JSONArray(raw) : new JSONArray();
+        } catch (Exception ignored) {
+            return new JSONArray();
         }
     }
 
@@ -854,6 +921,8 @@ public final class ReminderNotificationHelper {
             String title = item.optString("title", "Kalkulator GajiKu");
             String body = item.optString("body", "");
             String targetTab = item.optString("targetTab", "ringkasan");
+            String category = item.optString("category", "test");
+            String shiftShort = item.optString("shiftShort", "");
 
             if (id == 0 || triggerAtMs <= nowMs) {
                 continue;
@@ -864,6 +933,8 @@ public final class ReminderNotificationHelper {
             intent.putExtra(EXTRA_TITLE, title);
             intent.putExtra(EXTRA_BODY, body);
             intent.putExtra(EXTRA_TAB, targetTab);
+            intent.putExtra(EXTRA_CATEGORY, category);
+            intent.putExtra(EXTRA_SHIFT_SHORT, shiftShort);
 
             PendingIntent pendingIntent = PendingIntent.getBroadcast(context, id, intent, flags);
 
@@ -894,6 +965,8 @@ public class ReminderReceiver extends BroadcastReceiver {
         String title = intent.getStringExtra(ReminderNotificationHelper.EXTRA_TITLE);
         String body = intent.getStringExtra(ReminderNotificationHelper.EXTRA_BODY);
         String targetTab = intent.getStringExtra(ReminderNotificationHelper.EXTRA_TAB);
+        String category = intent.getStringExtra(ReminderNotificationHelper.EXTRA_CATEGORY);
+        String shiftShort = intent.getStringExtra(ReminderNotificationHelper.EXTRA_SHIFT_SHORT);
 
         if (title == null || title.isEmpty()) {
             title = "Pengingat Kalkulator GajiKu";
@@ -902,7 +975,15 @@ public class ReminderReceiver extends BroadcastReceiver {
             body = "";
         }
 
-        ReminderNotificationHelper.showNotification(context, id, title, body, targetTab);
+        ReminderNotificationHelper.showNotification(
+                context,
+                id,
+                title,
+                body,
+                targetTab,
+                category,
+                shiftShort
+        );
     }
 }
 `;
@@ -1033,7 +1114,9 @@ public class ReminderNotificationsPlugin extends Plugin {
                 (int) (System.currentTimeMillis() % 100000) + 9000,
                 title,
                 body,
-                targetTab
+                targetTab,
+                "test",
+                ""
         );
         JSObject res = new JSObject();
         res.put("shown", shown);
@@ -1051,6 +1134,18 @@ public class ReminderNotificationsPlugin extends Plugin {
                 res.put("targetTab", targetTab);
                 intent.removeExtra(ReminderNotificationHelper.EXTRA_TAB);
             }
+        }
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void consumeFiredHistory(PluginCall call) {
+        JSONArray items = ReminderNotificationHelper.consumeFiredHistory(getContext());
+        JSObject res = new JSObject();
+        try {
+            res.put("items", JSArray.from(items));
+        } catch (Exception ex) {
+            res.put("items", new JSArray());
         }
         call.resolve(res);
     }

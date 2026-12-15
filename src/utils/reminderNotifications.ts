@@ -56,6 +56,20 @@ export type NotificationPermissionState =
 
 export type ReminderCategory = 'holiday' | 'weekend' | 'cutoff';
 
+export type NotificationHistoryCategory = ReminderCategory | 'test';
+
+export interface NotificationHistoryEntry {
+  id: string;
+  category: NotificationHistoryCategory;
+  title: string;
+  body: string;
+  targetTab: AppTab;
+  triggeredAtMs: number;
+  deliveredVia: 'system' | 'in_app';
+  shiftShort?: string;
+  isRead: boolean;
+}
+
 export interface ScheduledReminderItem {
   id: number;
   category: ReminderCategory;
@@ -78,6 +92,8 @@ interface ReminderNotificationsNativePlugin {
       title: string;
       body: string;
       targetTab: string;
+      category?: string;
+      shiftShort?: string;
     }>;
   }): Promise<{ scheduledCount: number }>;
   cancelAllReminders(): Promise<{ cancelled: boolean }>;
@@ -87,6 +103,17 @@ interface ReminderNotificationsNativePlugin {
     targetTab?: string;
   }): Promise<{ shown: boolean }>;
   consumePendingNavigation(): Promise<{ targetTab?: string | null }>;
+  consumeFiredHistory(): Promise<{
+    items?: Array<{
+      id?: number;
+      category?: string;
+      title?: string;
+      body?: string;
+      targetTab?: string;
+      shiftShort?: string;
+      triggeredAtMs?: number;
+    }>;
+  }>;
   addListener(
     eventName: 'notificationOpened',
     listenerFunc: (data: { targetTab?: string }) => void
@@ -98,6 +125,9 @@ const ReminderNotifications = registerPlugin<ReminderNotificationsNativePlugin>(
 );
 
 const WEB_SENT_STORAGE_KEY = 'kasgaji_notif_sent_v1';
+const NOTIF_HISTORY_STORAGE_KEY = 'kasgaji_notif_history_v1';
+const NOTIF_HISTORY_UPDATED_EVENT = 'kasgaji-notif-history-updated';
+const MAX_NOTIF_HISTORY_ITEMS = 100;
 
 export function supportsNativeReminderNotifications(): boolean {
   try {
@@ -502,6 +532,8 @@ export async function syncScheduledReminders(
         title: item.title,
         body: item.body,
         targetTab: item.targetTab,
+        category: item.category,
+        shiftShort: item.shiftShort,
       })),
     });
     return { scheduledCount: res.scheduledCount ?? preview.length, preview };
@@ -596,11 +628,244 @@ function writeSentLog(log: Record<string, number>): void {
   }
 }
 
+function isValidAppTab(tab: unknown): tab is AppTab {
+  return (
+    tab === 'ringkasan' ||
+    tab === 'pemasukan' ||
+    tab === 'lembur' ||
+    tab === 'potongan' ||
+    tab === 'riwayat' ||
+    tab === 'simulasi' ||
+    tab === 'kalender' ||
+    tab === 'umk' ||
+    tab === 'bandingkan' ||
+    tab === 'app_settings'
+  );
+}
+
+function isValidHistoryCategory(
+  category: unknown
+): category is NotificationHistoryCategory {
+  return (
+    category === 'holiday' ||
+    category === 'weekend' ||
+    category === 'cutoff' ||
+    category === 'test'
+  );
+}
+
+function emitHistoryUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(NOTIF_HISTORY_UPDATED_EVENT));
+  }
+}
+
+export function readNotificationHistory(): NotificationHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(NOTIF_HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is NotificationHistoryEntry => {
+        return (
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof item.id === 'string' &&
+          typeof item.title === 'string' &&
+          typeof item.body === 'string' &&
+          typeof item.triggeredAtMs === 'number' &&
+          Number.isFinite(item.triggeredAtMs)
+        );
+      })
+      .map((item): NotificationHistoryEntry => ({
+        id: item.id,
+        category: isValidHistoryCategory(item.category) ? item.category : 'test',
+        title: item.title,
+        body: item.body,
+        targetTab: isValidAppTab(item.targetTab) ? item.targetTab : 'ringkasan',
+        triggeredAtMs: item.triggeredAtMs,
+        deliveredVia: item.deliveredVia === 'system' ? 'system' : 'in_app',
+        shiftShort:
+          typeof item.shiftShort === 'string' && item.shiftShort.trim()
+            ? item.shiftShort.trim()
+            : undefined,
+        isRead: Boolean(item.isRead),
+      }))
+      .sort((a, b) => b.triggeredAtMs - a.triggeredAtMs)
+      .slice(0, MAX_NOTIF_HISTORY_ITEMS);
+  } catch {
+    return [];
+  }
+}
+
+function writeNotificationHistory(entries: NotificationHistoryEntry[]): void {
+  try {
+    const normalized = [...entries]
+      .sort((a, b) => b.triggeredAtMs - a.triggeredAtMs)
+      .slice(0, MAX_NOTIF_HISTORY_ITEMS);
+    localStorage.setItem(NOTIF_HISTORY_STORAGE_KEY, JSON.stringify(normalized));
+    emitHistoryUpdated();
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function appendNotificationHistoryEntry(
+  entry: Omit<NotificationHistoryEntry, 'id' | 'isRead'> & {
+    id?: string;
+    isRead?: boolean;
+  }
+): NotificationHistoryEntry[] {
+  const existing = readNotificationHistory();
+  const entryId =
+    entry.id && entry.id.trim()
+      ? entry.id.trim()
+      : `${entry.category}:${entry.triggeredAtMs}:${Math.random().toString(36).slice(2, 7)}`;
+
+  const deduped = existing.filter((item) => item.id !== entryId);
+  const nextEntry: NotificationHistoryEntry = {
+    id: entryId,
+    category: entry.category,
+    title: entry.title,
+    body: entry.body,
+    targetTab: entry.targetTab,
+    triggeredAtMs: entry.triggeredAtMs,
+    deliveredVia: entry.deliveredVia,
+    shiftShort: entry.shiftShort,
+    isRead: entry.isRead ?? false,
+  };
+  const next = [nextEntry, ...deduped]
+    .sort((a, b) => b.triggeredAtMs - a.triggeredAtMs)
+    .slice(0, MAX_NOTIF_HISTORY_ITEMS);
+  writeNotificationHistory(next);
+  return next;
+}
+
+export function markNotificationHistoryRead(
+  id: string
+): NotificationHistoryEntry[] {
+  const existing = readNotificationHistory();
+  let changed = false;
+  const next = existing.map((item) => {
+    if (item.id === id && !item.isRead) {
+      changed = true;
+      return { ...item, isRead: true };
+    }
+    return item;
+  });
+  if (changed) {
+    writeNotificationHistory(next);
+  }
+  return next;
+}
+
+export function markAllNotificationHistoryRead(): NotificationHistoryEntry[] {
+  const existing = readNotificationHistory();
+  const hasUnread = existing.some((item) => !item.isRead);
+  if (!hasUnread) return existing;
+  const next = existing.map((item) => ({ ...item, isRead: true }));
+  writeNotificationHistory(next);
+  return next;
+}
+
+export function deleteNotificationHistoryEntry(
+  id: string
+): NotificationHistoryEntry[] {
+  const existing = readNotificationHistory();
+  const next = existing.filter((item) => item.id !== id);
+  writeNotificationHistory(next);
+  return next;
+}
+
+export function clearNotificationHistory(): NotificationHistoryEntry[] {
+  writeNotificationHistory([]);
+  return [];
+}
+
+export function subscribeNotificationHistoryUpdated(
+  onUpdate: () => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handleCustom = () => onUpdate();
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === NOTIF_HISTORY_STORAGE_KEY) onUpdate();
+  };
+  window.addEventListener(NOTIF_HISTORY_UPDATED_EVENT, handleCustom);
+  window.addEventListener('storage', handleStorage);
+  return () => {
+    window.removeEventListener(NOTIF_HISTORY_UPDATED_EVENT, handleCustom);
+    window.removeEventListener('storage', handleStorage);
+  };
+}
+
+export async function syncNativeNotificationHistory(): Promise<
+  NotificationHistoryEntry[]
+> {
+  if (!supportsNativeReminderNotifications()) {
+    return readNotificationHistory();
+  }
+  try {
+    const res = await ReminderNotifications.consumeFiredHistory();
+    const nativeItems = Array.isArray(res?.items) ? res.items : [];
+    if (nativeItems.length === 0) {
+      return readNotificationHistory();
+    }
+
+    const existing = readNotificationHistory();
+    const byId = new Map(existing.map((item) => [item.id, item]));
+
+    nativeItems.forEach((raw, idx) => {
+      const triggeredAtMs =
+        typeof raw.triggeredAtMs === 'number' && Number.isFinite(raw.triggeredAtMs)
+          ? raw.triggeredAtMs
+          : Date.now();
+      const title =
+        typeof raw.title === 'string' && raw.title.trim()
+          ? raw.title.trim()
+          : 'Pengingat Kalkulator GajiKu';
+      const body = typeof raw.body === 'string' ? raw.body.trim() : '';
+      const category = isValidHistoryCategory(raw.category)
+        ? raw.category
+        : 'test';
+      const targetTab = isValidAppTab(raw.targetTab) ? raw.targetTab : 'ringkasan';
+      const shiftShort =
+        typeof raw.shiftShort === 'string' && raw.shiftShort.trim()
+          ? raw.shiftShort.trim()
+          : undefined;
+      const entryId = `native:${raw.id ?? idx}:${triggeredAtMs}`;
+      if (!byId.has(entryId)) {
+        byId.set(entryId, {
+          id: entryId,
+          category,
+          title,
+          body,
+          targetTab,
+          triggeredAtMs,
+          deliveredVia: 'system',
+          shiftShort,
+          isRead: false,
+        });
+      }
+    });
+
+    const merged = Array.from(byId.values())
+      .sort((a, b) => b.triggeredAtMs - a.triggeredAtMs)
+      .slice(0, MAX_NOTIF_HISTORY_ITEMS);
+    writeNotificationHistory(merged);
+    return merged;
+  } catch {
+    return readNotificationHistory();
+  }
+}
+
 export interface ForegroundReminderDue {
   dedupKey: string;
+  category: ReminderCategory;
   title: string;
   body: string;
   targetTab: AppTab;
+  shiftShort?: string;
   deliveredVia: 'system' | 'in_app';
 }
 
@@ -631,6 +896,10 @@ export async function runWebReminderCheckIfDue(
   const sentLog = readSentLog();
   const dow = now.getDay();
   const dayName = getIndonesianDayName(todayStr);
+  const shiftBadge =
+    settings.reminderTimeMode !== 'custom' && todayResolved.shiftShort
+      ? todayResolved.shiftShort
+      : undefined;
 
   const dueCandidates: Omit<ForegroundReminderDue, 'deliveredVia'>[] = [];
 
@@ -641,9 +910,11 @@ export async function runWebReminderCheckIfDue(
     if (holiday) {
       dueCandidates.push({
         dedupKey: `holiday:${todayStr}`,
+        category: 'holiday',
         title: `Libur Nasional: ${holiday.name}`,
         body: `Hari ini tanggal merah (${holiday.name}). Jika Anda masuk kerja, segera catat jam lembur OT Holiday.`,
         targetTab: 'lembur',
+        shiftShort: shiftBadge,
       });
     }
   }
@@ -661,9 +932,11 @@ export async function runWebReminderCheckIfDue(
       }
       dueCandidates.push({
         dedupKey: `weekend:${todayStr}`,
+        category: 'weekend',
         title: `Pengingat Lembur Akhir Pekan (${dayName})`,
         body: bodyText,
         targetTab: 'lembur',
+        shiftShort: shiftBadge,
       });
     }
   }
@@ -697,6 +970,7 @@ export async function runWebReminderCheckIfDue(
         const monthLabel = `${MONTH_NAMES[activePeriod.month] ?? ''} ${activePeriod.year}`;
         dueCandidates.push({
           dedupKey: `cutoff:${info.endDateStr}:${todayStr}`,
+          category: 'cutoff',
           title:
             daysLeft === 0
               ? `Hari Terakhir Periode Cut-Off (${monthLabel})`
@@ -706,6 +980,7 @@ export async function runWebReminderCheckIfDue(
               ? `Periode ${info.rangeLabel} berakhir hari ini. Segera lengkapi data gaji, lembur, dan potongan bulan ini.`
               : `Periode ${info.rangeLabel} ditutup ${daysLeft} hari lagi. Cek dan lengkapi data bulan ini agar akurat.`,
           targetTab: 'pemasukan',
+          shiftShort: shiftBadge,
         });
       }
     }
@@ -723,12 +998,26 @@ export async function runWebReminderCheckIfDue(
         )
       : false;
 
+  const deliveredVia: 'system' | 'in_app' = shownSystem ? 'system' : 'in_app';
+
   sentLog[nextDue.dedupKey] = Date.now();
   writeSentLog(sentLog);
 
+  appendNotificationHistoryEntry({
+    id: nextDue.dedupKey,
+    category: nextDue.category,
+    title: nextDue.title,
+    body: nextDue.body,
+    targetTab: nextDue.targetTab,
+    triggeredAtMs: now.getTime(),
+    deliveredVia,
+    shiftShort: nextDue.shiftShort,
+    isRead: false,
+  });
+
   return {
     ...nextDue,
-    deliveredVia: shownSystem ? 'system' : 'in_app',
+    deliveredVia,
   };
 }
 

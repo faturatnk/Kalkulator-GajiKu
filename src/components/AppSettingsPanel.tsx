@@ -5,17 +5,21 @@ import {
   BellRing,
   BookOpen,
   Calculator,
-  CalendarClock,
+  Check,
   CheckCircle2,
   ChevronDown,
   Compass,
+  Copy,
   Database,
   Download,
   ExternalLink,
+  Eye,
   EyeOff,
   FolderSync,
   HardDriveDownload,
   HardDriveUpload,
+  HelpCircle,
+  KeyRound,
   Lock,
   RefreshCw,
   RotateCcw,
@@ -30,7 +34,6 @@ import {
   AppSettings,
   PTKPStatus,
   PayslipProfile,
-  ShiftCalendarConfig,
 } from '../types/income';
 import { PTKP_OPTIONS, formatIDR } from '../utils/formatters';
 import {
@@ -39,15 +42,22 @@ import {
 } from '../utils/autoBackupFile';
 import { isCapacitorNative } from '../utils/nativeFileDownload';
 import {
+  PRESET_SECURITY_QUESTIONS,
+  generateRecoveryCode,
+  hashSecurityAnswer,
+} from '../utils/pinRecovery';
+import {
   APP_CURRENT_VERSION,
   AppUpdateCheckResult,
 } from '../utils/appUpdateChecker';
 import {
   NotificationPermissionState,
-  buildUpcomingReminderSchedule,
+  appendNotificationHistoryEntry,
   getNotificationPermissionStatus,
   requestNotificationPermission,
   showSystemNotification,
+  supportsNativeReminderNotifications,
+  syncNativeNotificationHistory,
 } from '../utils/reminderNotifications';
 import { UMK_DATA_2026 } from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
@@ -72,6 +82,7 @@ interface AppSettingsPanelProps {
   onRequestDeletePin: () => void;
   onExportBackup: () => void;
   onShareBackup?: () => void;
+  isExportingBackup?: boolean;
   onRequestRestoreBackup: (rawData: unknown, fileName: string) => void;
   onRequestFactoryReset: () => void;
   onOpenSetupWizard?: () => void;
@@ -87,7 +98,6 @@ interface AppSettingsPanelProps {
   onCheckForUpdate?: () => Promise<void> | void;
   onOpenUpdateModal?: () => void;
   dataSummary?: SettingsDataSummary;
-  shiftCalendar?: ShiftCalendarConfig;
 }
 
 type SettingsGroupId =
@@ -275,6 +285,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onRequestDeletePin,
   onExportBackup,
   onShareBackup,
+  isExportingBackup = false,
   onRequestRestoreBackup,
   onRequestFactoryReset,
   onOpenSetupWizard,
@@ -290,7 +301,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onCheckForUpdate,
   onOpenUpdateModal,
   dataSummary,
-  shiftCalendar,
 }) => {
   const [openGroups, setOpenGroups] = useState<Record<SettingsGroupId, boolean>>({
     profile: false,
@@ -305,6 +315,24 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   const [pinDraft, setPinDraft] = useState(
     settings.pinCode?.length === 6 ? settings.pinCode : ''
   );
+  const initialQuestion = settings.pinSecurityQuestion?.trim() || '';
+  const isPresetInitial = (PRESET_SECURITY_QUESTIONS as readonly string[]).includes(
+    initialQuestion
+  );
+  const [selectedSecurityQuestion, setSelectedSecurityQuestion] =
+    useState<string>(() =>
+      initialQuestion
+        ? isPresetInitial
+          ? initialQuestion
+          : 'custom'
+        : PRESET_SECURITY_QUESTIONS[0]
+    );
+  const [customSecurityQuestion, setCustomSecurityQuestion] = useState<string>(
+    () => (initialQuestion && !isPresetInitial ? initialQuestion : '')
+  );
+  const [securityAnswerDraft, setSecurityAnswerDraft] = useState('');
+  const [showSecurityAnswer, setShowSecurityAnswer] = useState(false);
+  const [copiedRecoveryCode, setCopiedRecoveryCode] = useState(false);
   const [isCustomCutoff, setIsCustomCutoff] = useState<boolean>(
     settings.payrollCutoffDay !== 1 && settings.payrollCutoffDay !== 16
   );
@@ -343,6 +371,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   useEffect(() => {
     setPinDraft(settings.pinCode?.length === 6 ? settings.pinCode : '');
   }, [settings.pinCode]);
+
+  useEffect(() => {
+    const q = settings.pinSecurityQuestion?.trim() || '';
+    if (!q) return;
+    if ((PRESET_SECURITY_QUESTIONS as readonly string[]).includes(q)) {
+      setSelectedSecurityQuestion(q);
+    } else {
+      setSelectedSecurityQuestion('custom');
+      setCustomSecurityQuestion(q);
+    }
+  }, [settings.pinSecurityQuestion]);
 
   useEffect(() => {
     const isCustom =
@@ -389,6 +428,13 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     });
   };
 
+  const resolveEffectiveQuestion = (): string => {
+    if (selectedSecurityQuestion === 'custom') {
+      return customSecurityQuestion.trim();
+    }
+    return selectedSecurityQuestion.trim();
+  };
+
   const handleToggleAppPinLock = (enabled: boolean) => {
     if (enabled) {
       const cleaned = pinDraft.replace(/\D/g, '').slice(0, 6);
@@ -402,6 +448,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
         ...settings,
         pinLockEnabled: true,
         pinCode: cleaned,
+        pinRecoveryCode: settings.pinRecoveryCode || generateRecoveryCode(),
       });
       onShowToast('Kunci PIN aplikasi 6 digit diaktifkan');
     } else {
@@ -426,6 +473,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
         ...settings,
         pinLockHistory: true,
         pinCode: cleaned,
+        pinRecoveryCode: settings.pinRecoveryCode || generateRecoveryCode(),
       });
       onShowToast('Kunci PIN untuk detail data per bulan diaktifkan');
     } else {
@@ -447,12 +495,73 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       !settings.pinLockEnabled && !settings.pinLockHistory
         ? true
         : settings.pinLockEnabled;
+    const nextRecoveryCode = settings.pinRecoveryCode || generateRecoveryCode();
+    const effectiveQuestion = resolveEffectiveQuestion();
+    const trimmedAnswerHash = securityAnswerDraft.trim()
+      ? hashSecurityAnswer(securityAnswerDraft)
+      : '';
+
     onChangeSettings({
       ...settings,
       pinCode: cleaned,
       pinLockEnabled: enableAppByDefault,
+      pinRecoveryCode: nextRecoveryCode,
+      ...(effectiveQuestion && trimmedAnswerHash
+        ? {
+            pinSecurityQuestion: effectiveQuestion,
+            pinSecurityAnswerHash: trimmedAnswerHash,
+          }
+        : {}),
     });
-    onShowToast('PIN 6 digit berhasil disimpan');
+    if (trimmedAnswerHash) {
+      setSecurityAnswerDraft('');
+    }
+    onShowToast(
+      settings.pinRecoveryCode
+        ? 'PIN 6 digit berhasil disimpan'
+        : 'PIN 6 digit & kode pemulihan berhasil disimpan — catat kode pemulihan di bawah'
+    );
+  };
+
+  const handleSaveSecurityQuestion = () => {
+    const effectiveQuestion = resolveEffectiveQuestion();
+    if (!effectiveQuestion) {
+      onShowToast('Pilih atau tuliskan pertanyaan keamanan terlebih dahulu');
+      return;
+    }
+    const answerHash = hashSecurityAnswer(securityAnswerDraft);
+    if (!answerHash) {
+      onShowToast('Masukkan jawaban pertanyaan keamanan terlebih dahulu');
+      return;
+    }
+    onChangeSettings({
+      ...settings,
+      pinSecurityQuestion: effectiveQuestion,
+      pinSecurityAnswerHash: answerHash,
+      pinRecoveryCode: settings.pinRecoveryCode || generateRecoveryCode(),
+    });
+    setSecurityAnswerDraft('');
+    onShowToast('Pertanyaan keamanan untuk pemulihan PIN berhasil disimpan');
+  };
+
+  const handleCopyRecoveryCode = () => {
+    if (!settings.pinRecoveryCode) return;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(settings.pinRecoveryCode);
+    }
+    setCopiedRecoveryCode(true);
+    onShowToast('Kode pemulihan PIN berhasil disalin');
+    window.setTimeout(() => setCopiedRecoveryCode(false), 2000);
+  };
+
+  const handleRegenerateRecoveryCode = () => {
+    const nextCode = generateRecoveryCode();
+    onChangeSettings({
+      ...settings,
+      pinRecoveryCode: nextCode,
+    });
+    setCopiedRecoveryCode(false);
+    onShowToast('Kode pemulihan baru dibuat — pastikan Anda menyimpannya');
   };
 
   const handleRestoreFileChange = async (
@@ -553,11 +662,6 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       : `Aktif (${reminderHourLabel}) · Pilih jenis pengingat`
     : 'Nonaktif · Pengingat libur nasional, akhir pekan & cut-off';
 
-  const upcomingReminders = React.useMemo(() => {
-    if (!shiftCalendar) return [];
-    return buildUpcomingReminderSchedule(settings, shiftCalendar).slice(0, 4);
-  }, [settings, shiftCalendar]);
-
   const handleToggleMasterNotifications = async (checked: boolean) => {
     if (!checked) {
       updateSetting('notificationsEnabled', false);
@@ -618,6 +722,9 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
 
   const handleSendTestNotification = async () => {
     setIsTestingNotif(true);
+    const testTitle = 'Tes Pengingat Kalkulator GajiKu';
+    const testBody =
+      'Pengingat lembur libur nasional, akhir pekan, dan batas cut-off siap bekerja di perangkat Anda.';
     try {
       let status: NotificationPermissionState = await getNotificationPermissionStatus();
       if (status === 'prompt') {
@@ -627,15 +734,38 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
 
       if (status === 'granted') {
         const shown = await showSystemNotification(
-          'Tes Pengingat Kalkulator GajiKu',
-          'Pengingat lembur libur nasional, akhir pekan, dan batas cut-off siap bekerja di perangkat Anda.',
+          testTitle,
+          testBody,
           'lembur'
         );
         if (shown) {
+          if (supportsNativeReminderNotifications()) {
+            void syncNativeNotificationHistory();
+          } else {
+            appendNotificationHistoryEntry({
+              category: 'test',
+              title: testTitle,
+              body: testBody,
+              targetTab: 'lembur',
+              triggeredAtMs: Date.now(),
+              deliveredVia: 'system',
+              isRead: false,
+            });
+          }
           onShowToast('Tes notifikasi sistem berhasil dikirim ke perangkat Anda');
           return;
         }
       }
+
+      appendNotificationHistoryEntry({
+        category: 'test',
+        title: testTitle,
+        body: 'Pengingat Libur Nasional, Akhir Pekan & Cut-Off aktif tampil di dalam aplikasi.',
+        targetTab: 'lembur',
+        triggeredAtMs: Date.now(),
+        deliveredVia: 'in_app',
+        isRead: false,
+      });
 
       onShowToast(
         'Tes pengingat aktif: Pengingat Libur Nasional, Akhir Pekan & Cut-Off siap tampil di dalam aplikasi'
@@ -1226,48 +1356,21 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </div>
             </div>
 
-            {/* Pratinjau Jadwal Pengingat Terdekat & Tombol Tes */}
-            <div className="pt-4 border-t border-sky-100 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                  <CalendarClock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                  <span>Jadwal Pengingat Terdekat</span>
-                </p>
+            {/* Tombol Tes Notifikasi */}
+            <div className="pt-4 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                Uji tampilan pengingat langsung di perangkat Anda.
+              </p>
 
-                <button
-                  type="button"
-                  disabled={isTestingNotif}
-                  onClick={() => void handleSendTestNotification()}
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 disabled:opacity-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                  <span>{isTestingNotif ? 'Mengirim...' : 'Kirim Tes Notifikasi'}</span>
-                </button>
-              </div>
-
-              {upcomingReminders.length > 0 ? (
-                <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-xl bg-slate-50/50 overflow-hidden">
-                  {upcomingReminders.map((item) => (
-                    <div
-                      key={item.id}
-                      className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-800 truncate">
-                          {item.title}
-                        </p>
-                      </div>
-                      <span className="text-[11px] font-mono font-medium text-sky-700 tabular-nums whitespace-nowrap shrink-0">
-                        {item.previewDateLabel}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-500">
-                  Tidak ada jadwal pengingat aktif dalam 45 hari ke depan.
-                </p>
-              )}
+              <button
+                type="button"
+                disabled={isTestingNotif}
+                onClick={() => void handleSendTestNotification()}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 disabled:opacity-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                <span>{isTestingNotif ? 'Mengirim...' : 'Kirim Tes Notifikasi'}</span>
+              </button>
             </div>
           </div>
         </AccordionGroup>
@@ -1399,6 +1502,198 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 )}
               </div>
             </div>
+
+            {/* Pemulihan Lupa PIN: Pertanyaan Keamanan (#1) & Kode Pemulihan (#2) */}
+            <div className="pt-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[13.5px] font-semibold text-slate-900">
+                    Pemulihan Lupa PIN
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                    Digunakan untuk verifikasi jika Anda lupa PIN 6 digit tanpa kehilangan data.
+                  </p>
+                </div>
+                {settings.pinSecurityQuestion && settings.pinSecurityAnswerHash ? (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>Pertanyaan Keamanan Aktif</span>
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-medium text-amber-700">
+                    Pertanyaan belum diatur
+                  </span>
+                )}
+              </div>
+
+              {/* #1 Pertanyaan Keamanan */}
+              <div className="p-3.5 sm:p-4 bg-sky-50/55 border border-sky-200/70 rounded-xl space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                  <HelpCircle className="w-4 h-4 text-sky-600 shrink-0" />
+                  <span>1. Pertanyaan Keamanan</span>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="set-pin-security-question"
+                    className="block text-xs font-medium text-slate-700 mb-1.5"
+                  >
+                    Pilih Pertanyaan
+                  </label>
+                  <ThemedSelect
+                    id="set-pin-security-question"
+                    popupTitle="Pilih Pertanyaan Keamanan"
+                    ariaLabel="Pilih pertanyaan keamanan"
+                    value={selectedSecurityQuestion}
+                    onChange={(val) => setSelectedSecurityQuestion(val)}
+                    options={[
+                      ...PRESET_SECURITY_QUESTIONS.map((q) => ({
+                        value: q,
+                        label: q,
+                      })),
+                      { value: 'custom', label: 'Tulis pertanyaan sendiri...' },
+                    ]}
+                    className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                  />
+                </div>
+
+                {selectedSecurityQuestion === 'custom' && (
+                  <div>
+                    <label
+                      htmlFor="set-pin-custom-question"
+                      className="block text-xs font-medium text-slate-700 mb-1.5"
+                    >
+                      Pertanyaan Keamanan Kustom
+                    </label>
+                    <input
+                      id="set-pin-custom-question"
+                      type="text"
+                      value={customSecurityQuestion}
+                      onChange={(e) => setCustomSecurityQuestion(e.target.value)}
+                      placeholder="Contoh: Nama jalan rumah pertama saya?"
+                      className="w-full h-11 px-3 text-xs bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="set-pin-security-answer"
+                    className="block text-xs font-medium text-slate-700 mb-1.5"
+                  >
+                    Jawaban Keamanan
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1">
+                      <input
+                        id="set-pin-security-answer"
+                        type={showSecurityAnswer ? 'text' : 'password'}
+                        value={securityAnswerDraft}
+                        onChange={(e) => setSecurityAnswerDraft(e.target.value)}
+                        placeholder={
+                          settings.pinSecurityAnswerHash
+                            ? 'Ketik jawaban baru untuk mengganti...'
+                            : 'Ketik jawaban rahasia Anda...'
+                        }
+                        autoComplete="off"
+                        className="w-full h-11 pl-3 pr-10 text-xs bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSecurityAnswer((prev) => !prev)}
+                        aria-label={
+                          showSecurityAnswer
+                            ? 'Sembunyikan jawaban'
+                            : 'Tampilkan jawaban'
+                        }
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 rounded-lg transition-colors cursor-pointer"
+                      >
+                        {showSecurityAnswer ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveSecurityQuestion}
+                      className="min-h-[44px] px-4 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Simpan Pertanyaan
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-500">
+                    Tidak membedakan huruf besar/kecil.
+                  </p>
+                </div>
+              </div>
+
+              {/* #2 Kode Pemulihan */}
+              <div className="p-3.5 sm:p-4 bg-sky-50/55 border border-sky-200/70 rounded-xl space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                    <KeyRound className="w-4 h-4 text-sky-600 shrink-0" />
+                    <span>2. Kode Pemulihan (Recovery Code)</span>
+                  </div>
+                  {settings.pinRecoveryCode && (
+                    <span className="text-[11px] font-medium text-emerald-700">
+                      Siap digunakan
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Catat kode ini di tempat aman (misal catatan pribadi). Berlaku satu kali pakai untuk mereset PIN jika Anda lupa PIN dan pertanyaan keamanan.
+                </p>
+
+                {settings.pinRecoveryCode ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-white border border-sky-200/80 rounded-xl">
+                    <code className="font-mono text-sm font-bold tracking-wider text-slate-900">
+                      {settings.pinRecoveryCode}
+                    </code>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handleCopyRecoveryCode}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        {copiedRecoveryCode ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Tersalin</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5 shrink-0" />
+                            <span>Salin</span>
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRegenerateRecoveryCode}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                        <span>Buat Baru</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleRegenerateRecoveryCode}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Buat Kode Pemulihan Sekarang</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </AccordionGroup>
 
@@ -1509,7 +1804,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               <ToggleRow
                 id="toggle-save-backup-internal"
                 title="Simpan Backup JSON ke Storage Internal HP"
-                description="Saat mencadangkan data manual (.json), simpan file langsung ke folder Download/KalkulatorGajiKu di storage internal HP tanpa membuka menu bagikan."
+                description="Saat mencadangkan data manual (.json), simpan langsung ke satu file tetap (kalkulator-gajiku-backup.json) di folder Download/KalkulatorGajiKu dan menimpa file backup manual sebelumnya tanpa membuka menu bagikan."
                 checked={settings.backupSaveToInternalStorage !== false}
                 onChange={(checked) => {
                   onChangeSettings({
@@ -1584,12 +1879,15 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
+                disabled={isExportingBackup}
                 onClick={onExportBackup}
-                className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 disabled:opacity-60 disabled:cursor-not-allowed border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <HardDriveDownload className="w-4 h-4 text-sky-600 shrink-0" />
                 <span>
-                  {settings.backupSaveToInternalStorage !== false
+                  {isExportingBackup
+                    ? 'Menyimpan backup...'
+                    : settings.backupSaveToInternalStorage !== false
                     ? 'Simpan Backup ke Storage (.json)'
                     : 'Cadangkan Data (.json)'}
                 </span>
@@ -1607,8 +1905,9 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               {isNativeApp && onShareBackup && (
                 <button
                   type="button"
+                  disabled={isExportingBackup}
                   onClick={onShareBackup}
-                  className="sm:col-span-2 flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-sky-50/60 border border-slate-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                  className="sm:col-span-2 flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-sky-50/60 disabled:opacity-60 disabled:cursor-not-allowed border border-slate-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                   <span>Bagikan File Backup (.json) ke Aplikasi Lain</span>

@@ -180,6 +180,9 @@ export interface AppSettings {
   pinLockEnabled: boolean;
   pinLockHistory: boolean;
   pinCode: string;
+  pinSecurityQuestion?: string;
+  pinSecurityAnswerHash?: string;
+  pinRecoveryCode?: string;
   biometricEnabled?: boolean;
   biometricCredentialId?: string;
   autoLockMinutes?: 0 | 3 | 5 | 10;

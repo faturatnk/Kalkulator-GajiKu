@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
   Bell,
   Calculator,
   Calendar,
   CalendarRange,
   Check,
+  CheckCircle2,
   ChevronDown,
   Clock,
   HardDriveDownload,
@@ -131,12 +133,22 @@ import {
   checkForAppUpdate,
 } from './utils/appUpdateChecker';
 import {
+  NotificationHistoryEntry,
+  clearNotificationHistory,
   consumePendingNotificationTab,
+  deleteNotificationHistoryEntry,
+  markAllNotificationHistoryRead,
+  markNotificationHistoryRead,
+  readNotificationHistory,
   resolveReminderScheduleForDate,
   runWebReminderCheckIfDue,
+  subscribeNotificationHistoryUpdated,
   subscribeNotificationOpened,
+  syncNativeNotificationHistory,
   syncScheduledReminders,
 } from './utils/reminderNotifications';
+import { NotificationHistoryPage } from './components/NotificationHistoryPage';
+import { generateRecoveryCode } from './utils/pinRecovery';
 
 interface DeleteConfirmState {
   title: string;
@@ -192,6 +204,9 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   pinLockEnabled: false,
   pinLockHistory: false,
   pinCode: '',
+  pinSecurityQuestion: '',
+  pinSecurityAnswerHash: '',
+  pinRecoveryCode: '',
   biometricEnabled: false,
   biometricCredentialId: '',
   autoLockMinutes: 0,
@@ -357,6 +372,16 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
     pinCode: cleanedPin,
     pinLockEnabled: hasValidPin ? Boolean(raw.pinLockEnabled) : false,
     pinLockHistory: hasValidPin ? Boolean(raw.pinLockHistory) : false,
+    pinSecurityQuestion:
+      typeof raw.pinSecurityQuestion === 'string'
+        ? raw.pinSecurityQuestion.trim()
+        : '',
+    pinSecurityAnswerHash:
+      typeof raw.pinSecurityAnswerHash === 'string'
+        ? raw.pinSecurityAnswerHash.trim()
+        : '',
+    pinRecoveryCode:
+      typeof raw.pinRecoveryCode === 'string' ? raw.pinRecoveryCode.trim() : '',
     biometricEnabled: false,
     biometricCredentialId: '',
     autoLockMinutes,
@@ -892,6 +917,11 @@ export default function App() {
   const [isSetupModalOpen, setIsSetupModalOpen] = useState<boolean>(false);
   const [deleteConfirm, setDeleteConfirm] = useState<DeleteConfirmState | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [isExportingBackup, setIsExportingBackup] = useState(false);
+  const [bottomBackupPopup, setBottomBackupPopup] = useState<{
+    message: string;
+    isError?: boolean;
+  } | null>(null);
   const [linkedBackupFile, setLinkedBackupFile] =
     useState<LinkedAutoBackupFileInfo | null>(null);
   const isAutoBackupFileSupported = useMemo(
@@ -903,6 +933,10 @@ export default function App() {
   const [updateCheckResult, setUpdateCheckResult] =
     useState<AppUpdateCheckResult | null>(null);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [isNotifHistoryOpen, setIsNotifHistoryOpen] = useState(false);
+  const [notificationHistory, setNotificationHistory] = useState<
+    NotificationHistoryEntry[]
+  >(() => readNotificationHistory());
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const hasCheckedStartupUpdateRef = useRef(false);
   const [isAmountsHidden, setIsAmountsHidden] = useState<boolean>(
@@ -1015,6 +1049,16 @@ export default function App() {
   useEffect(() => {
     setIsAmountsHidden(Boolean(appSettings.hideAmountsByDefault));
   }, [appSettings.hideAmountsByDefault]);
+
+  useEffect(() => {
+    if (appSettings.pinCode.length === 6 && !appSettings.pinRecoveryCode?.trim()) {
+      setAppSettings((prev) =>
+        prev.pinCode.length === 6 && !prev.pinRecoveryCode?.trim()
+          ? { ...prev, pinRecoveryCode: generateRecoveryCode() }
+          : prev
+      );
+    }
+  }, [appSettings.pinCode, appSettings.pinRecoveryCode]);
 
   useEffect(() => {
     const minutes = appSettings.autoLockMinutes ?? 0;
@@ -1429,22 +1473,36 @@ export default function App() {
     }
   }, [activeTab, isHistoryUnlocked, isHistoryUnlockPromptOpen]);
 
-  // Arahkan tab otomatis jika pengguna mengetuk notifikasi pengingat Android
+  // Arahkan tab otomatis jika pengguna mengetuk notifikasi pengingat Android & sinkronkan riwayat
   useEffect(() => {
     let active = true;
+    void syncNativeNotificationHistory().then((synced) => {
+      if (active) setNotificationHistory(synced);
+    });
     void consumePendingNotificationTab().then((tab) => {
       if (active && tab) {
         setActiveTab(tab);
       }
     });
-    const unsubscribe = subscribeNotificationOpened((tab) => {
-      if (active && tab) {
-        setActiveTab(tab);
+    const unsubscribeOpened = subscribeNotificationOpened((tab) => {
+      if (active) {
+        void syncNativeNotificationHistory().then((synced) => {
+          if (active) setNotificationHistory(synced);
+        });
+        if (tab) {
+          setActiveTab(tab);
+        }
+      }
+    });
+    const unsubscribeHistory = subscribeNotificationHistoryUpdated(() => {
+      if (active) {
+        setNotificationHistory(readNotificationHistory());
       }
     });
     return () => {
       active = false;
-      unsubscribe();
+      unsubscribeOpened();
+      unsubscribeHistory();
     };
   }, []);
 
@@ -1468,11 +1526,15 @@ export default function App() {
   }, []);
 
   const toastTimerRef = useRef<number | null>(null);
+  const backupPopupTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
+      }
+      if (backupPopupTimerRef.current !== null) {
+        window.clearTimeout(backupPopupTimerRef.current);
       }
     };
   }, []);
@@ -1488,6 +1550,20 @@ export default function App() {
     }, 2600);
   }, []);
 
+  const showBottomBackupPopup = useCallback(
+    (message: string, isError = false) => {
+      setBottomBackupPopup({ message, isError });
+      if (backupPopupTimerRef.current !== null) {
+        window.clearTimeout(backupPopupTimerRef.current);
+      }
+      backupPopupTimerRef.current = window.setTimeout(() => {
+        setBottomBackupPopup(null);
+        backupPopupTimerRef.current = null;
+      }, 3600);
+    },
+    []
+  );
+
   // Sinkronkan jadwal notifikasi pengingat (Android native AlarmManager & Web/PWA check harian)
   useEffect(() => {
     if (showSplashScreen || isWelcomeOpen || isSetupModalOpen) {
@@ -1498,6 +1574,9 @@ export default function App() {
 
     const checkWebDueNow = () => {
       if (isAppLocked) return;
+      void syncNativeNotificationHistory().then((synced) => {
+        setNotificationHistory(synced);
+      });
       void runWebReminderCheckIfDue(appSettings, shiftCalendar).then((due) => {
         if (due && due.deliveredVia === 'in_app') {
           showToast(`${due.title} — ${due.body}`);
@@ -3231,7 +3310,44 @@ export default function App() {
   };
 
   const handleExportBackup = async () => {
+    if (isExportingBackup) return;
+    setIsExportingBackup(true);
     try {
+      if (!isCapacitorNative() && linkedBackupFile) {
+        const nowIso = new Date().toISOString();
+        const jsonContent = JSON.stringify(
+          {
+            app: 'Kalkulator GajiKu',
+            version: 6,
+            exportedAt: nowIso,
+            ...statePayload,
+            appSettings: {
+              ...appSettings,
+              lastBackupAt: nowIso,
+              backupReminderSnoozedUntil: undefined,
+            },
+          },
+          null,
+          2
+        );
+        const linkedRes = await syncLinkedAutoBackupFile(jsonContent, true);
+        if (linkedRes === 'written') {
+          lastAutoSyncFingerprintRef.current = autoSyncFingerprint;
+          setLinkedBackupFile((prev) =>
+            prev ? { ...prev, needsReconnect: false } : prev
+          );
+          setAppSettings((prev) => ({
+            ...prev,
+            lastBackupAt: nowIso,
+            backupReminderSnoozedUntil: undefined,
+          }));
+          showBottomBackupPopup(
+            `Backup JSON diperbarui langsung ke "${linkedBackupFile.name}"`
+          );
+          return;
+        }
+      }
+
       const saveDirectToInternal =
         appSettings.backupSaveToInternalStorage !== false;
       const res = await triggerJsonBackupDownload(
@@ -3240,21 +3356,29 @@ export default function App() {
         {
           silentNative: saveDirectToInternal,
           openShareSheet: isCapacitorNative() && !saveDirectToInternal,
+          overwrite: true,
+          exactFileName: 'kalkulator-gajiku-backup.json',
         }
       );
       if (res?.savedPath && res.status === 'saved') {
-        showToast(`Backup JSON tersimpan ke ${res.savedPath}`);
+        showBottomBackupPopup(`Backup JSON berhasil disimpan di ${res.savedPath}`);
       } else if (res?.status === 'shared') {
-        showToast('File backup (.json) siap dibagikan');
+        showBottomBackupPopup('File backup JSON siap dibagikan');
       } else {
-        showToast('File backup (.json) berhasil diunduh');
+        showBottomBackupPopup(
+          'Backup JSON (kalkulator-gajiku-backup.json) berhasil diunduh'
+        );
       }
     } catch {
-      showToast('Gagal menyimpan file backup. Coba lagi.');
+      showBottomBackupPopup('Gagal menyimpan file backup. Coba lagi.', true);
+    } finally {
+      setIsExportingBackup(false);
     }
   };
 
   const handleShareBackup = async () => {
+    if (isExportingBackup) return;
+    setIsExportingBackup(true);
     try {
       const res = await triggerJsonBackupDownload(
         statePayload,
@@ -3262,15 +3386,19 @@ export default function App() {
         {
           silentNative: false,
           openShareSheet: true,
+          overwrite: true,
+          exactFileName: 'kalkulator-gajiku-backup.json',
         }
       );
       if (res?.status === 'shared') {
-        showToast('File backup (.json) berhasil dibagikan');
+        showBottomBackupPopup('File backup JSON berhasil dibagikan');
       } else if (res?.savedPath) {
-        showToast(`File backup (.json) tersimpan ke ${res.savedPath}`);
+        showBottomBackupPopup(`Backup JSON berhasil disimpan di ${res.savedPath}`);
       }
     } catch {
-      showToast('Gagal membagikan file backup. Coba lagi.');
+      showBottomBackupPopup('Gagal membagikan file backup. Coba lagi.', true);
+    } finally {
+      setIsExportingBackup(false);
     }
   };
 
@@ -3281,6 +3409,64 @@ export default function App() {
       backupReminderSnoozedUntil: snoozeUntil,
     }));
     showToast('Pengingat backup ditunda selama 3 hari');
+  };
+
+  const performFactoryReset = (
+    toastMessage = 'Aplikasi dikembalikan ke setelan awal — silakan lengkapi Setup Awal'
+  ) => {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      PREV_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
+      localStorage.removeItem(HR_COMPARISON_STORAGE_KEY);
+      localStorage.removeItem(STANDALONE_SETUP_PROMPTED_KEY);
+      localStorage.removeItem(WELCOME_SEEN_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setLinkedBackupFile(null);
+    lastAutoSyncFingerprintRef.current = '';
+    void unlinkAutoBackupFile();
+    setNotificationHistory(clearNotificationHistory());
+    const resetNow = new Date();
+    const resetPeriod = getActiveCutoffPeriodForDate(
+      resetNow,
+      DEFAULT_APP_SETTINGS.payrollCutoffDay
+    );
+    const resetMonth = resetPeriod.month;
+    const resetYear = resetPeriod.year;
+    const resetKey = `${resetYear}-${String(resetMonth + 1).padStart(2, '0')}`;
+    setHrPayslipData(null);
+    setHrComparisonsByMonth({});
+    setIsDemoMode(false);
+    setPreDemoStash(null);
+    setSelectedMonth(resetMonth);
+    setSelectedYear(resetYear);
+    setItems(PRESET_EMPLOYEE_ITEMS);
+    setOvertimeByMonth({ [resetKey]: DEFAULT_OVERTIME_CONFIG });
+    setDeductions(DEFAULT_DEDUCTIONS);
+    setSnapshots(INITIAL_HISTORY_SNAPSHOTS);
+    setPayslipProfile(DEFAULT_PAYSLIP_PROFILE);
+    setShiftCalendar(DEFAULT_SHIFT_CALENDAR);
+    setSelectedWorkUmkId('');
+    setAppSettings({
+      ...DEFAULT_APP_SETTINGS,
+      hasCompletedSetup: false,
+    });
+    setQuickShortcuts(DEFAULT_QUICK_SHORTCUTS_CONFIG);
+    setAutoClosedMonthKeys([]);
+    setEditingSnapshotSession(null);
+    setFocusedHistoryMonthKey(null);
+    manualPastBrowseRef.current = false;
+    setIsAmountsHidden(false);
+    setIsAppLocked(false);
+    setIsHistoryUnlocked(false);
+    setIsHistoryUnlockPromptOpen(false);
+    pendingHistoryUnlockRef.current = null;
+    setActiveTab('ringkasan');
+    hasPassedWelcomeRef.current = false;
+    setIsSetupModalOpen(false);
+    setIsWelcomeOpen(true);
+    showToast(toastMessage);
   };
 
   const handleManualCheckForUpdate = async () => {
@@ -4123,7 +4309,7 @@ export default function App() {
               </div>
             </nav>
 
-            {/* Zone 3: Quick Actions (Lock, Install PWA, Settings, Mobile Drawer) */}
+            {/* Zone 3: Quick Actions (Lock, Notification History, Install PWA, Settings, Mobile Drawer) */}
             <div className="flex items-center gap-2 shrink-0">
               {canQuickLock && (
                 <button
@@ -4136,6 +4322,40 @@ export default function App() {
                   <Lock className="w-4 h-4" />
                 </button>
               )}
+
+              {(() => {
+                const unreadNotifCount = notificationHistory.filter(
+                  (item) => !item.isRead
+                ).length;
+                return (
+                  <button
+                    type="button"
+                    id="header-notif-history-btn"
+                    onClick={() => setIsNotifHistoryOpen(true)}
+                    aria-label={
+                      unreadNotifCount > 0
+                        ? `Riwayat notifikasi (${unreadNotifCount} belum dibaca)`
+                        : 'Riwayat notifikasi'
+                    }
+                    title="Riwayat Notifikasi"
+                    className={`relative min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                      isNotifHistoryOpen
+                        ? 'bg-sky-100/90 text-sky-700 border border-sky-300/80 shadow-xs'
+                        : 'text-sky-900 bg-white hover:bg-sky-50 border border-sky-200/80'
+                    }`}
+                  >
+                    <Bell className="w-4 h-4" />
+                    {unreadNotifCount > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none flex items-center justify-center tabular-nums shadow-xs ring-2 ring-white"
+                      >
+                        {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })()}
 
               <PWAInstallButton compact />
 
@@ -4356,11 +4576,12 @@ export default function App() {
                 <div className="flex flex-wrap items-center gap-2 shrink-0 pl-10 sm:pl-0">
                   <button
                     type="button"
+                    disabled={isExportingBackup}
                     onClick={handleExportBackup}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shadow-xs"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap shadow-xs cursor-pointer"
                   >
                     <HardDriveDownload className="w-3.5 h-3.5 shrink-0" />
-                    <span>Cadangkan JSON</span>
+                    <span>{isExportingBackup ? 'Menyimpan...' : 'Cadangkan JSON'}</span>
                   </button>
                   <button
                     type="button"
@@ -4986,6 +5207,7 @@ export default function App() {
             onEditUnsavedActive={() => handleNavigateTab('pemasukan')}
             onDeleteSnapshot={handleDeleteSnapshot}
             onExportBackup={handleExportBackup}
+            isExportingBackup={isExportingBackup}
             onRequestRestoreBackup={handleRequestRestoreBackup}
             lastBackupAt={appSettings.lastBackupAt}
             autoBackupOnArchive={Boolean(appSettings.autoBackupOnArchive)}
@@ -5116,6 +5338,9 @@ export default function App() {
                     pinCode: '',
                     pinLockEnabled: false,
                     pinLockHistory: false,
+                    pinSecurityQuestion: '',
+                    pinSecurityAnswerHash: '',
+                    pinRecoveryCode: '',
                     biometricEnabled: false,
                     biometricCredentialId: '',
                   }));
@@ -5129,6 +5354,7 @@ export default function App() {
             }
             onExportBackup={handleExportBackup}
             onShareBackup={handleShareBackup}
+            isExportingBackup={isExportingBackup}
             onRequestRestoreBackup={handleRequestRestoreBackup}
             linkedBackupFile={linkedBackupFile}
             isAutoBackupFileSupported={isAutoBackupFileSupported}
@@ -5147,7 +5373,6 @@ export default function App() {
                 0
               ),
             }}
-            shiftCalendar={shiftCalendar}
             onRequestFactoryReset={() =>
               setDeleteConfirm({
                 title: 'Reset Semua Pengaturan & Data?',
@@ -5155,60 +5380,7 @@ export default function App() {
                   'Seluruh data gaji, lembur, riwayat bulanan, jadwal shift, dan pengaturan akan dikembalikan ke setelan awal, lalu Setup Awal akan ditampilkan.',
                 confirmLabel: 'Ya, Reset Semua',
                 tone: 'danger',
-                onConfirm: () => {
-                  try {
-                    localStorage.removeItem(STORAGE_KEY);
-                    PREV_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
-                    localStorage.removeItem(HR_COMPARISON_STORAGE_KEY);
-                    localStorage.removeItem(STANDALONE_SETUP_PROMPTED_KEY);
-                    localStorage.removeItem(WELCOME_SEEN_KEY);
-                  } catch {
-                    // Ignore storage errors
-                  }
-                  setLinkedBackupFile(null);
-                  lastAutoSyncFingerprintRef.current = '';
-                  void unlinkAutoBackupFile();
-                  const resetNow = new Date();
-                  const resetPeriod = getActiveCutoffPeriodForDate(
-                    resetNow,
-                    DEFAULT_APP_SETTINGS.payrollCutoffDay
-                  );
-                  const resetMonth = resetPeriod.month;
-                  const resetYear = resetPeriod.year;
-                  const resetKey = `${resetYear}-${String(resetMonth + 1).padStart(2, '0')}`;
-                  setHrPayslipData(null);
-                  setHrComparisonsByMonth({});
-                  setIsDemoMode(false);
-                  setPreDemoStash(null);
-                  setSelectedMonth(resetMonth);
-                  setSelectedYear(resetYear);
-                  setItems(PRESET_EMPLOYEE_ITEMS);
-                  setOvertimeByMonth({ [resetKey]: DEFAULT_OVERTIME_CONFIG });
-                  setDeductions(DEFAULT_DEDUCTIONS);
-                  setSnapshots(INITIAL_HISTORY_SNAPSHOTS);
-                  setPayslipProfile(DEFAULT_PAYSLIP_PROFILE);
-                  setShiftCalendar(DEFAULT_SHIFT_CALENDAR);
-                  setSelectedWorkUmkId('');
-                  setAppSettings({
-                    ...DEFAULT_APP_SETTINGS,
-                    hasCompletedSetup: false,
-                  });
-                  setQuickShortcuts(DEFAULT_QUICK_SHORTCUTS_CONFIG);
-                  setAutoClosedMonthKeys([]);
-                  setEditingSnapshotSession(null);
-                  setFocusedHistoryMonthKey(null);
-                  manualPastBrowseRef.current = false;
-                  setIsAmountsHidden(false);
-                  setIsAppLocked(false);
-                  setIsHistoryUnlocked(false);
-                  setIsHistoryUnlockPromptOpen(false);
-                  pendingHistoryUnlockRef.current = null;
-                  setActiveTab('ringkasan');
-                  hasPassedWelcomeRef.current = false;
-                  setIsSetupModalOpen(false);
-                  setIsWelcomeOpen(true);
-                  showToast('Aplikasi dikembalikan ke setelan awal — silakan lengkapi Setup Awal');
-                },
+                onConfirm: () => performFactoryReset(),
               })
             }
             onOpenSetupWizard={() => setIsSetupModalOpen(true)}
@@ -5411,6 +5583,26 @@ export default function App() {
         }
       />
 
+      <NotificationHistoryPage
+        isOpen={isNotifHistoryOpen}
+        history={notificationHistory}
+        onClose={() => setIsNotifHistoryOpen(false)}
+        onNavigateTab={(tab) => handleNavigateTab(tab)}
+        onMarkRead={(id) =>
+          setNotificationHistory(markNotificationHistoryRead(id))
+        }
+        onMarkAllRead={() =>
+          setNotificationHistory(markAllNotificationHistoryRead())
+        }
+        onDeleteEntry={(id) =>
+          setNotificationHistory(deleteNotificationHistoryEntry(id))
+        }
+        onClearAll={() => {
+          setNotificationHistory(clearNotificationHistory());
+          showToast('Riwayat notifikasi berhasil dibersihkan');
+        }}
+      />
+
       {(() => {
         const showAppLock =
           !showSplashScreen &&
@@ -5433,6 +5625,9 @@ export default function App() {
             expectedPin={appSettings.pinCode}
             biometricEnabled={false}
             biometricCredentialId=""
+            securityQuestion={appSettings.pinSecurityQuestion}
+            securityAnswerHash={appSettings.pinSecurityAnswerHash}
+            recoveryCode={appSettings.pinRecoveryCode}
             title={
               showHistoryDetailPrompt
                 ? 'Detail Riwayat Gaji Bulanan'
@@ -5462,27 +5657,82 @@ export default function App() {
                   }
                 : undefined
             }
-            onForgotResetPin={() => {
+            onResetPinWithNewPin={(newPin, nextRecoveryCode) => {
               setAppSettings((prev) => ({
                 ...prev,
-                pinLockEnabled: false,
-                pinLockHistory: false,
-                pinCode: '',
-                biometricEnabled: false,
-                biometricCredentialId: '',
+                pinCode: newPin,
+                pinRecoveryCode:
+                  nextRecoveryCode ||
+                  prev.pinRecoveryCode ||
+                  generateRecoveryCode(),
               }));
-              setIsAppLocked(false);
-              setIsHistoryUnlocked(false);
-              setIsHistoryUnlockPromptOpen(false);
-              pendingHistoryUnlockRef.current = null;
-              showToast('Kunci PIN telah dinonaktifkan');
+              if (showHistoryDetailPrompt) {
+                setIsHistoryUnlocked(true);
+                setIsHistoryUnlockPromptOpen(false);
+                const cb = pendingHistoryUnlockRef.current;
+                pendingHistoryUnlockRef.current = null;
+                cb?.();
+              } else {
+                setIsAppLocked(false);
+              }
+              showToast('PIN baru berhasil disimpan dan kunci dibuka');
             }}
+            onWipeDataAndResetPin={() =>
+              performFactoryReset(
+                'Kunci PIN & data lokal direset. Pulihkan backup JSON jika diperlukan.'
+              )
+            }
           />
         );
       })()}
 
       {showSplashScreen && (
         <AppSplashScreen onFinish={() => setShowSplashScreen(false)} />
+      )}
+
+      {bottomBackupPopup && (
+        <div
+          id="manual-backup-bottom-popup"
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md no-print animate-toast-in"
+        >
+          <div
+            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border backdrop-blur-md text-xs font-medium ${
+              bottomBackupPopup.isError
+                ? 'bg-rose-50/95 border-rose-200 ring-1 ring-rose-500/15 text-rose-900 shadow-[0_12px_30px_-8px_rgba(225,29,72,0.22)]'
+                : 'bg-white/95 border-sky-200 ring-1 ring-sky-500/15 text-slate-800 shadow-[0_12px_30px_-8px_rgba(2,132,199,0.28)]'
+            }`}
+          >
+            <span
+              className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${
+                bottomBackupPopup.isError
+                  ? 'bg-white border-rose-200 text-rose-600'
+                  : 'bg-sky-50 border-sky-200/80 text-sky-600'
+              }`}
+              aria-hidden="true"
+            >
+              {bottomBackupPopup.isError ? (
+                <AlertCircle className="w-4 h-4" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" />
+              )}
+            </span>
+            <span className="flex-1 leading-snug">{bottomBackupPopup.message}</span>
+            <button
+              type="button"
+              onClick={() => setBottomBackupPopup(null)}
+              aria-label="Tutup pemberitahuan backup"
+              className={`p-1.5 -mr-1 rounded-lg transition-colors shrink-0 cursor-pointer ${
+                bottomBackupPopup.isError
+                  ? 'text-rose-500 hover:text-rose-800 hover:bg-rose-100/70'
+                  : 'text-slate-400 hover:text-sky-800 hover:bg-sky-50'
+              }`}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       )}
 
       <OfflineIndicator />

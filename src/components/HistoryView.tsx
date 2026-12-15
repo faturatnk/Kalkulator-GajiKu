@@ -41,6 +41,7 @@ interface HistoryViewProps {
   onEditUnsavedActive: () => void;
   onDeleteSnapshot: (id: string) => void;
   onExportBackup: () => void;
+  isExportingBackup?: boolean;
   onRequestRestoreBackup: (rawData: unknown, fileName: string) => void;
   onDownloadedPDF: (label: string) => void;
   onSharedImage?: (label: string, mode: 'shared' | 'downloaded') => void;
@@ -80,6 +81,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   onEditUnsavedActive,
   onDeleteSnapshot,
   onExportBackup,
+  isExportingBackup = false,
   onRequestRestoreBackup,
   onDownloadedPDF,
   onSharedImage,
@@ -711,11 +713,12 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
             <button
               type="button"
+              disabled={isExportingBackup}
               onClick={onExportBackup}
-              className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-slate-800 bg-white hover:bg-sky-50/60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
+              className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-slate-800 bg-white hover:bg-sky-50/60 disabled:opacity-60 disabled:cursor-not-allowed border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <HardDriveDownload className="w-4 h-4 text-sky-600 shrink-0" />
-              <span>Cadangkan JSON</span>
+              <span>{isExportingBackup ? 'Menyimpan...' : 'Cadangkan JSON'}</span>
             </button>
 
             <button
