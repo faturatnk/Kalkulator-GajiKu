@@ -84,8 +84,8 @@ export const CompositionBreakdown: React.FC<CompositionBreakdownProps> = ({
     totalBruto > 0 ? Math.max(0, Math.min(100, (totalNetto / totalBruto) * 100)) : 0;
 
   return (
-    <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl h-full flex flex-col overflow-hidden">
-      <div className="px-6 py-4.5 border-b border-sky-100/80 bg-sky-50/35 flex items-center justify-between gap-3">
+    <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl h-full flex flex-col overflow-hidden">
+      <div className="px-6 pt-5 pb-2 bg-white flex items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-[15px] font-semibold text-slate-900">
             Komposisi Pendapatan
@@ -95,7 +95,7 @@ export const CompositionBreakdown: React.FC<CompositionBreakdownProps> = ({
           </p>
         </div>
         {totalBruto > 0 && (
-          <span className="font-mono text-[11px] font-semibold text-sky-700 bg-sky-50 border border-sky-200/70 rounded-lg px-2 py-1 tabular-nums whitespace-nowrap shrink-0">
+          <span className="font-mono text-[11px] font-semibold text-sky-700 bg-sky-50/95 rounded-lg px-2.5 py-1 tabular-nums whitespace-nowrap shrink-0">
             Netto {takeHomeRatioPct.toFixed(0)}%
           </span>
         )}
@@ -210,7 +210,7 @@ export const CompositionBreakdown: React.FC<CompositionBreakdownProps> = ({
           </div>
 
           {/* Category breakdown list with mini proportion bars */}
-          <div className="divide-y divide-sky-100">
+          <div className="divide-y divide-slate-100">
             {slices.map(({ cat, label, amount, pct, color }) => {
               const isHighlighted = hoveredCat === cat && amount > 0;
               const barWidth =
@@ -254,10 +254,10 @@ export const CompositionBreakdown: React.FC<CompositionBreakdownProps> = ({
                                 ? 'Tutup rincian tunjangan'
                                 : 'Lihat rincian tunjangan'
                             }
-                            className={`w-5.5 h-5.5 rounded-full inline-flex items-center justify-center border transition-all duration-200 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/30 ${
+                            className={`w-5.5 h-5.5 rounded-full inline-flex items-center justify-center transition-all duration-200 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/30 ${
                               isAllowanceOpen
-                                ? 'bg-sky-500 border-sky-500 text-white shadow-xs hover:bg-sky-600'
-                                : 'bg-sky-50/90 border-sky-200/70 text-sky-600 hover:bg-sky-100 hover:text-sky-700 hover:border-sky-300'
+                                ? 'bg-sky-500 text-white shadow-xs hover:bg-sky-600'
+                                : 'bg-sky-50/90 text-sky-600 hover:bg-sky-100 hover:text-sky-700'
                             }`}
                           >
                             <ChevronDown
@@ -334,7 +334,7 @@ export const CompositionBreakdown: React.FC<CompositionBreakdownProps> = ({
         </div>
 
         {/* Net vs Bruto Summary */}
-        <div className="pt-4 border-t border-sky-100 space-y-2.5 text-xs">
+        <div className="pt-4 border-t border-slate-100 space-y-2.5 text-xs">
           <div className="flex items-center justify-between text-slate-500 px-1">
             <span>Total Bruto</span>
             <span className="font-mono font-medium text-slate-900 tabular-nums">
@@ -347,7 +347,7 @@ export const CompositionBreakdown: React.FC<CompositionBreakdownProps> = ({
               {totalDeductions > 0 ? `-${formatIDR(totalDeductions)}` : formatIDR(0)}
             </span>
           </div>
-          <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/80 border border-sky-200/75 flex items-center justify-between text-sm font-semibold text-slate-900">
+          <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/85 flex items-center justify-between text-sm font-semibold text-slate-900">
             <span>Take-Home Pay</span>
             <span className="font-mono text-base font-bold text-sky-700 tabular-nums">
               {formatIDR(totalNetto)}

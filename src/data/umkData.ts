@@ -190,6 +190,107 @@ export function getUmkDatasetForYear(
   });
 }
 
+export interface CrossYearUmkSplitBreakdown {
+  prevYear: number;
+  newYear: number;
+  prevYearDays: number;
+  newYearDays: number;
+  totalDays: number;
+  prevYearRangeLabel: string;
+  newYearRangeLabel: string;
+  umkPrevYear: ResolvedUmkEntry | null;
+  umkNewYear: ResolvedUmkEntry | null;
+  prevYearProratedAmount: number;
+  newYearProratedAmount: number;
+  blendedTotalAmount: number;
+}
+
+/**
+ * Menentukan tahun acuan UMK yang berlaku berdasarkan tahun kalender aktual,
+ * bukan langsung melompat mengikuti bulan/tahun akhir periode cut-off.
+ * Contoh: pada 16–31 Des 2026 (periode cut-off Jan 2027: 16 Des 2026 – 15 Jan 2027),
+ * karena tanggal berjalan masih di tahun 2026, acuan UMK tetap tahun 2026.
+ */
+export function getEffectiveUmkYearForPeriod(
+  selectedYear: number,
+  selectedMonth: number,
+  payrollCutoffDay: number,
+  referenceDate: Date = new Date()
+): number {
+  const safeCutoff = Math.max(
+    1,
+    Math.min(31, Math.round(Number(payrollCutoffDay) || 1))
+  );
+  if (safeCutoff > 1 && selectedMonth === 0) {
+    const prevYear = selectedYear - 1;
+    if (referenceDate.getFullYear() <= prevYear) {
+      return prevYear;
+    }
+  }
+  return selectedYear;
+}
+
+/**
+ * Menghitung pemecahan gaji UMK pada periode cut-off lintas tahun
+ * (misal 16 Des 2026 – 15 Jan 2027):
+ * - 16 s/d 31 Des tahun sebelumnya tetap memakai UMK tahun sebelumnya
+ * - 1 s/d akhir cut-off Januari memakai UMK tahun baru
+ */
+export function getCrossYearUmkSplitBreakdown(
+  umkId: string,
+  selectedYear: number,
+  selectedMonth: number,
+  payrollCutoffDay: number,
+  params: UmkFormulaParams = UMK_GOV_FORMULA_DEFAULTS
+): CrossYearUmkSplitBreakdown | null {
+  const safeCutoff = Math.max(
+    1,
+    Math.min(31, Math.round(Number(payrollCutoffDay) || 1))
+  );
+  if (safeCutoff <= 1 || selectedMonth !== 0) {
+    return null;
+  }
+
+  const prevYear = selectedYear - 1;
+  const newYear = selectedYear;
+  const startDay = Math.min(safeCutoff, 31);
+  const endDay = Math.min(safeCutoff - 1, 31);
+  const prevYearDays = 31 - startDay + 1;
+  const newYearDays = endDay;
+  const totalDays = Math.max(1, prevYearDays + newYearDays);
+
+  const umkPrevYear =
+    umkId
+      ? getUmkDatasetForYear(prevYear, params).find((u) => u.id === umkId) ?? null
+      : null;
+  const umkNewYear =
+    umkId
+      ? getUmkDatasetForYear(newYear, params).find((u) => u.id === umkId) ?? null
+      : null;
+
+  const prevYearProratedAmount = umkPrevYear
+    ? Math.round((umkPrevYear.amount * prevYearDays) / totalDays)
+    : 0;
+  const newYearProratedAmount = umkNewYear
+    ? Math.round((umkNewYear.amount * newYearDays) / totalDays)
+    : 0;
+
+  return {
+    prevYear,
+    newYear,
+    prevYearDays,
+    newYearDays,
+    totalDays,
+    prevYearRangeLabel: `${startDay}–31 Des ${prevYear}`,
+    newYearRangeLabel: `1–${endDay} Jan ${newYear}`,
+    umkPrevYear,
+    umkNewYear,
+    prevYearProratedAmount,
+    newYearProratedAmount,
+    blendedTotalAmount: prevYearProratedAmount + newYearProratedAmount,
+  };
+}
+
 export const UMK_DATA_2026: UmkEntry[] = [
   // DKI Jakarta
   {

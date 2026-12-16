@@ -328,11 +328,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       )}
 
       {/* Baris Filter Tahun & Simpan Bulan + Strip Rata-rata Bersih ala m-Banking */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
         <div className="px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
           {/* Filter Tahun */}
           <div
-            className="inline-flex flex-wrap items-center gap-1 p-1 bg-sky-50/90 border border-sky-200/70 rounded-xl"
+            className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100/80 rounded-xl"
             role="tablist"
             aria-label="Filter tahun mutasi gaji"
           >
@@ -343,7 +343,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               onClick={() => setYearFilter('all')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${
                 activeYearFilter === 'all'
-                  ? 'bg-white text-sky-900 shadow-xs border border-sky-200/70'
+                  ? 'bg-white text-sky-900 shadow-xs'
                   : 'text-slate-600 hover:text-sky-900'
               }`}
             >
@@ -358,7 +358,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                 onClick={() => setYearFilter(yr)}
                 className={`px-3 py-1.5 text-xs font-mono font-semibold rounded-lg transition-colors whitespace-nowrap ${
                   activeYearFilter === yr
-                    ? 'bg-white text-sky-900 shadow-xs border border-sky-200/70'
+                    ? 'bg-white text-sky-900 shadow-xs'
                     : 'text-slate-600 hover:text-sky-900'
                 }`}
               >
@@ -382,7 +382,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </div>
 
         {/* Strip Rata-rata Bersih & Info Auto-Cutoff */}
-        <div className="px-4 sm:px-6 py-3 bg-sky-50/65 border-t border-sky-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="px-4 sm:px-6 py-3 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
             <span className="font-medium text-slate-600">
               Rata-rata Bersih{' '}
@@ -405,20 +405,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       {/* Master-Detail Mutasi Bulanan: List Bersih (Mobile & Kiri Desktop) + Resi Detail (Kanan Desktop) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
         {/* Daftar Mutasi Bulanan */}
-        <section className="lg:col-span-6 bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <section className="lg:col-span-6 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
           {groupedByYear.length === 0 ? (
             <div className="px-4 sm:px-6 py-10 text-center text-xs text-slate-500">
               Belum ada data mutasi untuk periode ini.
             </div>
           ) : (
             <div>
-              {groupedByYear.map((group, groupIdx) => (
+              {groupedByYear.map((group) => (
                 <div key={group.year}>
-                  <div
-                    className={`px-4 sm:px-5 py-2.5 bg-sky-50/60 ${
-                      groupIdx === 0 ? 'border-b' : 'border-y'
-                    } border-sky-100 flex items-center justify-between`}
-                  >
+                  <div className="px-4 sm:px-5 py-2.5 bg-slate-50/90 flex items-center justify-between">
                     <span className="font-display text-xs font-bold text-sky-950 tracking-wide">
                       {group.year}
                     </span>
@@ -426,7 +422,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       {group.entries.length} periode
                     </span>
                   </div>
-                  <div className="divide-y divide-sky-100/80">
+                  <div className="divide-y divide-slate-100">
                     {group.entries.map((entry) => {
                       const { snapshot, isUnsavedActive, isCurrentPeriod } = entry;
                       const entryKey = getEntryKey(entry);
@@ -447,10 +443,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                         >
                           <div className="flex items-center gap-3 min-w-0 flex-1">
                             <span
-                              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border transition-colors ${
+                              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                                 isCurrentPeriod
-                                  ? 'bg-sky-600 text-white border-sky-600'
-                                  : 'bg-sky-50 text-sky-600 border-sky-200/75'
+                                  ? 'bg-sky-600 text-white'
+                                  : 'bg-sky-50 text-sky-600'
                               }`}
                               aria-hidden="true"
                             >
@@ -463,7 +459,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                                   {snapshot.label}
                                 </span>
                                 {isCurrentPeriod && (
-                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-sky-100 text-sky-800 border border-sky-200/70 rounded shrink-0">
+                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-sky-100 text-sky-800 rounded shrink-0">
                                     Aktif
                                   </span>
                                 )}
@@ -509,11 +505,11 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </section>
 
         {/* Panel Kanan (Desktop Only): Resi Rincian Mutasi Terpilih */}
-        <section className="hidden lg:block lg:col-span-6 min-w-0 bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden lg:sticky lg:top-24">
+        <section className="hidden lg:block lg:col-span-6 min-w-0 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden lg:sticky lg:top-24">
           {desktopSelectedEntry ? (
             isDetailLocked ? (
               <div className="p-8 text-center space-y-4">
-                <div className="w-12 h-12 mx-auto rounded-full bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700">
+                <div className="w-12 h-12 mx-auto rounded-full bg-sky-50 flex items-center justify-center text-sky-700">
                   <Lock className="w-5 h-5" />
                 </div>
                 <div className="space-y-1 max-w-sm mx-auto">
@@ -539,7 +535,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               </div>
             ) : (
               <>
-                <div className="px-6 py-4 border-b border-sky-100 bg-sky-50/40 flex items-center justify-between gap-3">
+                <div className="px-6 py-4 border-b border-slate-100 bg-white flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="font-display text-[15px] font-semibold text-slate-900 leading-snug break-words">
                       Rincian Mutasi · {desktopSelectedEntry.snapshot.label}
@@ -570,7 +566,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                     <button
                       type="button"
                       onClick={onLockDetail}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors shrink-0"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-sky-700 bg-sky-50/80 hover:bg-sky-100 rounded-lg transition-colors shrink-0"
                     >
                       <Lock className="w-3.5 h-3.5" />
                       <span>Kunci</span>
@@ -609,7 +605,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </div>
 
       {/* Grafik Tren Bruto vs Bersih — Desain SVG Kompak & Interaktif */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
         {(() => {
           const activeIdx =
             hoveredChartIdx !== null &&
@@ -680,7 +676,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
           return (
             <>
-              <div className="px-4 sm:px-5 py-3 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="px-4 sm:px-5 py-3 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <TrendingUp className="w-4 h-4 text-sky-700 shrink-0" />
                   <div className="min-w-0">
@@ -714,7 +710,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               <div className="px-3.5 sm:px-5 py-3 space-y-2">
                 {/* Strip Angka Periode Terpilih — Ringkas & Informatif */}
                 {activeSnap && (
-                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 bg-sky-50/55 border border-sky-100 rounded-xl text-xs tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 bg-sky-50/75 rounded-xl text-xs tabular-nums">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-semibold text-slate-900 truncate">
                         {activeSnap.label}
@@ -773,7 +769,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                             y1={gy}
                             x2={svgW - padR}
                             y2={gy}
-                            stroke={ratio === 1 ? '#bae6fd' : '#e0f2fe'}
+                            stroke={ratio === 1 ? '#e2e8f0' : '#f1f5f9'}
                             strokeWidth="1"
                             strokeDasharray={ratio === 1 ? undefined : '3 3'}
                           />
@@ -918,8 +914,8 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       </section>
 
       {/* Cadangkan, Pulihkan & Ekspor Data (Paling Bawah) */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-2">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <div className="px-4 sm:px-6 py-4 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Cadangkan &amp; Ekspor
@@ -943,7 +939,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <button
               type="button"
               onClick={handleExportRecapCSV}
-              className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
+              className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap"
             >
               <FileSpreadsheet className="w-4 h-4 text-sky-600 shrink-0" />
               <span>Unduh Rekap CSV</span>
@@ -953,7 +949,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               type="button"
               disabled={isExportingBackup}
               onClick={onExportBackup}
-              className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-slate-800 bg-white hover:bg-sky-50/60 disabled:opacity-60 disabled:cursor-not-allowed border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-slate-800 bg-slate-100/80 hover:bg-slate-200/70 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <HardDriveDownload className="w-4 h-4 text-sky-600 shrink-0" />
               <span>{isExportingBackup ? 'Menyimpan...' : 'Cadangkan JSON'}</span>
@@ -962,7 +958,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-slate-800 bg-white hover:bg-sky-50/60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
+              className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold text-slate-800 bg-slate-100/80 hover:bg-slate-200/70 rounded-xl transition-colors whitespace-nowrap"
             >
               <HardDriveUpload className="w-4 h-4 text-sky-600 shrink-0" />
               <span>Pulihkan JSON</span>

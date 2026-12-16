@@ -65,6 +65,7 @@ interface OvertimeCalculatorPanelProps {
   hourlyDivisor?: number;
   payrollCutoffDay?: number;
   cutoffRangeLabel?: string;
+  crossYearBaseSalaryByYear?: Record<number, number>;
   isPeriodLocked?: boolean;
   onRequestConfirm: (confirm: {
     title: string;
@@ -173,6 +174,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
   hourlyDivisor = 173,
   payrollCutoffDay = 1,
   cutoffRangeLabel,
+  crossYearBaseSalaryByYear,
   isPeriodLocked = false,
   onRequestConfirm,
 }) => {
@@ -230,7 +232,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
     fixedAllowances,
     config,
     holidayDates,
-    hourlyDivisor
+    hourlyDivisor,
+    crossYearBaseSalaryByYear
   );
   const rows = Array.isArray(config.rows) ? config.rows : [];
   const activeMonthKey = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
@@ -304,14 +307,46 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
 
   const isHolidayType = draft.type === 'overtime_holiday';
 
+  const draftEffectiveRate = useMemo(() => {
+    if (
+      config.useAutoHourlyRate &&
+      crossYearBaseSalaryByYear &&
+      draft.date &&
+      /^\d{4}-\d{2}-\d{2}$/.test(draft.date)
+    ) {
+      const yr = Number(draft.date.slice(0, 4));
+      const base = crossYearBaseSalaryByYear[yr];
+      if (typeof base === 'number' && base > 0) {
+        return Math.round(base / Math.max(1, hourlyDivisor));
+      }
+    }
+    return result.hourlyRate;
+  }, [config.useAutoHourlyRate, crossYearBaseSalaryByYear, draft.date, hourlyDivisor, result.hourlyRate]);
+
+  const editEffectiveRate = useMemo(() => {
+    if (
+      config.useAutoHourlyRate &&
+      crossYearBaseSalaryByYear &&
+      editDraft.date &&
+      /^\d{4}-\d{2}-\d{2}$/.test(editDraft.date)
+    ) {
+      const yr = Number(editDraft.date.slice(0, 4));
+      const base = crossYearBaseSalaryByYear[yr];
+      if (typeof base === 'number' && base > 0) {
+        return Math.round(base / Math.max(1, hourlyDivisor));
+      }
+    }
+    return result.hourlyRate;
+  }, [config.useAutoHourlyRate, crossYearBaseSalaryByYear, editDraft.date, hourlyDivisor, result.hourlyRate]);
+
   const draftPreview = useMemo(
-    () => computeDraftPreview(draft, config.enabled, result.hourlyRate, holidayMap),
-    [draft, config.enabled, result.hourlyRate, holidayMap]
+    () => computeDraftPreview(draft, config.enabled, draftEffectiveRate, holidayMap),
+    [draft, config.enabled, draftEffectiveRate, holidayMap]
   );
 
   const editPreview = useMemo(
-    () => computeDraftPreview(editDraft, config.enabled, result.hourlyRate, holidayMap),
-    [editDraft, config.enabled, result.hourlyRate, holidayMap]
+    () => computeDraftPreview(editDraft, config.enabled, editEffectiveRate, holidayMap),
+    [editDraft, config.enabled, editEffectiveRate, holidayMap]
   );
 
   const getPresetTimesForForm = (
@@ -580,14 +615,14 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {isPeriodLocked ? (
-              <div className="inline-flex items-center gap-2 bg-white/15 border border-white/25 rounded-xl px-3 py-2 text-xs font-semibold text-white">
+              <div className="inline-flex items-center gap-2 bg-white/15 rounded-xl px-3 py-2 text-xs font-semibold text-white">
                 <CalendarDays className="w-4 h-4 text-sky-100 shrink-0" />
                 <span>
                   Arsip: {monthName} {selectedYear}
                 </span>
               </div>
             ) : (
-              <div className="inline-flex items-center gap-2 bg-white/10 border border-white/20 rounded-xl p-1.5">
+              <div className="inline-flex items-center gap-2 bg-white/12 rounded-xl p-1.5">
                 <CalendarDays className="w-4 h-4 text-sky-100 ml-1 shrink-0" />
                 <ThemedSelect
                   ariaLabel="Pilih bulan data lembur"
@@ -598,7 +633,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                     value: String(idx),
                     label: name,
                   }))}
-                  className="h-8.5 px-2.5 text-xs font-semibold bg-white hover:bg-sky-50 border border-white/60 rounded-lg text-slate-900 focus:outline-none transition-colors"
+                  className="h-8.5 px-2.5 text-xs font-semibold bg-white hover:bg-sky-50 rounded-lg text-slate-900 focus:outline-none transition-colors"
                 />
                 <ThemedSelect
                   ariaLabel="Pilih tahun data lembur"
@@ -609,7 +644,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                     value: String(yr),
                     label: String(yr),
                   }))}
-                  className="h-8.5 px-2.5 text-xs font-mono font-semibold tabular-nums bg-white hover:bg-sky-50 border border-white/60 rounded-lg text-slate-900 focus:outline-none transition-colors"
+                  className="h-8.5 px-2.5 text-xs font-mono font-semibold tabular-nums bg-white hover:bg-sky-50 rounded-lg text-slate-900 focus:outline-none transition-colors"
                 />
               </div>
             )}
@@ -665,9 +700,9 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       {/* Bagian 1: Form Pengisian Lembur per Bulan */}
       <section
         id="form-lembur-manual"
-        className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden scroll-mt-20"
+        className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden scroll-mt-20"
       >
-        <div className="px-6 py-4.5 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-[15px] font-semibold text-slate-900">
               Form Pengisian Lembur · {monthName} {selectedYear}
@@ -689,8 +724,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
         </div>
 
         {/* Ringkasan Angka Cepat */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-sky-100 bg-sky-50/30 border-b border-sky-100">
-          <div className="px-6 py-3.5 flex items-center justify-between sm:block">
+        <div className="p-4 sm:px-6 sm:py-3.5 bg-slate-50/75 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-4">
+          <div className="px-3.5 py-2.5 sm:p-0 bg-white sm:bg-transparent rounded-xl flex items-center justify-between sm:block">
             <span className="text-xs text-slate-500">Total Durasi Lembur</span>
             <p className="sm:mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
               {result.totalDurationHours} jam{' '}
@@ -700,14 +735,14 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
             </p>
           </div>
 
-          <div className="px-6 py-3.5 flex items-center justify-between sm:block">
+          <div className="px-3.5 py-2.5 sm:p-0 bg-white sm:bg-transparent rounded-xl flex items-center justify-between sm:block">
             <span className="text-xs text-slate-500">Total Jam Konversi</span>
             <p className="sm:mt-0.5 font-mono text-sm font-semibold text-slate-900 tabular-nums">
               {result.totalConversionHours.toFixed(1)} jam
             </p>
           </div>
 
-          <div className="px-6 py-3.5 flex items-center justify-between sm:block">
+          <div className="px-3.5 py-2.5 sm:p-0 bg-white sm:bg-transparent rounded-xl flex items-center justify-between sm:block">
             <span className="text-xs text-slate-500">Total Upah Lembur</span>
             <p className="sm:mt-0.5 font-mono text-sm font-semibold text-sky-700 tabular-nums">
               {formatIDR(combinedOvertimeTotal)}
@@ -957,7 +992,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
           )}
 
           {/* Pratinjau Hitungan & Tombol Tambah Lemburan */}
-          <div className="pt-3 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-slate-600 tabular-nums">
               {draftPreview.duration > 0 ? (
                 <span>
@@ -1013,7 +1048,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
         </form>
 
         {/* Pengaturan Tarif Per Jam */}
-        <div className="px-6 py-3.5 bg-sky-50/40 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="px-6 py-3.5 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-slate-500">Tarif per jam:</span>
             <ThemedSelect
@@ -1064,8 +1099,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       </section>
 
       {/* Bagian 2: Tabel Rincian Jumlah Lemburan Bulan Ini */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-        <div className="px-6 py-4.5 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <div className="px-6 py-4.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Rincian Jumlah Lemburan · {monthName} {selectedYear}
@@ -1080,7 +1115,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
               {shiftTypeCounts.map((item, idx) => (
                 <React.Fragment key={item.key}>
                   {idx > 0 && (
-                    <span className="text-sky-300" aria-hidden="true">
+                    <span className="text-slate-300" aria-hidden="true">
                       ·
                     </span>
                   )}
@@ -1102,7 +1137,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
           <ResponsiveTableWrapper>
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-sky-50/85 border-y border-sky-200/75 text-sky-900 text-[11.5px] sm:text-xs font-semibold tracking-wide">
+                <tr className="bg-slate-50/90 text-slate-600 text-[11.5px] sm:text-xs font-semibold tracking-wide">
                   <th className="py-3 pl-4 sm:pl-6 pr-2 w-10 sm:w-11 text-center">No</th>
                   <th className="py-3 px-2.5 sm:px-4 min-w-[155px] sm:min-w-[180px] whitespace-nowrap">
                     Tanggal &amp; Hari
@@ -1121,14 +1156,18 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-sky-100/80 text-[13px] sm:text-[13.5px]">
+              <tbody className="divide-y divide-slate-100 text-[13px] sm:text-[13.5px]">
                 {result.rows.map(
-                  ({ row, dayName, isWeekendOrHoliday, duration, conversion }, idx) => {
+                  ({ row, dayName, isWeekendOrHoliday, duration, conversion, rowHourlyRate, rowPay: computedRowPay }, idx) => {
                     const formattedDate = formatShortExcelDate(row.date);
                     const preset = row.type ? OVERTIME_SHIFT_PRESETS[row.type] : null;
-                    const rowPay = config.enabled
-                      ? Math.round(conversion * result.hourlyRate)
-                      : 0;
+                    const effectiveRowHourlyRate = rowHourlyRate ?? result.hourlyRate;
+                    const rowPay =
+                      typeof computedRowPay === 'number'
+                        ? computedRowPay
+                        : config.enabled
+                        ? Math.round(conversion * effectiveRowHourlyRate)
+                        : 0;
                     const isEditingThisRow = editingRowId === row.id;
 
                     if (isEditingThisRow) {
@@ -1429,7 +1468,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                                       setEditingRowId(null);
                                       setEditError(null);
                                     }}
-                                    className="inline-flex items-center justify-center min-h-[38px] sm:min-h-[34px] px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl sm:rounded-lg transition-colors"
+                                    className="inline-flex items-center justify-center min-h-[38px] sm:min-h-[34px] px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200/70 rounded-xl sm:rounded-lg transition-colors"
                                   >
                                     Batal
                                   </button>
@@ -1478,7 +1517,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                             {preset ? (
                               <>
                                 <span
-                                  className={`inline-block px-2 py-0.5 text-[11px] font-mono font-semibold rounded border ${getOvertimeBadgeClass(
+                                  className={`inline-block px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md ${getOvertimeBadgeClass(
                                     row.type
                                   )}`}
                                 >
@@ -1523,7 +1562,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                             {formatIDR(rowPay)}
                           </div>
                           <div className="text-[10.5px] font-normal text-slate-400">
-                            {formatIDR(result.hourlyRate)}/jam
+                            {formatIDR(effectiveRowHourlyRate)}/jam
                           </div>
                         </td>
 
@@ -1533,7 +1572,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                               type="button"
                               onClick={() => handleStartEditRow(row)}
                               aria-label={`Edit lembur #${idx + 1}`}
-                              className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] sm:min-w-[34px] sm:min-h-[34px] text-sky-700 sm:text-slate-500 hover:text-sky-700 active:text-sky-800 bg-sky-50/85 sm:bg-transparent hover:bg-sky-100 active:bg-sky-100 border border-sky-200/80 sm:border-transparent hover:border-sky-200 rounded-xl sm:rounded-lg transition-colors"
+                              className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] sm:min-w-[34px] sm:min-h-[34px] text-sky-700 sm:text-slate-500 hover:text-sky-700 active:text-sky-800 bg-sky-50/90 sm:bg-transparent hover:bg-sky-100 active:bg-sky-100 rounded-xl sm:rounded-lg transition-colors"
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
@@ -1541,7 +1580,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                               type="button"
                               onClick={() => handleDeleteRow(row.id)}
                               aria-label={`Hapus lembur #${idx + 1}`}
-                              className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] sm:min-w-[34px] sm:min-h-[34px] text-slate-500 hover:text-rose-600 active:text-rose-700 bg-slate-50/85 sm:bg-transparent hover:bg-rose-50 active:bg-rose-50 border border-slate-200/80 sm:border-transparent hover:border-rose-200/80 rounded-xl sm:rounded-lg transition-colors"
+                              className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] sm:min-w-[34px] sm:min-h-[34px] text-slate-500 hover:text-rose-600 active:text-rose-700 bg-slate-100/80 sm:bg-transparent hover:bg-rose-50 active:bg-rose-50 rounded-xl sm:rounded-lg transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1553,7 +1592,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                 )}
               </tbody>
               <tfoot>
-                <tr className="border-t border-sky-200/80 bg-sky-50/70">
+                <tr className="bg-slate-50/80">
                   <td
                     colSpan={3}
                     className="py-3.5 pl-4 sm:pl-6 pr-3 text-xs font-semibold text-sky-950"
@@ -1575,8 +1614,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       </section>
 
       {/* Bagian 3: Upah Lembur Tambahan (Manual / Flat) */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-        <div className="px-6 py-4.5 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <div className="px-6 py-4.5 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Upah Lembur Tambahan (Manual)
@@ -1588,7 +1627,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
           <button
             type="button"
             onClick={() => setShowManualForm((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200/80 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-sky-700 bg-sky-50/90 hover:bg-sky-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{showManualForm ? 'Tutup' : 'Tambah Manual'}</span>
@@ -1598,7 +1637,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
         {showManualForm && (
           <form
             onSubmit={handleSubmitManualOvertime}
-            className="p-5 bg-sky-50/50 border-b border-sky-100 space-y-3"
+            className="p-5 bg-slate-50/70 border-b border-slate-100 space-y-3"
           >
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -1681,12 +1720,12 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
             Belum ada upah lembur manual tambahan. Semua hitungan upah lembur otomatis berasal dari form jam lembur di atas.
           </div>
         ) : (
-          <div className="divide-y divide-sky-100">
+          <div className="divide-y divide-slate-100">
             {manualOvertimeItems.map((item) => (
               <div
                 key={item.id}
                 className={`px-6 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
-                  !item.enabled ? 'opacity-55 bg-sky-50/20' : ''
+                  !item.enabled ? 'opacity-55 bg-slate-50/50' : ''
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0">
@@ -1730,7 +1769,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                     type="button"
                     onClick={() => onDeleteManualOvertime(item.id)}
                     aria-label={`Hapus ${item.name}`}
-                    className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] sm:min-w-[34px] sm:min-h-[34px] text-slate-500 hover:text-rose-600 active:text-rose-700 bg-slate-50/85 sm:bg-transparent hover:bg-rose-50 active:bg-rose-50 border border-slate-200/80 sm:border-transparent hover:border-rose-200/80 rounded-xl sm:rounded-lg transition-colors"
+                    className="inline-flex items-center justify-center min-w-[38px] min-h-[38px] sm:min-w-[34px] sm:min-h-[34px] text-slate-500 hover:text-rose-600 active:text-rose-700 bg-slate-100/80 sm:bg-transparent hover:bg-rose-50 active:bg-rose-50 rounded-xl sm:rounded-lg transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -1743,8 +1782,8 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
 
       {/* Bagian 4: Rekap Data Lembur Tersimpan per Bulan */}
       {monthlySummaryList.length > 0 && (
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-          <div className="px-4 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-2">
+        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+          <div className="px-4 sm:px-6 py-4 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-[15px] font-semibold text-slate-900">
                 Rekap Lembur per Bulan
@@ -1761,7 +1800,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
           <ResponsiveTableWrapper>
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-sky-50/85 border-y border-sky-200/75 text-sky-900 text-[11.5px] sm:text-xs font-semibold tracking-wide">
+                <tr className="bg-slate-50/90 text-slate-600 text-[11.5px] sm:text-xs font-semibold tracking-wide">
                   <th className="py-3 pl-4 sm:pl-6 pr-3 min-w-[140px] sm:min-w-[160px] whitespace-nowrap">Bulan</th>
                   <th className="py-3 px-2.5 sm:px-4 text-right min-w-[90px] sm:min-w-[100px] whitespace-nowrap">Catatan</th>
                   <th className="py-3 px-2.5 sm:px-4 text-right min-w-[120px] sm:min-w-[130px] whitespace-nowrap">Durasi &amp; Konversi</th>
@@ -1769,7 +1808,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                   <th className="py-3 pl-3 pr-4 sm:pr-6 text-right min-w-[126px] whitespace-nowrap">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-sky-100/80 text-[13px] sm:text-[13.5px]">
+              <tbody className="divide-y divide-slate-100 text-[13px] sm:text-[13.5px]">
                 {monthlySummaryList.map((entry) => {
                   const isActive = entry.key === activeMonthKey;
                   return (
@@ -1830,7 +1869,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                                 }
                               }
                             }}
-                            className="inline-flex items-center justify-center min-h-[38px] sm:min-h-[34px] px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-sky-700 bg-sky-50/90 hover:bg-sky-100 active:bg-sky-100 border border-sky-200/80 rounded-xl sm:rounded-lg transition-colors"
+                            className="inline-flex items-center justify-center min-h-[38px] sm:min-h-[34px] px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-sky-700 bg-sky-50/90 hover:bg-sky-100 active:bg-sky-100 rounded-xl sm:rounded-lg transition-colors"
                           >
                             Pilih Bulan
                           </button>
@@ -1845,7 +1884,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
                 })}
               </tbody>
               <tfoot>
-                <tr className="border-t border-sky-200/80 bg-sky-50/70">
+                <tr className="bg-slate-50/80">
                   <td className="py-3 pl-4 sm:pl-6 pr-3 text-xs font-semibold text-sky-950">
                     Akumulasi {monthlySummaryList.length} Bulan
                   </td>

@@ -688,12 +688,12 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* 1. Potongan Wajib (BPJS Karyawan) — Default Aktif Tanpa Opsi In/Out */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
         <button
           type="button"
           onClick={() => setIsMandatoryOpen((prev) => !prev)}
           aria-expanded={isMandatoryOpen}
-          className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+          className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
         >
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             <ShieldCheck className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -720,16 +720,16 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
         </button>
 
         {isMandatoryOpen && (
-          <div className="border-t border-sky-100 divide-y divide-sky-100">
+          <div className="border-t border-slate-100 divide-y divide-slate-100">
             {hasNonBaseSalaryMandatory && onSetMandatoryBasisGajiPokok && (
-              <div className="px-4 sm:px-5 py-3 bg-sky-50/30 flex flex-wrap items-center justify-between gap-2">
+              <div className="px-4 sm:px-5 py-3 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[11px] text-amber-700">
                   Basis BPJS karyawan saat ini bukan Gaji Pokok.
                 </span>
                 <button
                   type="button"
                   onClick={onSetMandatoryBasisGajiPokok}
-                  className="px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-100/80 hover:bg-sky-200/70 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+                  className="px-2.5 py-1 text-[11px] font-semibold text-sky-800 bg-sky-100/80 hover:bg-sky-200/70 rounded-lg transition-colors whitespace-nowrap"
                 >
                   Samakan Basis BPJS ke Gaji Pokok (Slip HR)
                 </button>
@@ -749,12 +749,12 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
 
       {/* 1b. Potongan BPJS Perusahaan — Ter-collapse seperti Potongan Wajib dengan Ceklis di Dalam */}
       {companyDeductions.length > 0 && (
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
           <button
             type="button"
             onClick={() => setIsCompanyBpjsOpen((prev) => !prev)}
             aria-expanded={isCompanyBpjsOpen}
-            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+            className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
           >
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <Building2 className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -781,8 +781,8 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
           </button>
 
           {isCompanyBpjsOpen && (
-            <div className="border-t border-sky-100 divide-y divide-sky-100">
-              <div className="px-4 sm:px-5 py-3 bg-sky-50/30 flex items-start gap-2.5">
+            <div className="border-t border-slate-100 divide-y divide-slate-100">
+              <div className="px-4 sm:px-5 py-3 bg-slate-50/70 flex items-start gap-2.5">
                 <CompactCheckbox
                   checked={allCompanyBpjsEnabled}
                   onChange={() => onToggleCompanyBpjsGroup?.(!allCompanyBpjsEnabled)}
@@ -848,12 +848,12 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
 
       {/* 2. Pajak Penghasilan (PPh 21) — Ter-collapse seperti Potongan Wajib dengan Ceklis & PTKP di Dalam */}
       {taxDeductions.length > 0 && (
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
           <button
             type="button"
             onClick={() => setIsTaxOpen((prev) => !prev)}
             aria-expanded={isTaxOpen}
-            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+            className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
           >
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <Landmark className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -880,7 +880,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
           </button>
 
           {isTaxOpen && (
-            <div className="border-t border-sky-100 divide-y divide-sky-100">
+            <div className="border-t border-slate-100 divide-y divide-slate-100">
               {taxDeductions.map((ded) => {
                 const pphInfo = getPPh21TERInfo(
                   ded.ptkpStatus ?? 'TK/0',
@@ -981,7 +981,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
 
       {/* 3. Potongan Absensi (Unpaid Leave & Annual Leave, Pembagi Mengikuti Cut-Off) */}
       {absenceDeduction && (
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
           <button
             type="button"
             onClick={() =>
@@ -996,7 +996,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
               })
             }
             aria-expanded={isAbsenceOpen}
-            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+            className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
           >
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <CalendarX2 className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -1031,9 +1031,9 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
           </button>
 
           {isAbsenceOpen && (
-            <div className="border-t border-sky-100 p-4 sm:p-5 space-y-3.5">
+            <div className="border-t border-slate-100 p-4 sm:p-5 space-y-3.5">
               {/* Strip Rumus Potongan Absensi */}
-              <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/70 border border-sky-200/70 space-y-1">
+              <div className="px-3.5 py-2.5 rounded-xl bg-sky-50/75 space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-[13px]">
                   <span className="text-slate-600 break-words">
                     Potongan harian (Gaji Pokok + Transport Utuh
@@ -1081,7 +1081,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
 
               <div className="space-y-3">
                 {/* Opsi 1 (Di Atas): Cuti Dibayar (Annual Leave) */}
-                <div className="p-3 rounded-xl bg-sky-50/40 border border-sky-200/80 space-y-2">
+                <div className="p-3 rounded-xl bg-sky-50/55 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <label
@@ -1104,10 +1104,10 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                         onClick={() => {
                           setPaidLeaveDaysInput(String(d));
                         }}
-                        className={`flex-1 py-1 text-xs font-mono font-medium rounded-lg border transition-colors ${
+                        className={`flex-1 py-1 text-xs font-mono font-medium rounded-lg transition-colors ${
                           draftPaidLeaveDays === d
-                            ? 'bg-sky-600 text-white border-sky-600'
-                            : 'text-sky-700 bg-white hover:bg-sky-50 border-sky-200/80'
+                            ? 'bg-sky-600 text-white'
+                            : 'text-sky-700 bg-white hover:bg-sky-50'
                         }`}
                       >
                         {d}
@@ -1164,7 +1164,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                 </div>
 
                 {/* Opsi 2 (Di Bawah): Cuti Tidak Dibayar (Unpaid Leave) */}
-                <div className="p-3 rounded-xl bg-rose-50/35 border border-rose-200/70 space-y-2">
+                <div className="p-3 rounded-xl bg-rose-50/60 space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <label
@@ -1187,10 +1187,10 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                         onClick={() => {
                           setAbsenceDaysInput(String(d));
                         }}
-                        className={`flex-1 py-1 text-xs font-mono font-medium rounded-lg border transition-colors ${
+                        className={`flex-1 py-1 text-xs font-mono font-medium rounded-lg transition-colors ${
                           draftAbsenceDays === d
-                            ? 'bg-sky-600 text-white border-sky-600'
-                            : 'text-sky-700 bg-white hover:bg-sky-50 border-sky-200/80'
+                            ? 'bg-sky-600 text-white'
+                            : 'text-sky-700 bg-white hover:bg-sky-50'
                         }`}
                       >
                         {d}
@@ -1282,12 +1282,12 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                 </div>
 
                 {/* Tombol Simpan & Hapus */}
-                <div className="pt-2 border-t border-sky-100 flex items-center justify-end gap-2">
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
                   <button
                     type="button"
                     disabled={!hasAnyAbsenceData}
                     onClick={handleDeleteAbsence}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/80 hover:bg-rose-100 border border-rose-200/80 rounded-xl transition-colors whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-rose-50/80"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/90 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-rose-50/90"
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     <span>Hapus</span>
@@ -1308,12 +1308,12 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
       )}
 
       {/* 4. Potongan Lainnya (Ter-collapse Atas Bawah + Nama Potongan & Hasil Nominal Lebih Besar) */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
         <button
           type="button"
           onClick={() => setIsOtherOpen((prev) => !prev)}
           aria-expanded={isOtherOpen}
-          className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+          className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
         >
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             <Receipt className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -1340,11 +1340,11 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
         </button>
 
         {isOtherOpen && (
-          <div className="border-t border-sky-100">
+          <div className="border-t border-slate-100">
             {/* Form Input Potongan Lainnya */}
             <form
               onSubmit={handleSubmitOther}
-              className="p-4 sm:p-5 bg-sky-50/30 border-b border-sky-100 space-y-3"
+              className="p-4 sm:p-5 bg-slate-50/70 border-b border-slate-100 space-y-3"
             >
               <div className="space-y-2.5">
                 <div>
@@ -1448,7 +1448,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
             </form>
 
             {/* Daftar Potongan Lainnya dengan Hasil Nominal Lebih Besar */}
-            <div className="divide-y divide-sky-100">
+            <div className="divide-y divide-slate-100">
               {otherDeductions.length === 0 ? (
                 <p className="px-5 py-4 text-xs sm:text-[13px] text-slate-400">
                   Belum ada potongan lainnya.

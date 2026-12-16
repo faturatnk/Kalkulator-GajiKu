@@ -251,14 +251,14 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
       />
 
       {/* Modal Container */}
-      <div className="relative w-full max-w-2xl max-h-[92vh] sm:max-h-[88vh] bg-white border border-sky-200/80 shadow-xl rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden">
+      <div className="relative w-full max-w-2xl max-h-[92vh] sm:max-h-[88vh] bg-white shadow-xl rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden">
         <div
           aria-hidden="true"
           className="sm:hidden w-10 h-1 bg-slate-300 rounded-full mx-auto mt-2.5 shrink-0"
         />
 
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-sky-100 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2
               id="quick-shortcuts-modal-title"
@@ -296,10 +296,10 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
                     type="button"
                     onClick={() => setDraftLayout(opt.value)}
                     aria-pressed={isSelected}
-                    className={`flex flex-col items-start gap-2 p-3 rounded-xl border text-left transition-colors ${
+                    className={`flex flex-col items-start gap-2 p-3 rounded-xl text-left transition-colors ${
                       isSelected
-                        ? 'bg-sky-50/85 border-sky-500 text-sky-900'
-                        : 'bg-white border-sky-200/75 hover:bg-sky-50/40 text-slate-700'
+                        ? 'bg-sky-50/90 ring-2 ring-sky-500 text-sky-900'
+                        : 'bg-slate-50/80 hover:bg-sky-50/50 text-slate-700'
                     }`}
                   >
                     <div className="flex items-center justify-between w-full gap-2">
@@ -323,7 +323,7 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
           </section>
 
           {/* 2. Urutan & Daftar Pintasan Aktif */}
-          <section className="pt-5 border-t border-sky-100 space-y-2.5">
+          <section className="pt-5 border-t border-slate-100 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-800">
                 2. Urutan Pintasan Aktif ({draftItems.length})
@@ -334,11 +334,11 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
             </div>
 
             {draftItems.length === 0 ? (
-              <div className="py-6 px-4 border border-dashed border-sky-200 rounded-xl text-center text-xs text-slate-500">
+              <div className="py-6 px-4 bg-slate-50/80 rounded-xl text-center text-xs text-slate-500">
                 Belum ada pintasan yang dipilih. Pilih fitur atau buat pintasan baru di bagian bawah.
               </div>
             ) : (
-              <div className="divide-y divide-sky-100 border border-sky-200/75 rounded-xl overflow-hidden bg-white">
+              <div className="divide-y divide-slate-100 rounded-xl overflow-hidden bg-slate-50/40">
                 {draftItems.map((item, idx) => {
                   const Icon = SHORTCUT_ICON_MAP[item.icon] ?? SHORTCUT_ICON_MAP.star;
                   const isEditingThis = editingItemId === item.id;
@@ -372,7 +372,7 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
                             <GripVertical className="w-4 h-4" />
                           </span>
 
-                          <span className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/75 flex items-center justify-center text-sky-700 shrink-0">
+                          <span className="w-9 h-9 rounded-xl bg-sky-50 flex items-center justify-center text-sky-700 shrink-0">
                             <Icon className="w-4 h-4" />
                           </span>
 
@@ -441,7 +441,7 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
 
                       {/* Inline Edit Label & Ikon */}
                       {isEditingThis && (
-                        <div className="px-3.5 pb-3.5 pt-2 bg-sky-50/45 border-t border-sky-100 space-y-3">
+                        <div className="px-3.5 pb-3.5 pt-2 bg-sky-50/45 border-t border-slate-100 space-y-3">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div>
                               <label className="block text-[11px] font-medium text-slate-600 mb-1">
@@ -498,10 +498,10 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
                                     }
                                     title={iconOpt.label}
                                     aria-label={iconOpt.label}
-                                    className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors ${
+                                    className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
                                       active
-                                        ? 'bg-sky-600 text-white border-sky-600'
-                                        : 'bg-white text-slate-600 border-sky-200/80 hover:bg-sky-50'
+                                        ? 'bg-sky-600 text-white'
+                                        : 'bg-white text-slate-600 hover:bg-sky-50'
                                     }`}
                                   >
                                     <IconComp className="w-4 h-4" />
@@ -515,7 +515,7 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingItemId(null)}
-                              className="px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
+                              className="px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-100 rounded-lg transition-colors"
                             >
                               Selesai Ubah
                             </button>
@@ -530,13 +530,13 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
           </section>
 
           {/* 3. Tambah / Buat Pintasan */}
-          <section className="pt-5 border-t border-sky-100 space-y-3">
+          <section className="pt-5 border-t border-slate-100 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-800">
                 3. Tambah atau Buat Pintasan
               </h3>
 
-              <div className="flex items-center gap-1 p-1 bg-sky-100/70 rounded-xl">
+              <div className="flex items-center gap-1 p-1 bg-slate-100/80 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setAddSectionTab('catalog')}
@@ -574,18 +574,18 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
                       type="button"
                       onClick={() => handleToggleCatalogItem(cat)}
                       aria-pressed={active}
-                      className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border text-left transition-colors ${
+                      className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl text-left transition-colors ${
                         active
-                          ? 'bg-sky-50/75 border-sky-300 text-sky-950'
-                          : 'bg-white border-sky-200/70 hover:bg-sky-50/40 text-slate-700'
+                          ? 'bg-sky-50/90 text-sky-950'
+                          : 'bg-slate-50/75 hover:bg-sky-50/50 text-slate-700'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                             active
-                              ? 'bg-sky-600 text-white border-sky-600'
-                              : 'bg-sky-50 text-sky-700 border-sky-200/80'
+                              ? 'bg-sky-600 text-white'
+                              : 'bg-sky-50 text-sky-700'
                           }`}
                         >
                           <Icon className="w-4 h-4" />
@@ -603,7 +603,7 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
                       <span
                         className={`text-[11px] font-semibold shrink-0 px-2 py-1 rounded-lg ${
                           active
-                            ? 'text-sky-700 bg-white border border-sky-200'
+                            ? 'text-sky-700 bg-white'
                             : 'text-slate-500'
                         }`}
                       >
@@ -679,10 +679,10 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
                           }}
                           title={iconOpt.label}
                           aria-label={iconOpt.label}
-                          className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors ${
+                          className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
                             active
-                              ? 'bg-sky-600 text-white border-sky-600'
-                              : 'bg-white text-slate-600 border-sky-200/80 hover:bg-sky-50'
+                              ? 'bg-sky-600 text-white'
+                              : 'bg-white text-slate-600 hover:bg-sky-50'
                           }`}
                         >
                           <IconComp className="w-4 h-4" />
@@ -708,7 +708,7 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 sm:px-6 py-3.5 border-t border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleResetDefault}
@@ -722,7 +722,7 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors whitespace-nowrap"
+              className="px-4 py-2 text-xs font-medium text-slate-600 bg-white hover:bg-slate-100 rounded-xl transition-colors whitespace-nowrap"
             >
               Batal
             </button>

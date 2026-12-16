@@ -194,9 +194,9 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
   const canStepNext = viewYear < maxYear || viewMonth < 11;
 
   return (
-    <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+    <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
       {(title || subtitle) && (
-        <div className="px-5 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 bg-white">
           <div className="min-w-0">
             {title && (
               <h3 className="font-display text-[15px] font-semibold text-slate-900">
@@ -210,40 +210,40 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
         </div>
       )}
 
-      <div className="px-5 py-3.5 bg-sky-50/40 border-b border-sky-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-slate-700">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-yellow-300 border border-yellow-500/70 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-yellow-300 inline-block" />
             <span>
               Shift 1 <span className="text-slate-500 font-mono">({monthStats.shift_1})</span>
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-emerald-400 border border-emerald-600/40 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-emerald-400 inline-block" />
             <span>
               Shift 2 <span className="text-slate-500 font-mono">({monthStats.shift_2})</span>
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-sky-400 border border-sky-600/40 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-sky-400 inline-block" />
             <span>
               Shift 3 <span className="text-slate-500 font-mono">({monthStats.shift_3})</span>
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-orange-200 border border-orange-400 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-orange-200 inline-block" />
             <span>
               LS1 <span className="text-slate-500 font-mono">({monthStats.ls_1})</span>
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-purple-200 border border-purple-400 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-purple-200 inline-block" />
             <span>
               LS2 <span className="text-slate-500 font-mono">({monthStats.ls_2})</span>
             </span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-xs bg-rose-300 border border-rose-400 inline-block" />
+            <span className="w-3 h-3 rounded-xs bg-rose-300 inline-block" />
             <span>
               Libur <span className="text-slate-500 font-mono">({monthStats.libur})</span>
             </span>
@@ -254,7 +254,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
           type="button"
           onClick={onSelectToday}
           title="Klik untuk kembali ke bulan hari ini"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-xs font-medium text-sky-900 hover:bg-sky-50 transition-colors"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 shadow-2xs text-xs font-medium text-sky-900 transition-colors"
         >
           <span className="w-2.5 h-2.5 rounded-xs bg-sky-600 shrink-0" />
           <span>
@@ -267,7 +267,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
       </div>
 
       {/* Ringkasan Libur Nasional Bulan Ini */}
-      <div className="px-5 py-3 bg-rose-50/40 border-b border-sky-100 flex flex-col gap-1.5 text-xs">
+      <div className="px-5 py-3 bg-rose-50/45 flex flex-col gap-1.5 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-semibold text-slate-800 shrink-0">
             Libur Nasional {MONTH_NAMES[viewMonth]} {viewYear} (
@@ -286,7 +286,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
               {nationalHolidaysInViewMonth.map((h) => (
                 <span
                   key={h.date}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white border border-red-200 text-[11px]"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-white/95 text-[11px]"
                 >
                   <span className="font-mono font-bold text-red-600 tabular-nums">
                     {h.date.slice(8, 10)} {MONTH_NAMES[viewMonth].slice(0, 3)}
@@ -306,7 +306,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
             {otherHolidaysInViewMonth.map((h) => (
               <span
                 key={h.date}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/80 border border-slate-200"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/90"
               >
                 <span className="font-mono font-semibold text-slate-700 tabular-nums">
                   {h.date.slice(8, 10)} {MONTH_NAMES[viewMonth].slice(0, 3)}
@@ -320,7 +320,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
 
       <div className="p-2.5 sm:p-5">
         {(onChangeMonth || onChangeYear) && (
-          <div className="mb-3 px-3 py-2.5 rounded-xl bg-sky-50/80 border border-sky-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="mb-3 px-3 py-2.5 rounded-xl bg-slate-50/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <span className="text-xs font-semibold text-sky-950">
               Bulan &amp; Tahun Kalender
             </span>
@@ -333,7 +333,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
                   disabled={!canStepPrev}
                   aria-label="Bulan sebelumnya"
                   title="Bulan sebelumnya"
-                  className="inline-flex items-center justify-center w-9 h-9 bg-white hover:bg-sky-100/70 disabled:opacity-40 disabled:pointer-events-none border border-sky-200 rounded-lg text-sky-700 transition-colors shrink-0"
+                  className="inline-flex items-center justify-center w-9 h-9 bg-white hover:bg-sky-50 disabled:opacity-40 disabled:pointer-events-none rounded-lg text-sky-700 transition-colors shrink-0"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -373,7 +373,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
                   disabled={!canStepNext}
                   aria-label="Bulan berikutnya"
                   title="Bulan berikutnya"
-                  className="inline-flex items-center justify-center w-9 h-9 bg-white hover:bg-sky-100/70 disabled:opacity-40 disabled:pointer-events-none border border-sky-200 rounded-lg text-sky-700 transition-colors shrink-0"
+                  className="inline-flex items-center justify-center w-9 h-9 bg-white hover:bg-sky-50 disabled:opacity-40 disabled:pointer-events-none rounded-lg text-sky-700 transition-colors shrink-0"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
@@ -429,19 +429,19 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
                 : [];
             const loggedCount = cutoffRows.length + legacyCalRows.length;
 
-            let tileClass = 'bg-white border-slate-200 text-slate-800';
+            let tileClass = 'bg-slate-100/80 text-slate-800';
             let dayClass = 'text-slate-900';
 
             if (cell.holiday) {
               if (isNationalHol) {
                 tileClass = allowQuickAdd
-                  ? 'bg-red-50/95 border-red-300 text-red-950 hover:bg-red-100/80'
-                  : 'bg-red-50/95 border-red-300 text-red-950';
+                  ? 'bg-red-50/95 text-red-950 hover:bg-red-100/80'
+                  : 'bg-red-50/95 text-red-950';
                 dayClass = 'text-red-600';
               } else {
                 tileClass = allowQuickAdd
-                  ? 'bg-rose-100/80 border-rose-300 text-rose-950 hover:bg-rose-100'
-                  : 'bg-rose-100/80 border-rose-300 text-rose-950';
+                  ? 'bg-rose-100/85 text-rose-950 hover:bg-rose-100'
+                  : 'bg-rose-100/85 text-rose-950';
                 dayClass = 'text-slate-900';
               }
             } else if (shiftMeta) {
@@ -449,7 +449,7 @@ export const MonthlyShiftCalendarGrid: React.FC<MonthlyShiftCalendarGridProps> =
               dayClass = shiftMeta.dayClass;
             }
 
-            const baseCellClass = `min-w-0 w-full min-h-[68px] sm:min-h-[96px] p-1 sm:p-2 rounded-lg sm:rounded-xl border flex flex-col justify-between gap-1 text-left overflow-hidden transition-all ${tileClass} ${
+            const baseCellClass = `min-w-0 w-full min-h-[68px] sm:min-h-[96px] p-1 sm:p-2 rounded-lg sm:rounded-xl flex flex-col justify-between gap-1 text-left overflow-hidden transition-all ${tileClass} ${
               isToday
                 ? 'ring-2 sm:ring-[3px] ring-sky-600 ring-offset-1 sm:ring-offset-2 shadow-md shadow-sky-500/20 relative z-10'
                 : ''

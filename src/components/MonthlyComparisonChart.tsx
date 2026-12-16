@@ -21,6 +21,8 @@ interface MonthlyComparisonChartProps {
 interface ChartDatum {
   monthKey: string;
   shortLabel: string;
+  shortMonth: string;
+  yearLabel: string;
   fullLabel: string;
   bruto: number;
   potongan: number;
@@ -60,8 +62,8 @@ const CustomBarTooltip: React.FC<CustomTooltipProps> = ({ active, payload }) => 
   const datum = payload[0].payload;
 
   return (
-    <div className="bg-white border border-sky-200 rounded-xl shadow-lg p-3.5 min-w-[220px] space-y-2">
-      <div className="pb-1.5 border-b border-sky-100">
+    <div className="bg-white rounded-xl shadow-[0_10px_28px_-6px_rgba(15,23,42,0.16)] p-3.5 min-w-[220px] space-y-2">
+      <div className="pb-1.5 border-b border-slate-100">
         <p className="font-display text-xs font-bold text-slate-900">
           {datum.fullLabel}
         </p>
@@ -103,6 +105,49 @@ const CustomBarTooltip: React.FC<CustomTooltipProps> = ({ active, payload }) => 
   );
 };
 
+interface CustomAxisTickProps {
+  x?: number;
+  y?: number;
+  payload?: { value?: string };
+}
+
+const CustomMonthYearTick: React.FC<CustomAxisTickProps> = ({
+  x = 0,
+  y = 0,
+  payload,
+}) => {
+  const raw = payload?.value ?? '';
+  const [monthPart, yearPart] = raw.split('|');
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text
+        x={0}
+        y={0}
+        dy={12}
+        textAnchor="middle"
+        fill="#334155"
+        fontSize={11}
+        fontWeight={600}
+      >
+        {monthPart || raw}
+      </text>
+      {yearPart && (
+        <text
+          x={0}
+          y={0}
+          dy={26}
+          textAnchor="middle"
+          fill="#64748B"
+          fontSize={10}
+          fontWeight={500}
+        >
+          {yearPart}
+        </text>
+      )}
+    </g>
+  );
+};
+
 export const MonthlyComparisonChart: React.FC<MonthlyComparisonChartProps> = ({
   selectedMonth,
   selectedYear,
@@ -121,7 +166,9 @@ export const MonthlyComparisonChart: React.FC<MonthlyComparisonChartProps> = ({
       const y = date.getFullYear();
       const m = date.getMonth();
       const key = `${y}-${String(m + 1).padStart(2, '0')}`;
-      const shortLabel = `${SHORT_MONTHS_ID[m]} '${String(y).slice(-2)}`;
+      const shortMonth = SHORT_MONTHS_ID[m] ?? '';
+      const yearLabel = String(y);
+      const shortLabel = `${shortMonth}|${yearLabel}`;
       const fullLabel = `${MONTH_NAMES[m]} ${y}`;
 
       const saved = snapshotByKey.get(key);
@@ -129,6 +176,8 @@ export const MonthlyComparisonChart: React.FC<MonthlyComparisonChartProps> = ({
         result.push({
           monthKey: key,
           shortLabel,
+          shortMonth,
+          yearLabel,
           fullLabel,
           bruto: currentSnapshot.bruto,
           potongan: currentSnapshot.deductions,
@@ -141,6 +190,8 @@ export const MonthlyComparisonChart: React.FC<MonthlyComparisonChartProps> = ({
         result.push({
           monthKey: key,
           shortLabel,
+          shortMonth,
+          yearLabel,
           fullLabel,
           bruto: saved.bruto,
           potongan: saved.deductions,
@@ -151,6 +202,8 @@ export const MonthlyComparisonChart: React.FC<MonthlyComparisonChartProps> = ({
         result.push({
           monthKey: key,
           shortLabel,
+          shortMonth,
+          yearLabel,
           fullLabel,
           bruto: 0,
           potongan: 0,
@@ -170,9 +223,9 @@ export const MonthlyComparisonChart: React.FC<MonthlyComparisonChartProps> = ({
   return (
     <section
       aria-label="Grafik Perbandingan 6 Bulan Terakhir"
-      className="bg-white border border-sky-200/70 rounded-2xl overflow-hidden"
+      className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden"
     >
-      <div className="px-6 py-4.5 border-b border-sky-100 bg-sky-50/30 flex flex-wrap items-center justify-between gap-4">
+      <div className="px-6 pt-5 pb-2 bg-white flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display text-[15px] font-semibold text-slate-900">
             Perbandingan Pendapatan 6 Bulan Terakhir
@@ -198,35 +251,37 @@ export const MonthlyComparisonChart: React.FC<MonthlyComparisonChartProps> = ({
         </div>
       </div>
 
-      <div className="p-5 sm:p-6">
-        <div className="w-full h-[270px] sm:h-[300px] select-none [&_*]:outline-none">
+      <div className="px-3.5 py-5 sm:p-6">
+        <div className="w-full h-[285px] sm:h-[310px] select-none [&_*]:outline-none">
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
             <BarChart
               data={chartData}
-              margin={{ top: 10, right: 8, left: 4, bottom: 4 }}
-              barGap={4}
-              barCategoryGap="22%"
+              margin={{ top: 10, right: 10, left: -2, bottom: 8 }}
+              barGap={3}
+              barCategoryGap="24%"
             >
               <CartesianGrid
                 strokeDasharray="3 3"
                 vertical={false}
-                stroke="#E0F2FE"
+                stroke="#F1F5F9"
               />
               <XAxis
                 dataKey="shortLabel"
+                interval={0}
+                height={42}
+                padding={{ left: 8, right: 8 }}
                 tickLine={false}
-                axisLine={{ stroke: '#BAE6FD' }}
-                tick={{ fill: '#475569', fontSize: 12, fontWeight: 500 }}
-                dy={6}
+                axisLine={{ stroke: '#E2E8F0' }}
+                tick={<CustomMonthYearTick />}
               />
               <YAxis
                 tickLine={false}
                 axisLine={false}
-                width={76}
+                width={62}
                 tickFormatter={(value: number) =>
                   value === 0 ? 'Rp 0' : formatCompactIDR(value)
                 }
-                tick={{ fill: '#64748B', fontSize: 11 }}
+                tick={{ fill: '#64748B', fontSize: 10.5 }}
               />
               <Tooltip
                 content={<CustomBarTooltip />}

@@ -175,13 +175,13 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
   return (
     <div
       id="notif-history-fullscreen-page"
-      className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#F5FAFF] text-slate-900 flex flex-col overflow-hidden no-print"
+      className="fixed inset-0 z-50 w-full h-[100dvh] bg-white text-slate-900 flex flex-col overflow-hidden no-print"
       role="region"
       aria-labelledby="notif-history-page-title"
     >
       {/* Fullscreen Top App Bar */}
-      <header className="bg-white border-b border-sky-200/80 shrink-0">
-        <div className="max-w-4xl mx-auto w-full px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <header className="w-full bg-white shrink-0">
+        <div className="w-full px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1
               id="notif-history-page-title"
@@ -201,7 +201,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
               <button
                 type="button"
                 onClick={onMarkAllRead}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-sky-700 hover:text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-sky-700 hover:text-sky-900 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <CheckCheck className="w-4 h-4 shrink-0" />
                 <span className="hidden sm:inline">Tandai semua dibaca</span>
@@ -214,7 +214,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
               id="notif-history-close-btn"
               onClick={onClose}
               aria-label="Tutup halaman notifikasi"
-              className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-sky-50 border border-sky-200/80 rounded-xl transition-colors shrink-0 cursor-pointer"
+              className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-sky-50 rounded-xl transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -222,16 +222,16 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
         </div>
       </header>
 
-      {/* Scrollable Fullscreen Content */}
-      <div className="flex-1 overflow-y-auto overscroll-contain">
-        <div className="max-w-4xl mx-auto w-full px-4 sm:px-6 py-4 sm:py-6 space-y-4 pb-12">
+      {/* Scrollable Fullscreen Content — Edge-to-Edge Tanpa Border */}
+      <div className="flex-1 overflow-y-auto overscroll-contain bg-white">
+        <div className="w-full pb-12">
           {/* Filter & Clear Controls */}
           {history.length > 0 && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="w-full px-4 sm:px-6 py-3 bg-[#F5FAFF]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div
                 role="tablist"
                 aria-label="Filter riwayat notifikasi"
-                className="flex items-center gap-1 p-1 bg-white border border-sky-200/80 rounded-xl overflow-x-auto"
+                className="flex items-center gap-1.5 overflow-x-auto"
               >
                 {(
                   [
@@ -255,10 +255,10 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
                       role="tab"
                       aria-selected={active}
                       onClick={() => setFilter(tab.id)}
-                      className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                         active
-                          ? 'bg-sky-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-sky-900 hover:bg-sky-50/70'
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-white text-slate-600 hover:text-sky-900 hover:bg-sky-50'
                       }`}
                     >
                       {tab.label}
@@ -286,7 +286,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
                     <button
                       type="button"
                       onClick={() => setConfirmClear(false)}
-                      className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-white rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                     >
                       Batal
                     </button>
@@ -295,7 +295,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
                   <button
                     type="button"
                     onClick={() => setConfirmClear(true)}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 bg-white hover:bg-rose-50 border border-sky-200/80 hover:border-rose-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-rose-700 bg-white hover:bg-rose-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     <span>Bersihkan riwayat</span>
@@ -305,29 +305,29 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
             </div>
           )}
 
-          {/* Main Notification List Surface */}
-          <div className="bg-white border border-sky-200/80 rounded-2xl overflow-hidden divide-y divide-slate-100 shadow-xs">
+          {/* Main Notification List Surface — Full Width Tanpa Border */}
+          <div className="w-full bg-white divide-y divide-slate-100">
             {filteredHistory.length > 0 ? (
               filteredHistory.map((item) => {
                 const iconBgClass =
                   item.category === 'cutoff'
-                    ? 'bg-amber-50 text-amber-700 border-amber-200/80'
+                    ? 'bg-amber-50 text-amber-700'
                     : item.category === 'holiday'
-                    ? 'bg-rose-50 text-rose-700 border-rose-200/80'
+                    ? 'bg-rose-50 text-rose-700'
                     : item.category === 'weekend'
-                    ? 'bg-sky-50 text-sky-700 border-sky-200/80'
-                    : 'bg-slate-100 text-slate-700 border-slate-200';
+                    ? 'bg-sky-50 text-sky-700'
+                    : 'bg-slate-100 text-slate-700';
 
                 return (
                   <article
                     key={item.id}
-                    className={`px-4 sm:px-6 py-4 transition-colors ${
+                    className={`w-full px-4 sm:px-6 py-4 transition-colors ${
                       item.isRead ? 'bg-white' : 'bg-sky-50/45'
                     }`}
                   >
                     <div className="flex items-start gap-3.5">
                       <span
-                        className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${iconBgClass}`}
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${iconBgClass}`}
                         aria-hidden="true"
                       >
                         {renderCategoryIcon(item.category)}
@@ -378,8 +378,8 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
                           </p>
                         )}
 
-                        <div className="pt-1.5 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-3">
+                        <div className="pt-1.5 flex items-start justify-between gap-2">
+                          <div className="flex flex-col items-start gap-1">
                             <button
                               type="button"
                               onClick={() => {
@@ -387,7 +387,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
                                 onClose();
                                 onNavigateTab(item.targetTab);
                               }}
-                              className="inline-flex items-center gap-1 min-h-[36px] text-xs font-semibold text-sky-700 hover:text-sky-900 cursor-pointer whitespace-nowrap"
+                              className="inline-flex items-center gap-1 min-h-[34px] text-xs font-semibold text-sky-700 hover:text-sky-900 cursor-pointer whitespace-nowrap"
                             >
                               <span>{getTargetTabLabel(item.targetTab)}</span>
                               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -397,9 +397,10 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
                               <button
                                 type="button"
                                 onClick={() => onMarkRead(item.id)}
-                                className="min-h-[36px] text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap"
+                                className="inline-flex items-center gap-1.5 min-h-[32px] text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer whitespace-nowrap"
                               >
-                                Tandai dibaca
+                                <CheckCheck className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                                <span>Tandai sudah dibaca</span>
                               </button>
                             )}
                           </div>
@@ -408,7 +409,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
                             type="button"
                             onClick={() => onDeleteEntry(item.id)}
                             aria-label={`Hapus notifikasi ${item.title}`}
-                            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-slate-400 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer shrink-0"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -420,7 +421,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
               })
             ) : (
               <div className="px-6 py-16 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-200/80 text-sky-600 flex items-center justify-center mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center mx-auto">
                   {history.length === 0 ? (
                     <BellOff className="w-5 h-5" />
                   ) : (
@@ -444,7 +445,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
                     <button
                       type="button"
                       onClick={() => setFilter('all')}
-                      className="min-h-[40px] px-4 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors cursor-pointer"
+                      className="min-h-[40px] px-4 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors cursor-pointer"
                     >
                       Tampilkan Semua
                     </button>

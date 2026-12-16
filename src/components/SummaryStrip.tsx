@@ -67,7 +67,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
   return (
     <section
       aria-label="Ringkasan Pendapatan Bulanan"
-      className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden"
+      className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden"
     >
       {/* Focal Digital Payroll Card Hero ala m-Banking */}
       <div className="relative overflow-hidden px-5 sm:px-8 py-6 sm:py-7 bg-gradient-to-br from-sky-500 via-sky-600 to-sky-800 text-white">
@@ -94,7 +94,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
                   hideAmounts ? 'Tampilkan nominal gaji' : 'Sembunyikan nominal gaji'
                 }
                 title={hideAmounts ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
-                className="sm:hidden inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-sky-50 transition-colors shrink-0 no-print"
+                className="sm:hidden inline-flex items-center justify-center min-w-[40px] min-h-[40px] rounded-xl bg-white/15 hover:bg-white/25 text-sky-50 transition-colors shrink-0 no-print"
               >
                 {hideAmounts ? (
                   <Eye className="w-4 h-4" />
@@ -119,7 +119,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
                     hideAmounts ? 'Tampilkan nominal gaji' : 'Sembunyikan nominal gaji'
                   }
                   title={hideAmounts ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
-                  className="hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-sky-50 transition-colors shrink-0 no-print"
+                  className="hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-xl bg-white/15 hover:bg-white/25 text-sky-50 transition-colors shrink-0 no-print"
                 >
                   {hideAmounts ? (
                     <Eye className="w-4 h-4" />
@@ -163,7 +163,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
             <button
               type="button"
               onClick={onSaveMonth}
-              className="flex-1 sm:flex-initial min-w-[165px] inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.45)] rounded-xl transition-colors text-center leading-tight"
+              className="flex-1 sm:flex-initial min-w-[165px] inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-white/18 hover:bg-white/28 backdrop-blur-md rounded-xl transition-colors text-center leading-tight"
             >
               <BookmarkPlus className="w-4 h-4 text-sky-100 shrink-0" />
               <span>Simpan {periodLabel}</span>
@@ -172,7 +172,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
             <button
               type="button"
               onClick={onOpenPayslipModal}
-              className="flex-1 sm:flex-initial min-w-[140px] inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-sky-900 bg-white/92 hover:bg-white backdrop-blur-md border border-white/90 rounded-xl transition-colors text-center leading-tight shadow-[inset_0_1px_0_rgba(255,255,255,1),0_4px_12px_-3px_rgba(12,74,110,0.22)] whitespace-nowrap"
+              className="flex-1 sm:flex-initial min-w-[140px] inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-sky-900 bg-white/95 hover:bg-white backdrop-blur-md rounded-xl transition-colors text-center leading-tight shadow-[0_4px_12px_-3px_rgba(12,74,110,0.2)] whitespace-nowrap"
             >
               <FileText className="w-4 h-4 text-sky-700 shrink-0" />
               <span>Cetak Slip PDF</span>
@@ -182,8 +182,8 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
       </div>
 
       {/* Supporting 3-Column KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-sky-100/80 bg-white/45">
-        <div className="px-5 sm:px-8 py-4 sm:py-5">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-5 p-4 sm:px-8 sm:py-5 bg-white">
+        <div className="px-3.5 py-3 sm:p-0 rounded-xl bg-slate-50/75 sm:bg-transparent">
           <p className="text-xs font-medium text-slate-500">
             Pendapatan Kotor (Bruto)
           </p>
@@ -195,7 +195,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
           </p>
         </div>
 
-        <div className="px-5 sm:px-8 py-4 sm:py-5">
+        <div className="px-3.5 py-3 sm:p-0 rounded-xl bg-slate-50/75 sm:bg-transparent">
           <p className="text-xs font-medium text-slate-500">Total Upah Lembur</p>
           <p className="mt-1 font-mono text-lg font-bold text-sky-800 tabular-nums">
             {maskCurrency(formatIDR(overtimePay))}
@@ -205,7 +205,7 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
           </p>
         </div>
 
-        <div className="px-5 sm:px-8 py-4 sm:py-5">
+        <div className="px-3.5 py-3 sm:p-0 rounded-xl bg-slate-50/75 sm:bg-transparent">
           <p className="text-xs font-medium text-slate-500">
             Total Potongan &amp; Pajak
           </p>

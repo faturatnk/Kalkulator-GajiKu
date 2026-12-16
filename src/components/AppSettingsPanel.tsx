@@ -259,7 +259,7 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
             className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
               isOpen
                 ? 'bg-sky-600 text-white shadow-xs shadow-sky-600/20'
-                : 'bg-sky-50 text-sky-700 border border-sky-200/70'
+                : 'bg-sky-50 text-sky-700'
             }`}
           >
             {icon}
@@ -291,7 +291,7 @@ const AccordionGroup: React.FC<AccordionGroupProps> = ({
           id={panelId}
           role="region"
           aria-labelledby={buttonId}
-          className="px-4 sm:px-6 pb-5 pt-4 border-t border-sky-100/80 bg-white"
+          className="px-4 sm:px-6 pb-5 pt-4 border-t border-slate-100 bg-white"
         >
           {children}
         </div>
@@ -985,7 +985,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       </div>
 
       {/* Daftar 6 Kelompok Pengaturan Ringkas */}
-      <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden divide-y divide-sky-100">
+      <div className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden divide-y divide-slate-100">
         {/* 1. Profil */}
         <AccordionGroup
           id="profile"
@@ -1119,10 +1119,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       key={preset.value}
                       type="button"
                       onClick={() => updateSetting('overtimeDivisor', preset.value)}
-                      className={`h-8 px-2.5 text-[11.5px] font-mono font-semibold rounded-lg border transition-colors cursor-pointer ${
+                      className={`h-8 px-2.5 text-[11.5px] font-mono font-semibold rounded-lg transition-colors cursor-pointer ${
                         active
-                          ? 'bg-sky-600 text-white border-sky-600'
-                          : 'bg-sky-50/70 text-slate-700 hover:bg-sky-100/70 border-sky-200/80'
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-slate-100/80 text-slate-700 hover:bg-sky-100/70'
                       }`}
                     >
                       1/{preset.value}
@@ -1150,7 +1150,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {/* Tanggal Cut-off & Pola Hari Kerja */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start pt-4 border-t border-sky-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start pt-4 border-t border-slate-100">
               <div>
                 <label
                   htmlFor="set-cutoff"
@@ -1221,7 +1221,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 <span className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Pola Hari Kerja Mingguan
                 </span>
-                <div className="grid grid-cols-2 gap-1.5 p-1 bg-sky-50/90 border border-sky-200/70 rounded-xl">
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100/80 rounded-xl">
                   {([5, 6] as const).map((days) => (
                     <button
                       key={days}
@@ -1241,7 +1241,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {/* Status PTKP & Lokasi UMK */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-sky-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
               <div>
                 <label
                   htmlFor="set-ptkp"
@@ -1300,7 +1300,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
           isOpen={openGroups.display}
           onToggle={toggleGroup}
         >
-          <div className="-my-2 divide-y divide-sky-100">
+          <div className="-my-2 divide-y divide-slate-100">
             <ToggleRow
               id="set-hide-amounts"
               title="Mode Privasi Nominal Otomatis"
@@ -1339,7 +1339,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
         >
           <div className="space-y-4">
             {/* Status Izin Perangkat */}
-            <div className="p-3.5 bg-sky-50/70 border border-sky-200/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="p-3.5 bg-sky-50/80 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
                   <span
@@ -1380,7 +1380,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               )}
             </div>
 
-            <div className="-my-2 divide-y divide-sky-100">
+            <div className="-my-2 divide-y divide-slate-100">
               <ToggleRow
                 id="set-notif-master"
                 title="Aktifkan Pengingat Push Notifikasi"
@@ -1418,7 +1418,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {/* Waktu Kirim & Jarak Hari Cut-Off */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-sky-100">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
               <div>
                 <label
                   htmlFor="set-notif-hour"
@@ -1510,7 +1510,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {/* Arahkan ke kolom Test Notifikasi */}
-            <div className="pt-4 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
+            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-slate-500">
                 Ingin menguji notifikasi lembur libur, akhir pekan, LS, dan cut-off satu per satu?
               </p>
@@ -1523,7 +1523,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     test_notifications: true,
                   }))
                 }
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <FlaskConical className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                 <span>Buka Test Notifikasi</span>
@@ -1542,7 +1542,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
           onToggle={toggleGroup}
         >
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-sky-50/80">
               <div className="min-w-0">
                 <p className="text-xs font-bold text-slate-800">
                   Simulasi Seluruh Jenis Notifikasi ({testNotificationPresets.length})
@@ -1557,7 +1557,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   <button
                     type="button"
                     onClick={onOpenNotificationHistory}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white/95 hover:bg-white rounded-xl shadow-xs transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Bell className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                     <span>Riwayat Notifikasi</span>
@@ -1581,7 +1581,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {notifPermStatus !== 'granted' && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-[11px] text-amber-800">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-50/85 text-[11px] text-amber-800">
                 <span>
                   {notifPermStatus === 'denied'
                     ? 'Izin notifikasi perangkat ditolak — hasil test tetap masuk ke Riwayat Notifikasi di dalam aplikasi.'
@@ -1591,7 +1591,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => void handleRequestPermissionOnly()}
-                    className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-[11px] font-semibold bg-white text-amber-900 border border-amber-300 rounded-lg hover:bg-amber-50 transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-[11px] font-semibold bg-white/95 text-amber-900 rounded-lg hover:bg-white transition-colors cursor-pointer"
                   >
                     <BellRing className="w-3 h-3 shrink-0" />
                     <span>Izinkan</span>
@@ -1608,17 +1608,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 return (
                   <div
                     key={preset.key}
-                    className="flex flex-col justify-between gap-3 p-3.5 rounded-xl border border-sky-200/80 bg-white hover:border-sky-300 transition-colors"
+                    className="flex flex-col justify-between gap-3 p-3.5 rounded-xl bg-slate-50/80 hover:bg-sky-50/50 transition-colors"
                   >
                     <div className="space-y-2">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold border rounded-md ${preset.badgeClass}`}
+                            className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-md ${preset.badgeClass}`}
                           >
                             {preset.badgeLabel}
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-md">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-slate-600 bg-white/90 rounded-md">
                             {preset.category === 'cutoff' ? (
                               <Calendar className="w-2.5 h-2.5 text-sky-600" />
                             ) : (
@@ -1642,7 +1642,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-sky-100 flex items-center justify-between gap-2">
+                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
                       <span className="text-[11px] text-slate-400">
                         {wasSent ? 'Sudah dikirim ke tes' : 'Siap diuji'}
                       </span>
@@ -1650,10 +1650,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                         type="button"
                         disabled={testingNotifKey !== null}
                         onClick={() => void handleSendPresetTestNotification(preset)}
-                        className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                        className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
                           wasSent
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100'
+                            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            : 'bg-sky-50 text-sky-800 hover:bg-sky-100'
                         }`}
                       >
                         {wasSent ? (
@@ -1686,7 +1686,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
           isOpen={openGroups.security}
           onToggle={toggleGroup}
         >
-          <div className="-mt-2 divide-y divide-sky-100">
+          <div className="-mt-2 divide-y divide-slate-100">
             <ToggleRow
               id="set-pin-lock"
               title="Kunci Pembukaan Aplikasi"
@@ -1786,7 +1786,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     <button
                       type="button"
                       onClick={onLockNow}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Lock className="w-3.5 h-3.5 shrink-0" />
                       <span>Kunci Sekarang</span>
@@ -1796,7 +1796,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   <button
                     type="button"
                     onClick={onRequestDeletePin}
-                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 text-xs font-semibold text-rose-700 bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/80 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 text-xs font-semibold text-rose-700 bg-rose-50/80 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     <span>Hapus PIN</span>
@@ -1807,7 +1807,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
 
             {/* Pemulihan Lupa PIN: Collapsible (Pertanyaan Keamanan #1 & Kode Pemulihan #2) */}
             <div className="pt-4">
-              <div className="border border-sky-200/80 rounded-xl overflow-hidden bg-white">
+              <div className="rounded-xl overflow-hidden bg-slate-50/70">
                 <button
                   type="button"
                   onClick={() => {
@@ -1819,8 +1819,8 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   aria-expanded={isPinRecoveryOpen}
                   className={`w-full px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                     isPinRecoveryOpen
-                      ? 'bg-sky-50/60 border-b border-sky-100'
-                      : 'bg-sky-50/30 hover:bg-sky-50/60'
+                      ? 'bg-sky-50/70 border-b border-slate-200/70'
+                      : 'bg-slate-50/80 hover:bg-sky-50/60'
                   }`}
                 >
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
@@ -1855,7 +1855,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     </p>
 
                     {/* #1 Pertanyaan Keamanan */}
-                    <div className="p-3.5 sm:p-4 bg-sky-50/55 border border-sky-200/70 rounded-xl space-y-3">
+                    <div className="p-3.5 sm:p-4 bg-white rounded-xl space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                           <HelpCircle className="w-4 h-4 text-sky-600 shrink-0" />
@@ -1970,7 +1970,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     </div>
 
                     {/* #2 Kode Pemulihan (Tersensor secara default + tombol Lihat) */}
-                    <div className="p-3.5 sm:p-4 bg-sky-50/55 border border-sky-200/70 rounded-xl space-y-2.5">
+                    <div className="p-3.5 sm:p-4 bg-white rounded-xl space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
                           <KeyRound className="w-4 h-4 text-sky-600 shrink-0" />
@@ -1988,7 +1988,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       </p>
 
                       {settings.pinRecoveryCode ? (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 bg-white border border-sky-200/80 rounded-xl">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 bg-slate-50/90 rounded-xl">
                           <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
                             <code
                               aria-label={
@@ -2010,7 +2010,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                                   ? 'Sembunyikan kode pemulihan'
                                   : 'Lihat kode pemulihan'
                               }
-                              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white/95 hover:bg-white rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               {showRecoveryCode ? (
                                 <>
@@ -2030,7 +2030,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                             <button
                               type="button"
                               onClick={handleCopyRecoveryCode}
-                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                             >
                               {copiedRecoveryCode ? (
                                 <>
@@ -2047,7 +2047,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                             <button
                               type="button"
                               onClick={handleRegenerateRecoveryCode}
-                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-200/70 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                             >
                               <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                               <span>Buat Baru</span>
@@ -2059,7 +2059,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                           <button
                             type="button"
                             onClick={handleRegenerateRecoveryCode}
-                            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                           >
                             <KeyRound className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                             <span>Buat Kode Pemulihan Sekarang</span>
@@ -2112,7 +2112,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {/* Pengingat Backup Berkala & Auto-Backup Saat Arsip */}
-            <div className="divide-y divide-sky-100">
+            <div className="divide-y divide-slate-100">
               <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-[13.5px] font-semibold text-slate-900 flex items-center gap-1.5">
@@ -2232,7 +2232,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                       <button
                         type="button"
                         onClick={() => void onUnlinkAutoBackupFile?.()}
-                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Unlink className="w-3.5 h-3.5 shrink-0" />
                         <span>Putuskan</span>
@@ -2242,7 +2242,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => void onLinkAutoBackupFile?.()}
-                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-white/95 hover:bg-white rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <FolderSync className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                       <span>Pilih File Auto-Backup (.json)</span>
@@ -2258,7 +2258,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 type="button"
                 disabled={isExportingBackup}
                 onClick={onExportBackup}
-                className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 disabled:opacity-60 disabled:cursor-not-allowed border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <HardDriveDownload className="w-4 h-4 text-sky-600 shrink-0" />
                 <span>
@@ -2273,7 +2273,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-slate-800 bg-white hover:bg-sky-50/60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-slate-800 bg-slate-100/80 hover:bg-sky-50/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <HardDriveUpload className="w-4 h-4 text-sky-600 shrink-0" />
                 <span>Pulihkan Backup (.json)</span>
@@ -2284,7 +2284,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                   type="button"
                   disabled={isExportingBackup}
                   onClick={onShareBackup}
-                  className="sm:col-span-2 flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-sky-50/60 disabled:opacity-60 disabled:cursor-not-allowed border border-slate-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                  className="sm:col-span-2 flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100/80 hover:bg-sky-50/80 disabled:opacity-60 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <Share2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                   <span>Bagikan File Backup (.json) ke Aplikasi Lain</span>
@@ -2308,7 +2308,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             )}
 
             {/* Zona Reset dengan Konfirmasi Jelas */}
-            <div className="pt-4 border-t border-sky-100 space-y-2.5">
+            <div className="pt-4 border-t border-slate-100 space-y-2.5">
               <div className="flex items-start gap-2 text-xs text-slate-500 leading-relaxed">
                 <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
                 <span>
@@ -2318,7 +2318,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               <button
                 type="button"
                 onClick={onRequestFactoryReset}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-rose-700 bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-rose-700 bg-rose-50/80 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4 shrink-0" />
                 <span>Reset Semua Pengaturan &amp; Data ke Bawaan</span>
@@ -2338,7 +2338,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
           onToggle={toggleGroup}
         >
           <div className="space-y-4">
-            <div className="-mt-2 divide-y divide-sky-100">
+            <div className="-mt-2 divide-y divide-slate-100">
               <ToggleRow
                 id="toggle-auto-check-updates"
                 title="Notifikasi Popup Update Otomatis"
@@ -2359,7 +2359,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {hasAvailableUpdate && updateCheckResult?.release && (
-              <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="p-3.5 rounded-xl bg-sky-50/90 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-sky-900">
                     Tersedia versi v{updateCheckResult.release.version}
@@ -2397,7 +2397,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     href={updateCheckResult.releasesPageUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-amber-900 bg-white hover:bg-amber-50 border border-amber-300 rounded-lg transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-amber-900 bg-white/95 hover:bg-white rounded-lg transition-colors whitespace-nowrap"
                   >
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     <span>Buka Halaman Rilis</span>
@@ -2424,7 +2424,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 type="button"
                 disabled={isCheckingUpdate}
                 onClick={() => void onCheckForUpdate?.()}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/80 hover:bg-sky-100 disabled:opacity-60 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3.5 h-3.5 text-sky-600 shrink-0 ${
@@ -2444,7 +2444,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
             </div>
 
             {(onOpenWelcomeScreen || onOpenSetupWizard) && (
-              <div className="pt-4 border-t border-sky-100 space-y-2.5">
+              <div className="pt-4 border-t border-slate-100 space-y-2.5">
                 <p className="text-xs font-semibold text-slate-700">
                   Panduan &amp; Pengaturan Awal
                 </p>
@@ -2453,7 +2453,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     <button
                       type="button"
                       onClick={onOpenWelcomeScreen}
-                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100/80 hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <BookOpen className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                       <span>Lihat Layar Sambutan</span>
@@ -2463,7 +2463,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                     <button
                       type="button"
                       onClick={onOpenSetupWizard}
-                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Compass className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                       <span>Buka Setup Awal</span>

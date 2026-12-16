@@ -22,9 +22,9 @@ export const EditorSettingsPanel: React.FC<EditorSettingsPanelProps> = ({
   isPeriodLocked = false,
 }) => {
   return (
-    <div className="bg-white border border-sky-200/80 shadow-xs rounded-2xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div className="flex items-center gap-2.5 min-w-0">
-        <span className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-center text-sky-700 shrink-0">
+        <span className="w-8 h-8 rounded-xl bg-sky-50/90 flex items-center justify-center text-sky-700 shrink-0">
           <Calendar className="w-4 h-4" />
         </span>
         <div className="min-w-0">
@@ -42,7 +42,7 @@ export const EditorSettingsPanel: React.FC<EditorSettingsPanelProps> = ({
       </div>
 
       {isPeriodLocked ? (
-        <div className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-xl shrink-0">
+        <div className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50/90 rounded-xl shrink-0">
           <Lock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
           <span>
             Periode Arsip · {MONTH_NAMES[selectedMonth]} {selectedYear}

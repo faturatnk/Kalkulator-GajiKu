@@ -151,21 +151,21 @@ export function isAutoHolidayShiftType(type: OvertimeShiftType): boolean {
 export function getOvertimeBadgeClass(type?: OvertimeShiftType): string {
   switch (type) {
     case 'longshift_day':
-      return 'bg-orange-50 text-orange-800 border-orange-200';
+      return 'bg-orange-100/80 text-orange-800';
     case 'longshift_night':
-      return 'bg-purple-50 text-purple-800 border-purple-200';
+      return 'bg-purple-100/80 text-purple-800';
     case 'overtime_shift_1':
-      return 'bg-amber-50 text-amber-800 border-amber-200';
+      return 'bg-amber-100/80 text-amber-800';
     case 'overtime_shift_2':
-      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      return 'bg-emerald-100/80 text-emerald-800';
     case 'overtime_shift_3':
-      return 'bg-sky-50 text-sky-800 border-sky-200';
+      return 'bg-sky-100/80 text-sky-800';
     case 'overtime_holiday':
-      return 'bg-rose-50 text-rose-800 border-rose-200';
+      return 'bg-rose-100/80 text-rose-800';
     case 'backup_man_power':
-      return 'bg-indigo-50 text-indigo-800 border-indigo-200';
+      return 'bg-indigo-100/80 text-indigo-800';
     default:
-      return 'bg-slate-100 text-slate-700 border-slate-200';
+      return 'bg-slate-100 text-slate-700';
   }
 }
 
@@ -319,6 +319,9 @@ export interface ComputedOvertimeRow {
   duration: number;
   conversion: number;
   hasData: boolean;
+  rowBaseWage?: number;
+  rowHourlyRate?: number;
+  rowPay?: number;
 }
 
 export interface OvertimeCalculationResult {
@@ -336,7 +339,8 @@ export function calculateOvertimeBreakdown(
   _fixedAllowances: number,
   config: OvertimeConfig,
   holidayDates?: Set<string>,
-  hourlyDivisor = 173
+  hourlyDivisor = 173,
+  crossYearBaseSalaryByYear?: Record<number, number>
 ): OvertimeCalculationResult {
   const baseWage = Math.max(0, baseSalary);
   const safeDivisor =
@@ -348,6 +352,7 @@ export function calculateOvertimeBreakdown(
     : Math.max(0, config.customHourlyRate);
 
   const rawRows = Array.isArray(config.rows) ? config.rows : [];
+  let hasPerYearOverride = false;
 
   const rows: ComputedOvertimeRow[] = rawRows.map((row) => {
     const dayName = getIndonesianDayName(row.date);
@@ -368,6 +373,31 @@ export function calculateOvertimeBreakdown(
 
     const conversion = computeConversionHours(duration, isWeekendOrHoliday);
 
+    let effectiveRowBase = baseWage;
+    let effectiveRowRate = hourlyRate;
+    if (
+      config.useAutoHourlyRate &&
+      crossYearBaseSalaryByYear &&
+      row.date &&
+      /^\d{4}-\d{2}-\d{2}$/.test(row.date)
+    ) {
+      const rowYr = Number(row.date.slice(0, 4));
+      const overrideBase = crossYearBaseSalaryByYear[rowYr];
+      if (typeof overrideBase === 'number' && overrideBase > 0) {
+        effectiveRowBase = overrideBase;
+        effectiveRowRate = Math.round(overrideBase / safeDivisor);
+        if (effectiveRowBase !== baseWage) {
+          hasPerYearOverride = true;
+        }
+      }
+    }
+
+    const rowPay = config.enabled
+      ? config.useAutoHourlyRate
+        ? Math.round((effectiveRowBase / safeDivisor) * conversion)
+        : Math.round(conversion * hourlyRate)
+      : 0;
+
     return {
       row,
       dayName,
@@ -375,13 +405,18 @@ export function calculateOvertimeBreakdown(
       duration,
       conversion,
       hasData,
+      rowBaseWage: effectiveRowBase,
+      rowHourlyRate: effectiveRowRate,
+      rowPay,
     };
   });
 
   const totalDurationHours = rows.reduce((sum, r) => sum + r.duration, 0);
   const totalConversionHours = rows.reduce((sum, r) => sum + r.conversion, 0);
   const totalPay = config.enabled
-    ? config.useAutoHourlyRate
+    ? hasPerYearOverride
+      ? rows.reduce((sum, r) => sum + (r.rowPay ?? 0), 0)
+      : config.useAutoHourlyRate
       ? Math.round((baseWage / safeDivisor) * totalConversionHours)
       : Math.round(totalConversionHours * hourlyRate)
     : 0;

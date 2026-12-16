@@ -166,8 +166,8 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
       aria-modal="true"
       aria-labelledby="add-income-title"
     >
-      <div className="w-full max-w-lg max-h-[85dvh] sm:max-h-[88dvh] bg-white border border-sky-200/80 shadow-xl rounded-2xl flex flex-col overflow-hidden overscroll-contain">
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-sky-100 bg-sky-50/40 shrink-0">
+      <div className="w-full max-w-lg max-h-[85dvh] sm:max-h-[88dvh] bg-white shadow-xl rounded-2xl flex flex-col overflow-hidden overscroll-contain">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 bg-white shrink-0">
           <h2 id="add-income-title" className="font-display text-sm sm:text-base font-semibold text-slate-900 leading-snug break-words">
             Tambah Sumber Pendapatan Baru
           </h2>
@@ -209,7 +209,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
                         setAmount(s.defaultAmount);
                       }
                     }}
-                    className="px-2.5 py-1 text-xs font-medium text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200/70 rounded-lg transition-colors"
+                    className="px-2.5 py-1 text-xs font-medium text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-lg transition-colors"
                   >
                     {s.label}
                   </button>
@@ -278,7 +278,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
               <span className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Cara Hitung Nominal
               </span>
-              <div className="flex items-center p-1 bg-sky-50/70 rounded-xl border border-sky-200/70">
+              <div className="flex items-center p-1 bg-slate-100/80 rounded-xl">
                 <button
                   type="button"
                   onClick={() => setInputMode('fixed')}
@@ -307,7 +307,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
             {inputMode === 'fixed' ? (
               <div className="space-y-3">
                 {isMonthBasedBonus && (
-                  <div className="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2.5">
+                  <div className="p-3.5 rounded-xl bg-sky-50/75 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-sky-900">
                         {isPkwtBonus
@@ -321,10 +321,10 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
                               key={mo}
                               type="button"
                               onClick={() => applyBonusMonths(String(mo))}
-                              className={`px-2 py-0.5 text-[11px] font-mono font-medium rounded-md border transition-colors ${
+                              className={`px-2 py-0.5 text-[11px] font-mono font-medium rounded-md transition-colors ${
                                 parsedBonusMonths === mo
-                                  ? 'bg-sky-600 text-white border-sky-600'
-                                  : 'text-sky-700 bg-white hover:bg-sky-100 border-sky-200/80'
+                                  ? 'bg-sky-600 text-white'
+                                  : 'text-sky-700 bg-white/95 hover:bg-sky-100'
                               }`}
                             >
                               {mo} bln
@@ -419,7 +419,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
                 </div>
 
                 {category === 'gaji' && (
-                  <div className="mt-3 p-3 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-2">
+                  <div className="mt-3 p-3 rounded-xl bg-sky-50/75 space-y-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-900">
                       <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                       <span>
@@ -466,7 +466,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-3.5 sm:p-4 bg-sky-50/50 border border-sky-200/80 rounded-xl">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-3.5 sm:p-4 bg-slate-50/80 rounded-xl">
                 <div>
                   <label
                     htmlFor="comm-base"
@@ -503,7 +503,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
                     className="w-full h-9 px-3 text-sm font-mono tabular-nums bg-white border border-sky-200/80 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
                   />
                 </div>
-                <div className="sm:col-span-2 flex items-center justify-between pt-2 border-t border-sky-200/70 text-xs">
+                <div className="sm:col-span-2 flex items-center justify-between pt-2 border-t border-slate-200/70 text-xs">
                   <span className="text-slate-600">Hasil Perhitungan Otomatis:</span>
                   <span className="font-mono text-sm font-bold text-sky-700 tabular-nums">
                     {formatIDR(computedCommission)}
@@ -530,7 +530,7 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
             </div>
           </div>
 
-          <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-50/70 border-t border-sky-100 flex items-center justify-end gap-2.5 shrink-0">
+          <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}

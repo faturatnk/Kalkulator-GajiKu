@@ -243,8 +243,8 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
   return (
     <div className="space-y-6">
       {/* Header & Kontrol Shift Minggu Berjalan */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-        <div className="px-6 py-4.5 border-b border-sky-100/80">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <div className="px-6 py-4.5 border-b border-slate-100">
           <div>
             <h2 className="font-display text-[15px] font-semibold text-slate-900">
               Kalender Shift & Tanggal Merah · {MONTH_NAMES[viewMonth]} {viewYear}
@@ -257,7 +257,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
 
         {/* Pilihan: Sekarang Sedang Shift Berapa? (Tampil saat belum disimpan atau saat klik Edit) */}
         {showShiftSelector ? (
-          <div className="px-6 py-4 bg-sky-50/45 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="px-6 py-4 bg-slate-50/70 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -302,10 +302,10 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
                       role="radio"
                       aria-checked={isSelected}
                       onClick={() => setPendingShiftToApply(code)}
-                      className={`px-3.5 py-2 rounded-xl border text-left transition-all ${
+                      className={`px-3.5 py-2 rounded-xl text-left transition-all ${
                         isSelected
                           ? meta.selectorActiveClass
-                          : 'bg-white border-sky-200 text-slate-700 hover:bg-sky-50'
+                          : 'bg-white text-slate-700 hover:bg-sky-50/70'
                       }`}
                     >
                       <div className="flex items-center gap-2">
@@ -340,7 +340,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
                 <button
                   type="button"
                   onClick={() => setIsEditingShift(false)}
-                  className="hidden lg:inline-flex px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-xl transition-colors"
+                  className="hidden lg:inline-flex px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200/70 rounded-xl transition-colors"
                 >
                   Batal
                 </button>
@@ -348,7 +348,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
             </div>
           </div>
         ) : (
-          <div className="px-6 py-3 bg-sky-50/40 flex flex-wrap items-center justify-between gap-3">
+          <div className="px-6 py-3 bg-slate-50/65 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-700 min-w-0">
               <span
                 className={`w-2.5 h-2.5 rounded-xs shrink-0 ${SHIFT_META[activeCurrentWeekShift].dotClass}`}
@@ -368,7 +368,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
             <button
               type="button"
               onClick={() => setIsEditingShift(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-700 bg-white hover:bg-sky-50 rounded-lg transition-colors whitespace-nowrap"
             >
               <Pencil className="w-3.5 h-3.5" />
               <span>Edit Shift</span>
@@ -396,8 +396,8 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
       />
 
       {/* Daftar Hari Libur Nasional & Tambah Libur Kustom */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-        <div className="px-5 sm:px-6 py-4 border-b border-sky-100/80 bg-sky-50/35 flex flex-wrap items-center justify-between gap-3">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-display text-[15px] font-semibold text-slate-900">
               Jadwal Tanggal Merah {viewYear} ({holidaysInViewYear.length} hari)
@@ -414,7 +414,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
           <button
             type="button"
             onClick={handleRestoreOfficialHolidays}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-700 bg-sky-50/90 hover:bg-sky-100 rounded-lg transition-colors whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>
@@ -426,7 +426,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
         </div>
 
         {/* Ringkasan Libur Nasional Setahun (di atas list bulan) */}
-        <div className="px-5 sm:px-6 py-2.5 bg-rose-50/35 border-b border-sky-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="px-5 sm:px-6 py-2.5 bg-rose-50/40 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="inline-flex items-center gap-1.5 text-slate-700">
             <span className="font-mono text-xs font-extrabold text-red-600 leading-none">
               {pureNationalCountInViewYear}
@@ -451,14 +451,10 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
           </div>
         ) : (
           <div>
-            {holidaysGroupedByMonth.map((group, groupIdx) => (
+            {holidaysGroupedByMonth.map((group) => (
               <div key={group.monthIdx}>
                 {/* Pemisah Antar Bulan */}
-                <div
-                  className={`px-6 py-2 bg-sky-50/75 border-b border-sky-200/70 flex items-center justify-between ${
-                    groupIdx > 0 ? 'border-t border-sky-200/70' : ''
-                  }`}
-                >
+                <div className="px-6 py-2 bg-slate-50/90 flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-sky-900">
                     {group.monthName} {viewYear}
                   </span>
@@ -499,12 +495,12 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
 
                         <div className="flex items-center gap-2 shrink-0">
                           <span
-                            className={`px-2 py-0.5 rounded border text-[10.5px] font-medium ${
+                            className={`px-2 py-0.5 rounded-md text-[10.5px] font-medium ${
                               isPureNational
-                                ? 'bg-red-50 text-red-700 border-red-200'
+                                ? 'bg-red-50 text-red-700'
                                 : isCuti
-                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                : 'bg-sky-50 text-sky-700 border-sky-200'
+                                ? 'bg-amber-50 text-amber-800'
+                                : 'bg-sky-50 text-sky-700'
                             }`}
                           >
                             {isPureNational
@@ -535,7 +531,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
         {/* Form Tambah Libur Manual (Posisi di Bawah) */}
         <form
           onSubmit={handleAddCustomHoliday}
-          className="px-6 py-4 bg-sky-50/35 border-t border-sky-200/80 space-y-3"
+          className="px-6 py-4 bg-slate-50/70 border-t border-slate-100 space-y-3"
         >
           <p className="text-xs font-semibold text-slate-800">
             Tambah Libur Manual
@@ -598,7 +594,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
           aria-modal="true"
           aria-labelledby="apply-shift-modal-title"
         >
-          <div className="w-full max-w-sm max-h-[85dvh] bg-white border border-sky-200/80 shadow-xl rounded-2xl flex flex-col overflow-hidden overscroll-contain">
+          <div className="w-full max-w-sm max-h-[85dvh] bg-white shadow-xl rounded-2xl flex flex-col overflow-hidden overscroll-contain">
             <div className="px-4 py-3.5 bg-sky-600 text-white flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
                 <Clock className="w-4 h-4 text-sky-100 shrink-0" />
@@ -620,7 +616,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-3">
-              <div className="px-3.5 py-3 rounded-xl bg-sky-50/70 border border-sky-200/80 space-y-1">
+              <div className="px-3.5 py-3 rounded-xl bg-sky-50/80 space-y-1">
                 <div className="flex items-center gap-2">
                   <span
                     className={`w-2.5 h-2.5 rounded-xs shrink-0 ${SHIFT_META[pendingShiftToApply].dotClass}`}
@@ -644,7 +640,7 @@ export const ShiftHolidayCalendarPanel: React.FC<ShiftHolidayCalendarPanelProps>
               </p>
             </div>
 
-            <div className="px-4 py-3 bg-sky-50/50 border-t border-sky-100 flex items-center justify-end gap-2 shrink-0">
+            <div className="px-4 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setPendingShiftToApply(null)}

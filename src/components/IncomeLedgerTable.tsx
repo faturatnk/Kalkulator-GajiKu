@@ -25,7 +25,10 @@ import {
   formatNumberID,
   parseCurrencyDigits,
 } from '../utils/formatters';
-import { getUmkDatasetForYear } from '../data/umkData';
+import {
+  CrossYearUmkSplitBreakdown,
+  getUmkDatasetForYear,
+} from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
 import { CompactCheckbox } from './CompactCheckbox';
 
@@ -41,6 +44,8 @@ interface IncomeLedgerTableProps {
   items: IncomeItem[];
   totalBruto: number;
   selectedYear?: number;
+  liveCalendarYear?: number;
+  crossYearUmkSplit?: CrossYearUmkSplitBreakdown | null;
   selectedWorkUmkId?: string;
   defaultWorkDaysDivisor?: number;
   absenceDays?: number;
@@ -75,6 +80,8 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
   items,
   totalBruto,
   selectedYear = new Date().getFullYear(),
+  liveCalendarYear = new Date().getFullYear(),
+  crossYearUmkSplit = null,
   selectedWorkUmkId = '',
   defaultWorkDaysDivisor = 22,
   absenceDays = 0,
@@ -309,7 +316,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                 {/\bpkwt\b|kompensasi\s*kontrak|\bthr\b|tunjangan\s*hari\s*raya/i.test(
                   item.name
                 ) && (
-                  <div className="mt-2.5 p-3 rounded-xl bg-white border border-sky-200/80 space-y-2">
+                  <div className="mt-2.5 p-3 rounded-xl bg-white space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-sky-900">
                         Hitung Otomatis per Bulan (
@@ -337,10 +344,10 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                                   );
                                 }
                               }}
-                              className={`px-2 py-0.5 text-[11px] font-mono font-medium rounded-md border transition-colors ${
+                              className={`px-2 py-0.5 text-[11px] font-mono font-medium rounded-md transition-colors ${
                                 activeMo === mo
-                                  ? 'bg-sky-600 text-white border-sky-600'
-                                  : 'text-sky-700 bg-sky-50 hover:bg-sky-100 border-sky-200/80'
+                                  ? 'bg-sky-600 text-white'
+                                  : 'text-sky-700 bg-sky-50 hover:bg-sky-100'
                               }`}
                             >
                               {mo} bln
@@ -392,7 +399,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
           </div>
 
           {isAllowanceItem && onUpdateProrate && (
-            <div className="p-3.5 rounded-xl bg-white border border-sky-200/80 space-y-3">
+            <div className="p-3.5 rounded-xl bg-white space-y-3">
               {useFullMonthlyField && (
                 <div>
                   <label
@@ -463,8 +470,8 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
               )}
 
               {isAutoAbsenceCut && (
-                <div className="p-2.5 rounded-xl bg-sky-50/60 border border-sky-100 space-y-1 text-xs tabular-nums">
-                  <p className="text-[11px] text-slate-600 leading-snug pb-1 border-b border-sky-200/60">
+                <div className="p-2.5 rounded-xl bg-sky-50/70 space-y-1 text-xs tabular-nums">
+                  <p className="text-[11px] text-slate-600 leading-snug pb-1 border-b border-sky-100">
                     Otomatis menyesuaikan <strong>Potongan Absensi</strong> (Unpaid Leave + Annual Leave) ÷{' '}
                     <strong className="font-mono">{prorateDiv} hr</strong> cut-off.
                   </p>
@@ -485,7 +492,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                         : formatIDR(0)}
                     </span>
                   </div>
-                  <div className="pt-1 border-t border-sky-200/70 flex items-center justify-between gap-2 font-semibold text-emerald-700">
+                  <div className="pt-1 border-t border-sky-100 flex items-center justify-between gap-2 font-semibold text-emerald-700">
                     <span>Sesudah dipotong (masuk hitungan):</span>
                     <span className="font-mono text-sm font-bold text-emerald-600">
                       {formatIDR(autoPreviewAmount)}
@@ -496,7 +503,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
 
               {!isTransportByName && (
                 <>
-                  <div className="flex items-start justify-between gap-2 pt-2 border-t border-sky-100">
+                  <div className="flex items-start justify-between gap-2 pt-2 border-t border-slate-100">
                     <div
                       onClick={() => {
                         const nextChecked = !isManualProrated;
@@ -537,7 +544,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                   </div>
 
                   {isManualProrated && (
-                    <div className="space-y-2.5 pt-2 border-t border-sky-100">
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100">
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
                           <label
@@ -620,19 +627,43 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
               />
 
               {workUmkEntry && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdateAmount(item.id, workUmkEntry.amount);
-                    onShowToast?.(
-                      `${item.name} diisi sesuai UMK ${workUmkEntry.region} (${formatIDR(workUmkEntry.amount)})`
-                    );
-                  }}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-9.5 px-3.5 text-xs font-semibold text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap"
-                >
-                  <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  <span>Pakai UMK ({formatIDR(workUmkEntry.amount)})</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateAmount(item.id, workUmkEntry.amount);
+                      onShowToast?.(
+                        `${item.name} disesuaikan ke UMK ${selectedYear} (${formatIDR(workUmkEntry.amount)})`
+                      );
+                    }}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-9.5 px-3.5 text-xs font-semibold text-sky-700 bg-white hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap"
+                  >
+                    <MapPin className="w-3.5 h-3.5 shrink-0" />
+                    <span>Pakai UMK {selectedYear} ({formatIDR(workUmkEntry.amount)})</span>
+                  </button>
+
+                  {crossYearUmkSplit?.umkPrevYear &&
+                    crossYearUmkSplit?.umkNewYear && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateAmount(
+                            item.id,
+                            crossYearUmkSplit.blendedTotalAmount
+                          );
+                          onShowToast?.(
+                            `${item.name} disesuaikan ke Prorata ${crossYearUmkSplit.prevYearRangeLabel} (UMK ${crossYearUmkSplit.prevYear}) + ${crossYearUmkSplit.newYearRangeLabel} (UMK ${crossYearUmkSplit.newYear})`
+                          );
+                        }}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 h-9.5 px-3.5 text-xs font-semibold text-emerald-700 bg-emerald-50/90 hover:bg-emerald-100/80 rounded-xl transition-colors whitespace-nowrap"
+                      >
+                        <Banknote className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          Prorata {crossYearUmkSplit.prevYear}/{crossYearUmkSplit.newYear} ({formatIDR(crossYearUmkSplit.blendedTotalAmount)})
+                        </span>
+                      </button>
+                    )}
+                </div>
               )}
             </div>
           )}
@@ -773,7 +804,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                     ? `Sesuaikan dengan UMK ${workUmkEntry.region} (${formatIDR(workUmkEntry.amount)})`
                     : 'Pilih lokasi kerja untuk acuan UMK'
                 }
-                className="inline-flex items-center gap-1 h-9 px-2.5 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 h-9 px-2.5 text-xs font-semibold text-sky-700 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap"
               >
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span>{workUmkEntry ? 'Ikuti UMK' : 'Pilih UMK'}</span>
@@ -809,17 +840,17 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
     <div className="space-y-4">
       {/* 0. Lokasi Kerja (Acuan UMK) — Strip Ringkas & Nominal Rupiah Selalu Terlihat */}
       {onChangeWorkUmkId && (
-        <section className="bg-sky-50/35 border border-sky-200/70 rounded-xl overflow-hidden">
+        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
           <button
             type="button"
             onClick={() => setIsUmkOpen((prev) => !prev)}
             aria-expanded={isUmkOpen}
-            className="w-full px-3.5 sm:px-4 py-2.5 hover:bg-sky-50/75 transition-colors flex items-center justify-between gap-2 text-left"
+            className="w-full px-3.5 sm:px-4 py-2.5 hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-2 text-left"
           >
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
               <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
               <span className="text-xs font-medium text-slate-600 shrink-0">
-                Acuan UMK:
+                UMK {selectedYear}:
               </span>
               <span className="text-xs font-semibold text-slate-800 truncate">
                 {workUmkEntry
@@ -843,7 +874,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
           </button>
 
           {isUmkOpen && (
-            <div className="border-t border-sky-100 px-3.5 sm:px-4 py-3 bg-white/80 space-y-2">
+            <div className="border-t border-slate-100 px-3.5 sm:px-4 py-3 bg-white space-y-2.5">
               <ThemedSelect
                 id="kelola-umk-top"
                 popupTitle="Pilih Lokasi Kerja (Acuan UMK)"
@@ -869,16 +900,85 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                     onClick={() => {
                       onUpdateAmount(baseSalaryItem.id, workUmkEntry.amount);
                       onShowToast?.(
-                        `${baseSalaryItem.name} disesuaikan dengan UMK ${workUmkEntry.region} (${formatIDR(workUmkEntry.amount)})`
+                        `${baseSalaryItem.name} disesuaikan dengan UMK ${workUmkEntry.region} ${selectedYear} (${formatIDR(workUmkEntry.amount)})`
                       );
                     }}
-                    className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 text-[11.5px] font-semibold text-sky-700 bg-sky-50/60 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 text-[11.5px] font-semibold text-sky-700 bg-sky-50/90 hover:bg-sky-100 rounded-lg transition-colors whitespace-nowrap"
                   >
                     <MapPin className="w-3 h-3 shrink-0" />
-                    <span>Terapkan ke {baseSalaryItem.name}</span>
+                    <span>Terapkan UMK {selectedYear}</span>
                   </button>
                 </div>
               )}
+
+              {crossYearUmkSplit?.umkPrevYear &&
+                crossYearUmkSplit?.umkNewYear && (
+                  <div className="p-3 rounded-xl bg-sky-50/75 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-sky-900">
+                        Cut-Off Lintas Tahun ({crossYearUmkSplit.prevYear} → {crossYearUmkSplit.newYear})
+                      </span>
+                      <span className="text-[11px] font-mono font-semibold text-sky-700 tabular-nums">
+                        {crossYearUmkSplit.totalDays} hari
+                      </span>
+                    </div>
+
+                    <div className="space-y-1 text-[11.5px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-600">
+                          {crossYearUmkSplit.prevYearRangeLabel} ({crossYearUmkSplit.prevYearDays} hr · UMK {crossYearUmkSplit.prevYear})
+                        </span>
+                        <span className="font-mono font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                          {formatIDR(crossYearUmkSplit.prevYearProratedAmount)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-600">
+                          {crossYearUmkSplit.newYearRangeLabel} ({crossYearUmkSplit.newYearDays} hr · UMK {crossYearUmkSplit.newYear})
+                        </span>
+                        <span className="font-mono font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                          {formatIDR(crossYearUmkSplit.newYearProratedAmount)}
+                        </span>
+                      </div>
+                      <div className="pt-1 border-t border-sky-200/50 flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-900">
+                          Gabungan Prorata Periode Ini
+                        </span>
+                        <span className="font-mono font-bold text-emerald-700 tabular-nums whitespace-nowrap">
+                          {formatIDR(crossYearUmkSplit.blendedTotalAmount)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <p className="text-[11px] text-slate-500 leading-snug flex-1 min-w-[200px]">
+                        {liveCalendarYear <= crossYearUmkSplit.prevYear
+                          ? `Saat ini masih tahun ${crossYearUmkSplit.prevYear}, sehingga acuan aktif tetap UMK ${crossYearUmkSplit.prevYear}. Mulai 1 Jan ${crossYearUmkSplit.newYear}, porsi Januari memakai UMK ${crossYearUmkSplit.newYear}.`
+                          : `Periode lintas tahun: tanggal akhir Desember memakai UMK ${crossYearUmkSplit.prevYear} dan 1–${crossYearUmkSplit.newYearDays} Jan memakai UMK ${crossYearUmkSplit.newYear}.`}
+                      </p>
+                      {baseSalaryItem && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateAmount(
+                              baseSalaryItem.id,
+                              crossYearUmkSplit.blendedTotalAmount
+                            );
+                            onShowToast?.(
+                              `${baseSalaryItem.name} disesuaikan ke Prorata ${crossYearUmkSplit.prevYearRangeLabel} (UMK ${crossYearUmkSplit.prevYear}) + ${crossYearUmkSplit.newYearRangeLabel} (UMK ${crossYearUmkSplit.newYear})`
+                            );
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 text-[11.5px] font-semibold text-emerald-700 bg-emerald-100/75 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Banknote className="w-3 h-3 shrink-0" />
+                          <span>
+                            Pakai Prorata ({formatIDR(crossYearUmkSplit.blendedTotalAmount)})
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
             </div>
           )}
         </section>
@@ -887,12 +987,12 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
       {/* 1. Gaji Pokok & Tunjangan Tetap — Dipisah dalam 2 Kolom/Kartu Mandiri */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {/* 1A. Gaji Pokok */}
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
           <button
             type="button"
             onClick={() => setIsBaseSalaryOpen((prev) => !prev)}
             aria-expanded={isBaseSalaryOpen}
-            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+            className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
           >
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <Banknote className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -921,7 +1021,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
           </button>
 
           {isBaseSalaryOpen && (
-            <div className="border-t border-sky-100 divide-y divide-sky-100">
+            <div className="border-t border-slate-100 divide-y divide-slate-100">
               {baseSalaryItems.length === 0 ? (
                 <div className="px-4 sm:px-5 py-5 text-center space-y-2.5">
                   <p className="text-xs sm:text-[13px] text-slate-500">
@@ -944,12 +1044,12 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
         </section>
 
         {/* 1B. Tunjangan Tetap */}
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
           <button
             type="button"
             onClick={() => setIsFixedAllowancesOpen((prev) => !prev)}
             aria-expanded={isFixedAllowancesOpen}
-            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+            className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
           >
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <Coins className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -978,7 +1078,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
           </button>
 
           {isFixedAllowancesOpen && (
-            <div className="border-t border-sky-100 divide-y divide-sky-100">
+            <div className="border-t border-slate-100 divide-y divide-slate-100">
               {fixedAllowanceItems.length === 0 ? (
                 <div className="px-4 sm:px-5 py-5 text-center space-y-2.5">
                   <p className="text-xs sm:text-[13px] text-slate-500">
@@ -1003,12 +1103,12 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
 
       {/* 2. Tunjangan Perusahaan (BPJS) — Ter-collapse seperti Potongan BPJS Perusahaan */}
       {activeCompanyBenefitItems.length > 0 && (
-        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
           <button
             type="button"
             onClick={() => setIsCompanyBenefitsOpen((prev) => !prev)}
             aria-expanded={isCompanyBenefitsOpen}
-            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+            className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
           >
             <div className="flex items-start gap-2.5 min-w-0 flex-1">
               <Building2 className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -1042,8 +1142,8 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
           </button>
 
           {isCompanyBenefitsOpen && (
-            <div className="border-t border-sky-100 divide-y divide-sky-100">
-              <div className="px-4 sm:px-5 py-3 bg-sky-50/30 flex items-center justify-between gap-2.5">
+            <div className="border-t border-slate-100 divide-y divide-slate-100">
+              <div className="px-4 sm:px-5 py-3 bg-slate-50/70 flex items-center justify-between gap-2.5">
                 <p className="text-[11px] sm:text-xs text-slate-500 leading-snug">
                   Menyeimbangkan iuran BPJS yang ditanggung perusahaan pada slip gaji
                 </p>
@@ -1059,7 +1159,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                   }}
                   aria-label="Hapus Tunjangan Perusahaan (BPJS)"
                   title="Hapus Tunjangan Perusahaan (BPJS)"
-                  className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/70 hover:bg-rose-100 border border-rose-200/80 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/90 hover:bg-rose-100 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5 shrink-0" />
                   <span>Hapus Semua</span>
@@ -1092,12 +1192,12 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
       )}
 
       {/* 3. Bonus & Tambahan Lainnya — Ter-collapse seperti Potongan Lainnya */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
         <button
           type="button"
           onClick={() => setIsBonusOtherOpen((prev) => !prev)}
           aria-expanded={isBonusOtherOpen}
-          className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+          className="w-full px-4 sm:px-5 py-3.5 bg-white hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-3 text-left"
         >
           <div className="flex items-start gap-2.5 min-w-0 flex-1">
             <Gift className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
@@ -1124,7 +1224,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
         </button>
 
         {isBonusOtherOpen && (
-          <div className="border-t border-sky-100 divide-y divide-sky-100">
+          <div className="border-t border-slate-100 divide-y divide-slate-100">
             {variableRegularItems.length === 0 ? (
               <p className="px-5 py-4 text-xs sm:text-[13px] text-slate-400">
                 Belum ada bonus atau tambahan lainnya. Gunakan tombol Tambah di pojok kanan atas untuk menambahkan.

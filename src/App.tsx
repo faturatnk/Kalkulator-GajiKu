@@ -77,7 +77,11 @@ import {
   hasPeriodPassedCutoff,
   reconcileOvertimeByMonthForCutoff,
 } from './utils/formatters';
-import { getUmkDatasetForYear } from './data/umkData';
+import {
+  getCrossYearUmkSplitBreakdown,
+  getEffectiveUmkYearForPeriod,
+  getUmkDatasetForYear,
+} from './data/umkData';
 import { getMondayStr, toDateStr } from './utils/shiftSchedule';
 import { BrandLogo } from './components/BrandLogo';
 import { BlueCardBackdrop } from './components/BlueCardBackdrop';
@@ -949,7 +953,16 @@ export default function App() {
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const hasCheckedStartupUpdateRef = useRef(false);
   const hasAutoPromptedNotifRef = useRef(false);
-  const prevSelectedYearRef = useRef<number>(initial.selectedYear);
+  const prevRuleSyncRef = useRef<{ year: number; isCrossYear: boolean }>({
+    year: getEffectiveUmkYearForPeriod(
+      initial.selectedYear,
+      initial.selectedMonth,
+      initial.appSettings?.payrollCutoffDay ?? DEFAULT_APP_SETTINGS.payrollCutoffDay
+    ),
+    isCrossYear:
+      (initial.appSettings?.payrollCutoffDay ?? DEFAULT_APP_SETTINGS.payrollCutoffDay) > 1 &&
+      initial.selectedMonth === 0,
+  });
   const [isAmountsHidden, setIsAmountsHidden] = useState<boolean>(
     Boolean(initial.appSettings?.hideAmountsByDefault)
   );
@@ -1682,20 +1695,96 @@ export default function App() {
     showToast,
   ]);
 
-  // Sinkronisasi otomatis saat memasuki tahun baru (UMK, Gaji Pokok, BPJS & aturan tahun aktif)
-  useEffect(() => {
-    const prevYear = prevSelectedYearRef.current;
-    if (selectedYear === prevYear) return;
-    prevSelectedYearRef.current = selectedYear;
+  const effectiveUmkYear = useMemo(
+    () =>
+      getEffectiveUmkYearForPeriod(
+        selectedYear,
+        selectedMonth,
+        appSettings.payrollCutoffDay,
+        today
+      ),
+    [selectedYear, selectedMonth, appSettings.payrollCutoffDay, today]
+  );
 
+  const crossYearUmkSplit = useMemo(
+    () =>
+      selectedWorkUmkId
+        ? getCrossYearUmkSplitBreakdown(
+            selectedWorkUmkId,
+            selectedYear,
+            selectedMonth,
+            appSettings.payrollCutoffDay
+          )
+        : null,
+    [selectedWorkUmkId, selectedYear, selectedMonth, appSettings.payrollCutoffDay]
+  );
+
+  // Sinkronisasi otomatis UMK, Gaji Pokok, BPJS & pajak mengikuti tahun kalender aktual
+  // (bukan langsung melompat saat tanggal cut-off menyentuh Januari tahun baru di bulan Desember).
+  // Pada periode lintas tahun (mis. 16 Des 2026 – 15 Jan 2027), bagian 16–31 Des tetap UMK 2026
+  // dan setelah memasuki 1 Jan 2027 memakai prorata (16–31 Des UMK 2026 + 1–15 Jan UMK 2027).
+  useEffect(() => {
     if (editingSnapshotSession) return;
 
-    const nextJpCap = getBpjsJpMaxWageForYear(selectedYear);
+    const isCrossYear = Boolean(crossYearUmkSplit);
+    const prevSync = prevRuleSyncRef.current;
+
+    // Koreksi atau sinkronisasi awal jika Gaji Pokok berstatus otomatis UMK
+    // (termasuk koreksi jika sempat terlanjur UMK 2027 di Desember 2026, atau saat buka ulang aplikasi tepat 1 Jan / 16 Jan)
+    if (selectedWorkUmkId) {
+      const autoBaseUmk = getUmkDatasetForYear(effectiveUmkYear).find(
+        (u) => u.id === selectedWorkUmkId
+      );
+      if (autoBaseUmk) {
+        const shouldUseSplitOnLoad =
+          Boolean(crossYearUmkSplit?.umkPrevYear && crossYearUmkSplit?.umkNewYear) &&
+          effectiveUmkYear >= (crossYearUmkSplit?.newYear ?? effectiveUmkYear);
+        const expectedAmount =
+          shouldUseSplitOnLoad && crossYearUmkSplit
+            ? crossYearUmkSplit.blendedTotalAmount
+            : autoBaseUmk.amount;
+        const expectedNotes =
+          shouldUseSplitOnLoad && crossYearUmkSplit
+            ? `Prorata lintas tahun: ${crossYearUmkSplit.prevYearRangeLabel} (${crossYearUmkSplit.prevYearDays} hr UMK ${crossYearUmkSplit.prevYear}) + ${crossYearUmkSplit.newYearRangeLabel} (${crossYearUmkSplit.newYearDays} hr UMK ${crossYearUmkSplit.newYear})`
+            : `Diisi otomatis sesuai UMK ${autoBaseUmk.region} (${effectiveUmkYear})`;
+
+        setItems((prev) => {
+          const idx = prev.findIndex(
+            (item) => item.id === 'inc-gaji-pokok' || item.category === 'gaji'
+          );
+          if (idx < 0) return prev;
+          const target = prev[idx];
+          const isAutoManaged =
+            Boolean(target.notes?.startsWith('Diisi otomatis sesuai UMK')) ||
+            Boolean(target.notes?.startsWith('Prorata lintas tahun:'));
+          if (!isAutoManaged) return prev;
+          if (target.amount === expectedAmount && target.notes === expectedNotes) {
+            return prev;
+          }
+          const next = [...prev];
+          next[idx] = {
+            ...target,
+            amount: expectedAmount,
+            enabled: true,
+            notes: expectedNotes,
+          };
+          return next;
+        });
+      }
+    }
+
+    if (prevSync.year === effectiveUmkYear && prevSync.isCrossYear === isCrossYear) {
+      return;
+    }
+    const prevYear = prevSync.year;
+    prevRuleSyncRef.current = { year: effectiveUmkYear, isCrossYear };
+
+    const nextJpCap = getBpjsJpMaxWageForYear(effectiveUmkYear);
 
     if (!selectedWorkUmkId) {
-      if (selectedYear !== prevYear) {
+      if (effectiveUmkYear !== prevYear) {
         showToast(
-          `Aturan BPJS (plafon JP ${formatIDR(nextJpCap)}) & PPh 21 tahun ${selectedYear} aktif.`
+          `Aturan BPJS (plafon JP ${formatIDR(nextJpCap)}) & PPh 21 tahun ${effectiveUmkYear} aktif.`
         );
       }
       return;
@@ -1704,10 +1793,24 @@ export default function App() {
     const prevUmk = getUmkDatasetForYear(prevYear).find(
       (u) => u.id === selectedWorkUmkId
     );
-    const nextUmk = getUmkDatasetForYear(selectedYear).find(
+    const nextUmk = getUmkDatasetForYear(effectiveUmkYear).find(
       (u) => u.id === selectedWorkUmkId
     );
     if (!nextUmk) return;
+
+    const shouldApplyCrossYearSplit =
+      Boolean(crossYearUmkSplit?.umkPrevYear && crossYearUmkSplit?.umkNewYear) &&
+      effectiveUmkYear >= (crossYearUmkSplit?.newYear ?? effectiveUmkYear);
+
+    const targetAmount =
+      shouldApplyCrossYearSplit && crossYearUmkSplit
+        ? crossYearUmkSplit.blendedTotalAmount
+        : nextUmk.amount;
+
+    const targetNotes =
+      shouldApplyCrossYearSplit && crossYearUmkSplit
+        ? `Prorata lintas tahun: ${crossYearUmkSplit.prevYearRangeLabel} (${crossYearUmkSplit.prevYearDays} hr UMK ${crossYearUmkSplit.prevYear}) + ${crossYearUmkSplit.newYearRangeLabel} (${crossYearUmkSplit.newYearDays} hr UMK ${crossYearUmkSplit.newYear})`
+        : `Diisi otomatis sesuai UMK ${nextUmk.region} (${effectiveUmkYear})`;
 
     let didAutoUpdateBase = false;
     setItems((prev) => {
@@ -1716,10 +1819,21 @@ export default function App() {
       );
       if (idx < 0) return prev;
       const target = prev[idx];
+      const knownSplitAmount = crossYearUmkSplit?.blendedTotalAmount;
+      const prevYearSplit = getCrossYearUmkSplitBreakdown(
+        selectedWorkUmkId,
+        effectiveUmkYear,
+        0,
+        appSettings.payrollCutoffDay
+      )?.blendedTotalAmount;
+
       const matchesPrevOrKnownUmk =
         target.amount === 0 ||
         (prevUmk && target.amount === prevUmk.amount) ||
+        (knownSplitAmount && target.amount === knownSplitAmount) ||
+        (prevYearSplit && target.amount === prevYearSplit) ||
         Boolean(target.notes?.startsWith('Diisi otomatis sesuai UMK')) ||
+        Boolean(target.notes?.startsWith('Prorata lintas tahun:')) ||
         [2026, 2027, 2028, 2029, 2030].some(
           (yr) =>
             getUmkDatasetForYear(yr).find((u) => u.id === selectedWorkUmkId)
@@ -1727,27 +1841,40 @@ export default function App() {
         );
 
       if (!matchesPrevOrKnownUmk) return prev;
-      didAutoUpdateBase = target.amount !== nextUmk.amount;
+      didAutoUpdateBase = target.amount !== targetAmount;
       const next = [...prev];
       next[idx] = {
         ...target,
-        amount: nextUmk.amount,
+        amount: targetAmount,
         enabled: true,
-        notes: `Diisi otomatis sesuai UMK ${nextUmk.region} (${selectedYear})`,
+        notes: targetNotes,
       };
       return next;
     });
 
     if (didAutoUpdateBase) {
+      if (shouldApplyCrossYearSplit && crossYearUmkSplit) {
+        showToast(
+          `Periode lintas tahun: ${crossYearUmkSplit.prevYearRangeLabel} (UMK ${crossYearUmkSplit.prevYear}) + ${crossYearUmkSplit.newYearRangeLabel} (UMK ${crossYearUmkSplit.newYear}) → ${formatIDR(targetAmount)}.`
+        );
+      } else {
+        showToast(
+          `Aturan tahun ${effectiveUmkYear}: UMK ${nextUmk.region} (${formatIDR(targetAmount)}), tunjangan BPJS, potongan BPJS & pajak diperbarui otomatis.`
+        );
+      }
+    } else if (effectiveUmkYear !== prevYear) {
       showToast(
-        `Aturan tahun ${selectedYear}: UMK ${nextUmk.region} (${formatIDR(nextUmk.amount)}), tunjangan BPJS, potongan BPJS & pajak diperbarui otomatis.`
-      );
-    } else {
-      showToast(
-        `Aturan BPJS (plafon JP ${formatIDR(nextJpCap)}) & pajak tahun ${selectedYear} aktif.`
+        `Aturan BPJS (plafon JP ${formatIDR(nextJpCap)}) & pajak tahun ${effectiveUmkYear} aktif.`
       );
     }
-  }, [selectedYear, selectedWorkUmkId, editingSnapshotSession, showToast]);
+  }, [
+    effectiveUmkYear,
+    crossYearUmkSplit,
+    selectedWorkUmkId,
+    appSettings.payrollCutoffDay,
+    editingSnapshotSession,
+    showToast,
+  ]);
 
   const handleNavigateTab = (tab: AppTab, targetElementId?: string) => {
     const prevIdx = getPrimarySlideIndex(activeTab);
@@ -2011,15 +2138,43 @@ export default function App() {
     };
   }, [items, absenceConfigInfo]);
 
+  const crossYearOvertimeBaseByYear = useMemo(() => {
+    if (
+      !crossYearUmkSplit?.umkPrevYear ||
+      !crossYearUmkSplit?.umkNewYear
+    ) {
+      return undefined;
+    }
+    const { umkPrevYear, umkNewYear, blendedTotalAmount, prevYear, newYear } =
+      crossYearUmkSplit;
+    const isUmkSynced =
+      baseSalary === umkPrevYear.amount ||
+      baseSalary === umkNewYear.amount ||
+      baseSalary === blendedTotalAmount;
+    if (!isUmkSynced) return undefined;
+    return {
+      [prevYear]: umkPrevYear.amount,
+      [newYear]: umkNewYear.amount,
+    };
+  }, [crossYearUmkSplit, baseSalary]);
+
   const overtimeResult = useMemo(() => {
     return calculateOvertimeBreakdown(
       baseSalary,
       fixedAllowances,
       overtimeConfig,
       holidayDateSet,
-      appSettings.overtimeDivisor
+      appSettings.overtimeDivisor,
+      crossYearOvertimeBaseByYear
     );
-  }, [baseSalary, fixedAllowances, overtimeConfig, holidayDateSet, appSettings.overtimeDivisor]);
+  }, [
+    baseSalary,
+    fixedAllowances,
+    overtimeConfig,
+    holidayDateSet,
+    appSettings.overtimeDivisor,
+    crossYearOvertimeBaseByYear,
+  ]);
 
   const resolvedItems = useMemo(() => {
     const hasAutoRow = items.some((item) => item.isAutoOvertime);
@@ -2038,7 +2193,7 @@ export default function App() {
           amount: calculateCompanyBenefitAmount(
             item.autoRule,
             baseSalary,
-            selectedYear
+            effectiveUmkYear
           ),
         };
       }
@@ -2079,7 +2234,7 @@ export default function App() {
           amount: calculateCompanyBenefitAmount(
             spec.autoRule,
             baseSalary,
-            selectedYear
+            effectiveUmkYear
           ),
           enabled: Boolean(appSettings.includeCompanyBpjsInOut),
           autoRule: spec.autoRule,
@@ -2094,7 +2249,7 @@ export default function App() {
     overtimeResult.totalPay,
     overtimeConfig.enabled,
     baseSalary,
-    selectedYear,
+    effectiveUmkYear,
     proratedItemsMap,
     appSettings.overtimeDivisor,
     appSettings.includeCompanyBpjsInOut,
@@ -2117,8 +2272,8 @@ export default function App() {
   );
 
   const resolvedDeductions = useMemo(() => {
-    const jpMaxForYear = getBpjsJpMaxWageForYear(selectedYear);
-    const kesMaxForYear = getBpjsKesMaxWageForYear(selectedYear);
+    const jpMaxForYear = getBpjsJpMaxWageForYear(effectiveUmkYear);
+    const kesMaxForYear = getBpjsKesMaxWageForYear(effectiveUmkYear);
 
     const mapped = deductions.map((ded) => {
       if (ded.id === 'ded-bpjs-jp' || ded.id === 'ded-co-bpjs-jp') {
@@ -2127,8 +2282,8 @@ export default function App() {
           maxWageCap: jpMaxForYear,
           notes:
             ded.id === 'ded-bpjs-jp'
-              ? `Iuran Jaminan Pensiun 1% (plafon upah maks. ${formatIDR(jpMaxForYear)} · aturan ${selectedYear})`
-              : `Penyeimbang Jaminan Pensiun porsi perusahaan 2% (plafon maks. ${formatIDR(jpMaxForYear)} · aturan ${selectedYear})`,
+              ? `Iuran Jaminan Pensiun 1% (plafon upah maks. ${formatIDR(jpMaxForYear)} · aturan ${effectiveUmkYear})`
+              : `Penyeimbang Jaminan Pensiun porsi perusahaan 2% (plafon maks. ${formatIDR(jpMaxForYear)} · aturan ${effectiveUmkYear})`,
         };
       }
       if (ded.id === 'ded-bpjs-kes' || ded.id === 'ded-co-bpjs-kes') {
@@ -2181,7 +2336,7 @@ export default function App() {
     return mapped;
   }, [
     deductions,
-    selectedYear,
+    effectiveUmkYear,
     cutoffPeriodInfo,
     baseSalary,
     fullTransportAllowances,
@@ -2225,7 +2380,7 @@ export default function App() {
       .reduce(
         (sum, ded) =>
           sum +
-          calculateDeductionAmount(ded, baseSalary, fixedBase, 0, selectedYear),
+          calculateDeductionAmount(ded, baseSalary, fixedBase, 0, effectiveUmkYear),
         0
       );
 
@@ -2241,7 +2396,7 @@ export default function App() {
           baseSalary,
           fixedBase,
           taxableBruto,
-          selectedYear
+          effectiveUmkYear
         ),
       0
     );
@@ -2262,7 +2417,7 @@ export default function App() {
       overtimeSharePct,
       activeCount,
     };
-  }, [resolvedItems, resolvedDeductions, baseSalary, selectedYear]);
+  }, [resolvedItems, resolvedDeductions, baseSalary, effectiveUmkYear]);
 
   const activeAppSource: NormalizedAppSource = useMemo(
     () => ({
@@ -2286,7 +2441,7 @@ export default function App() {
         .reduce((s, i) => s + i.amount, 0),
       overtimePayTotal: financials.overtimePay,
       overtimeRows: overtimeResult.rows.map(
-        ({ row, dayName, duration, conversion }, idx): AppOvertimeLineDetail => {
+        ({ row, dayName, duration, conversion, rowHourlyRate, rowPay }, idx): AppOvertimeLineDetail => {
           const preset = row.type ? OVERTIME_SHIFT_PRESETS[row.type] : null;
           return {
             id: row.id,
@@ -2299,9 +2454,12 @@ export default function App() {
               row.startTime && row.endTime ? `${row.startTime} – ${row.endTime}` : '-',
             durationHours: duration,
             conversionHours: conversion,
-            amount: overtimeConfig.enabled
-              ? Math.round(conversion * overtimeResult.hourlyRate)
-              : 0,
+            amount:
+              typeof rowPay === 'number'
+                ? rowPay
+                : overtimeConfig.enabled
+                ? Math.round(conversion * (rowHourlyRate ?? overtimeResult.hourlyRate))
+                : 0,
           };
         }
       ),
@@ -2376,9 +2534,25 @@ export default function App() {
   const handleSelectWorkLocation = (umkId: string) => {
     setSelectedWorkUmkId(umkId);
     if (!umkId) return;
-    const dataset = getUmkDatasetForYear(selectedYear);
+    const dataset = getUmkDatasetForYear(effectiveUmkYear);
     const matched = dataset.find((entry) => entry.id === umkId);
     if (matched) {
+      const splitInfo = getCrossYearUmkSplitBreakdown(
+        umkId,
+        selectedYear,
+        selectedMonth,
+        appSettings.payrollCutoffDay
+      );
+      const useSplit =
+        Boolean(splitInfo?.umkPrevYear && splitInfo?.umkNewYear) &&
+        effectiveUmkYear >= (splitInfo?.newYear ?? effectiveUmkYear);
+      const nextAmount =
+        useSplit && splitInfo ? splitInfo.blendedTotalAmount : matched.amount;
+      const nextNotes =
+        useSplit && splitInfo
+          ? `Prorata lintas tahun: ${splitInfo.prevYearRangeLabel} (${splitInfo.prevYearDays} hr UMK ${splitInfo.prevYear}) + ${splitInfo.newYearRangeLabel} (${splitInfo.newYearDays} hr UMK ${splitInfo.newYear})`
+          : `Diisi otomatis sesuai UMK ${matched.region} (${effectiveUmkYear})`;
+
       setItems((prev) => {
         const hasBase = prev.some(
           (item) => item.id === 'inc-gaji-pokok' || item.category === 'gaji'
@@ -2391,7 +2565,7 @@ export default function App() {
               (item.id === 'inc-gaji-pokok' || item.category === 'gaji')
             ) {
               updated = true;
-              return { ...item, amount: matched.amount, enabled: true };
+              return { ...item, amount: nextAmount, enabled: true, notes: nextNotes };
             }
             return item;
           });
@@ -2401,15 +2575,17 @@ export default function App() {
             id: 'inc-gaji-pokok',
             name: 'Gaji Pokok',
             category: 'gaji',
-            amount: matched.amount,
+            amount: nextAmount,
             enabled: true,
-            notes: `Diisi otomatis sesuai UMK ${matched.region} (${selectedYear})`,
+            notes: nextNotes,
           },
           ...prev,
         ];
       });
       showToast(
-        `Lokasi kerja ${matched.region} · Gaji Pokok otomatis ${formatIDR(matched.amount)}`
+        useSplit && splitInfo
+          ? `Lokasi kerja ${matched.region} · Prorata ${splitInfo.prevYear}/${splitInfo.newYear} otomatis ${formatIDR(nextAmount)}`
+          : `Lokasi kerja ${matched.region} · Gaji Pokok otomatis UMK ${effectiveUmkYear} (${formatIDR(nextAmount)})`
       );
     }
   };
@@ -2623,7 +2799,7 @@ export default function App() {
               amount: calculateCompanyBenefitAmount(
                 spec.autoRule,
                 baseSalary,
-                selectedYear
+                effectiveUmkYear
               ),
               enabled: Boolean(appSettings.includeCompanyBpjsInOut),
               autoRule: spec.autoRule,
@@ -2680,17 +2856,40 @@ export default function App() {
   };
 
   const handleUpdateIncomeAmount = (id: string, amount: number) => {
+    const matchedUmk = selectedWorkUmkId
+      ? getUmkDatasetForYear(effectiveUmkYear).find(
+          (u) => u.id === selectedWorkUmkId
+        ) ?? null
+      : null;
+
     setItems((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              amount,
-              fullMonthlyAmount: amount,
-              ...(item.prorateByAttendance ? { prorateByAttendance: false } : {}),
-            }
-          : item
-      )
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        let nextNotes = item.notes;
+        if (item.category === 'gaji') {
+          if (matchedUmk && amount === matchedUmk.amount) {
+            nextNotes = `Diisi otomatis sesuai UMK ${matchedUmk.region} (${effectiveUmkYear})`;
+          } else if (
+            crossYearUmkSplit?.umkPrevYear &&
+            crossYearUmkSplit?.umkNewYear &&
+            amount === crossYearUmkSplit.blendedTotalAmount
+          ) {
+            nextNotes = `Prorata lintas tahun: ${crossYearUmkSplit.prevYearRangeLabel} (${crossYearUmkSplit.prevYearDays} hr UMK ${crossYearUmkSplit.prevYear}) + ${crossYearUmkSplit.newYearRangeLabel} (${crossYearUmkSplit.newYearDays} hr UMK ${crossYearUmkSplit.newYear})`;
+          } else if (
+            item.notes?.startsWith('Diisi otomatis sesuai UMK') ||
+            item.notes?.startsWith('Prorata lintas tahun:')
+          ) {
+            nextNotes = 'Penyesuaian manual gaji pokok';
+          }
+        }
+        return {
+          ...item,
+          amount,
+          fullMonthlyAmount: amount,
+          notes: nextNotes,
+          ...(item.prorateByAttendance ? { prorateByAttendance: false } : {}),
+        };
+      })
     );
   };
 
@@ -4285,19 +4484,19 @@ export default function App() {
     (appSettings.pinLockEnabled || appSettings.pinLockHistory);
 
   return (
-    <div className="min-h-screen flex print:block bg-[#F5FAFF] text-slate-900">
+    <div className="min-h-screen flex print:block bg-[#F2F6FB] text-slate-900">
       {/* Desktop Internet Banking Left Sidebar (lg+) */}
       <aside
         aria-label="Sidebar Internet Banking"
-        className="relative overflow-hidden hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-white text-slate-900 border-r border-sky-200/80 shadow-[4px_0_24px_-8px_rgba(14,165,233,0.12)] no-print"
+        className="relative overflow-hidden hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen bg-white text-slate-900 shadow-[2px_0_18px_-4px_rgba(15,23,42,0.06)] no-print"
       >
         <BlueCardBackdrop variant="sidebar" tone="light" />
 
-        <div className="relative px-3 pt-3.5 pb-2.5 border-b border-sky-100/80 shrink-0">
+        <div className="relative px-3 pt-3.5 pb-2 shrink-0">
           <button
             type="button"
             onClick={() => handleNavigateTab('ringkasan')}
-            className="w-full px-3.5 py-2 rounded-xl bg-white border border-sky-200/85 shadow-[0_4px_14px_-4px_rgba(2,132,199,0.14)] hover:border-sky-300/90 transition-colors flex items-center text-left focus:outline-none whitespace-nowrap cursor-pointer"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-sky-50/65 hover:bg-sky-50 transition-colors flex items-center text-left focus:outline-none whitespace-nowrap cursor-pointer"
           >
             <BrandLogo size="sm" />
           </button>
@@ -4382,7 +4581,7 @@ export default function App() {
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Minimalist Top Bar */}
-        <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white border-sky-100 border-b no-print">
+        <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] no-print">
           <div className="max-w-[1180px] mx-auto h-14 md:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 lg:gap-6">
             {/* Zone 1: Brand Logo on < lg, concise workspace header on lg+ */}
             <button
@@ -4398,7 +4597,7 @@ export default function App() {
                 {activeNav.label}
               </span>
               <span className="text-slate-300 select-none">·</span>
-              <span className="text-xs font-medium text-sky-700 bg-sky-50 border border-sky-200/80 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
+              <span className="text-xs font-medium text-sky-700 bg-sky-50/90 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
                 {periodLabel}
               </span>
             </div>
@@ -4460,7 +4659,7 @@ export default function App() {
                   <div
                     role="menu"
                     aria-label="Menu Fitur Lainnya"
-                    className="absolute right-0 top-[calc(100%+6px)] w-72 bg-white border-sky-200/80 shadow-xl border rounded-2xl p-1.5 z-50"
+                    className="absolute right-0 top-[calc(100%+6px)] w-72 bg-white shadow-[0_12px_32px_-8px_rgba(15,23,42,0.16)] rounded-2xl p-1.5 z-50"
                   >
                     <p className="px-3 py-1.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-slate-700">
                       Fitur Lainnya
@@ -4505,14 +4704,14 @@ export default function App() {
             </nav>
 
             {/* Zone 3: Quick Actions (Lock, Notification History, Install PWA, Settings, Mobile Drawer) */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               {canQuickLock && (
                 <button
                   type="button"
                   onClick={handleQuickLock}
                   aria-label="Kunci aplikasi dengan PIN"
                   title="Kunci PIN sekarang"
-                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-900 bg-white hover:bg-sky-50 border border-sky-200/80 rounded-xl transition-colors"
+                  className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-900 bg-slate-100/75 hover:bg-sky-50 rounded-xl transition-colors"
                 >
                   <Lock className="w-4 h-4" />
                 </button>
@@ -4535,8 +4734,8 @@ export default function App() {
                     title="Riwayat Notifikasi"
                     className={`relative min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl transition-colors cursor-pointer ${
                       isNotifHistoryOpen
-                        ? 'bg-sky-100/90 text-sky-700 border border-sky-300/80 shadow-xs'
-                        : 'text-sky-900 bg-white hover:bg-sky-50 border border-sky-200/80'
+                        ? 'bg-sky-100 text-sky-700'
+                        : 'text-sky-900 bg-slate-100/75 hover:bg-sky-50'
                     }`}
                   >
                     <Bell className="w-4 h-4" />
@@ -4562,8 +4761,8 @@ export default function App() {
                 title="Pengaturan"
                 className={`lg:hidden min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-xl transition-colors ${
                   activeTab === 'app_settings'
-                    ? 'bg-sky-100/90 text-sky-700 border border-sky-300/80 shadow-xs'
-                    : 'text-sky-900 bg-white hover:bg-sky-50 border border-sky-200/80'
+                    ? 'bg-sky-100 text-sky-700'
+                    : 'text-sky-900 bg-slate-100/75 hover:bg-sky-50'
                 }`}
               >
                 <Settings className="w-5 h-5" />
@@ -4574,7 +4773,7 @@ export default function App() {
                 onClick={() => setIsMobileMenuOpen((prev) => !prev)}
                 aria-label="Buka menu navigasi"
                 aria-expanded={isMobileMenuOpen}
-                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-900 bg-white hover:bg-sky-50 border border-sky-200/80 rounded-xl transition-colors md:hidden"
+                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-sky-900 bg-slate-100/75 hover:bg-sky-50 rounded-xl transition-colors md:hidden"
               >
                 <Menu className="w-5 h-5" />
               </button>
@@ -4598,19 +4797,19 @@ export default function App() {
             />
 
             {/* White Side Panel with Pattern stretching top-to-bottom */}
-            <aside className="fixed inset-y-0 right-0 w-72 max-w-[82vw] overflow-hidden bg-white border-sky-200/80 shadow-2xl text-slate-900 border-l flex flex-col animate-slide-in-right overscroll-contain">
+            <aside className="fixed inset-y-0 right-0 w-72 max-w-[82vw] overflow-hidden bg-white shadow-2xl text-slate-900 flex flex-col animate-slide-in-right overscroll-contain">
               <BlueCardBackdrop variant="sidebar" tone="light" />
 
               {/* Drawer Header */}
-              <div className="relative px-3 pt-3.5 pb-2.5 border-b border-sky-100/80 flex items-center justify-between gap-2 shrink-0 touch-none select-none">
-                <div className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-sky-200/85 shadow-[0_4px_14px_-4px_rgba(2,132,199,0.14)] flex items-center">
+              <div className="relative px-3 pt-3.5 pb-2 flex items-center justify-between gap-2 shrink-0 touch-none select-none">
+                <div className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-sky-50/65 flex items-center">
                   <BrandLogo size="sm" />
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   aria-label="Tutup menu navigasi"
-                  className="p-2.5 bg-white border border-sky-200/85 shadow-xs text-slate-500 hover:text-slate-900 hover:bg-sky-50 rounded-xl transition-colors shrink-0"
+                  className="p-2.5 bg-slate-100/80 text-slate-500 hover:text-slate-900 hover:bg-sky-50 rounded-xl transition-colors shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -4703,14 +4902,14 @@ export default function App() {
         >
 
           {/* Active Menu Title Header (Compact & Simpel) */}
-          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-sky-200/50">
+          <div className="flex items-center justify-between gap-2 pb-1">
             <div className="flex items-center gap-2 min-w-0">
               <ActiveNavIcon className="w-4 h-4 text-sky-600 shrink-0" />
               <h1 className="font-display text-sm sm:text-base font-bold text-slate-900 leading-tight">
                 {activeNav.label}
               </h1>
             </div>
-            <span className="lg:hidden text-[11px] font-medium text-sky-700 bg-sky-50 border border-sky-200/70 rounded-md px-2 py-0.5 whitespace-nowrap shrink-0">
+            <span className="lg:hidden text-[11px] font-semibold text-sky-700 bg-sky-100/75 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
               {periodLabel}
             </span>
           </div>
@@ -4719,7 +4918,7 @@ export default function App() {
           {isDemoMode && (
             <section
               aria-label="Mode Data Uji Coba"
-              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 bg-sky-50/90 border border-sky-200 rounded-2xl no-print"
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3.5 bg-sky-50/95 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] no-print"
             >
               <div className="min-w-0">
                 <p className="text-xs font-bold text-sky-950">
@@ -4732,7 +4931,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleClearDemoSample}
-                className="self-start sm:self-center px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                className="self-start sm:self-center px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white hover:bg-rose-50 rounded-xl transition-colors whitespace-nowrap shrink-0 shadow-xs"
               >
                 Hapus Data Uji Coba
               </button>
@@ -4747,10 +4946,10 @@ export default function App() {
             backupReminderStatus.shouldRemind && (
               <section
                 aria-label="Pengingat Backup Data Berkala"
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 bg-amber-50/90 border border-amber-200/90 rounded-2xl no-print"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 bg-amber-50/95 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] no-print"
               >
                 <div className="flex items-start gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-amber-100 border border-amber-200/80 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
                     <Bell className="w-4 h-4" />
                   </span>
                   <div className="min-w-0">
@@ -4781,7 +4980,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleSnoozeBackupReminder}
-                    className="px-3 py-2 text-xs font-semibold text-amber-900 bg-white hover:bg-amber-100/70 border border-amber-200 rounded-xl transition-colors whitespace-nowrap"
+                    className="px-3 py-2 text-xs font-semibold text-amber-900 bg-white/90 hover:bg-white rounded-xl transition-colors whitespace-nowrap"
                   >
                     Ingatkan Nanti
                   </button>
@@ -4806,7 +5005,7 @@ export default function App() {
             linkedBackupFile?.needsReconnect && (
               <section
                 aria-label="Aktifkan Ulang Sinkronisasi File Auto-Backup"
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 bg-sky-50/90 border border-sky-200 rounded-2xl no-print"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3.5 bg-sky-50/95 rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] no-print"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-sky-950">
@@ -4831,7 +5030,7 @@ export default function App() {
           {feedbackMessage && (
             <div
               role="status"
-              className="animate-toast-in flex items-center gap-2 px-4 py-2.5 bg-white border-sky-200/80 shadow-xs border text-sky-900 text-xs font-medium rounded-xl no-print"
+              className="animate-toast-in flex items-center gap-2 px-4 py-2.5 bg-white shadow-[0_2px_10px_-2px_rgba(15,23,42,0.08)] text-sky-900 text-xs font-medium rounded-xl no-print"
             >
               <Check className="w-4 h-4 text-sky-600 shrink-0" />
               <span>{feedbackMessage}</span>
@@ -4842,7 +5041,7 @@ export default function App() {
           {editingSnapshotSession && (
             <section
               aria-label="Mode Edit Rekap Bulanan"
-              className="bg-white border-sky-200/80 shadow-xs border rounded-2xl p-3.5 sm:p-4 space-y-3 no-print"
+              className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl p-3.5 sm:p-4 space-y-3 no-print"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5 min-w-0">
@@ -4863,7 +5062,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleCancelEditSnapshot}
-                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors whitespace-nowrap"
+                    className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100/80 hover:bg-slate-200/70 rounded-xl transition-colors whitespace-nowrap"
                   >
                     Batal
                   </button>
@@ -4878,17 +5077,17 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-sky-200/80">
+              <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-100">
                 <span className="text-[11px] font-medium text-sky-900/75 mr-1">
                   Bagian yang diedit:
                 </span>
                 <button
                   type="button"
                   onClick={() => handleNavigateTab('pemasukan', 'kelola-sec-pemasukan')}
-                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg border transition-colors ${
+                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg transition-colors ${
                     isEditorView && activeKelolaSection === 'pemasukan'
-                      ? 'bg-sky-600 text-white border-sky-600'
-                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-sky-50/80 text-sky-900 hover:bg-sky-100/80'
                   }`}
                 >
                   Gaji &amp; Pemasukan
@@ -4896,10 +5095,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleNavigateTab('potongan', 'kelola-sec-potongan')}
-                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg border transition-colors ${
+                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg transition-colors ${
                     isEditorView && activeKelolaSection === 'potongan'
-                      ? 'bg-sky-600 text-white border-sky-600'
-                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-sky-50/80 text-sky-900 hover:bg-sky-100/80'
                   }`}
                 >
                   Potongan &amp; Absen
@@ -4907,10 +5106,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleNavigateTab('lembur')}
-                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg border transition-colors ${
+                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg transition-colors ${
                     activeTab === 'lembur'
-                      ? 'bg-sky-600 text-white border-sky-600'
-                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-sky-50/80 text-sky-900 hover:bg-sky-100/80'
                   }`}
                 >
                   Data Lemburan
@@ -4918,10 +5117,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleNavigateTab('ringkasan')}
-                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg border transition-colors ${
+                  className={`px-2.5 py-1 text-[11.5px] font-semibold rounded-lg transition-colors ${
                     activeTab === 'ringkasan'
-                      ? 'bg-sky-600 text-white border-sky-600'
-                      : 'bg-white text-sky-900 border-sky-200 hover:bg-sky-100/70'
+                      ? 'bg-sky-600 text-white'
+                      : 'bg-sky-50/80 text-sky-900 hover:bg-sky-100/80'
                   }`}
                 >
                   Ringkasan
@@ -4983,6 +5182,8 @@ export default function App() {
                 taxableBruto={financials.taxableBruto}
                 totalDeductions={financials.totalDeductions}
                 totalNetto={financials.totalNetto}
+                ruleYear={effectiveUmkYear}
+                crossYearBaseSalaryByYear={crossYearOvertimeBaseByYear}
                 holidayDates={holidayDateSet}
                 showTodayShiftBanner={appSettings.showTodayShiftBanner}
                 hourlyDivisor={appSettings.overtimeDivisor}
@@ -5023,20 +5224,20 @@ export default function App() {
             </section>
 
             {/* Navigasi Cepat & Ringkasan (Bruto · Potongan · Netto) — Posisi Tetap, Tidak Mengambang */}
-            <div className="bg-white border-sky-200/80 shadow-xs border rounded-2xl overflow-hidden">
+            <div className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl p-2 space-y-2">
               {/* Baris 1: Navigasi Lompat Cepat */}
               <div
                 role="navigation"
                 aria-label="Navigasi Bagian Kelola Data"
-                className="p-1.5 bg-sky-50/45 border-b border-sky-100/80 grid grid-cols-3 gap-1"
+                className="p-1 bg-slate-100/75 rounded-xl grid grid-cols-3 gap-1"
               >
                 <button
                   type="button"
                   onClick={() => jumpToKelolaSection('pemasukan')}
-                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-xl transition-colors text-center whitespace-nowrap ${
+                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors text-center whitespace-nowrap ${
                     activeKelolaSection === 'pemasukan'
                       ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-white hover:text-sky-800'
+                      : 'text-slate-600 hover:bg-white/80 hover:text-sky-800'
                   }`}
                 >
                   Pemasukan
@@ -5044,10 +5245,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => jumpToKelolaSection('potongan')}
-                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-xl transition-colors text-center whitespace-nowrap ${
+                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors text-center whitespace-nowrap ${
                     activeKelolaSection === 'potongan'
                       ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-white hover:text-sky-800'
+                      : 'text-slate-600 hover:bg-white/80 hover:text-sky-800'
                   }`}
                 >
                   Potongan &amp; Absen
@@ -5055,10 +5256,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => jumpToKelolaSection('thp')}
-                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-xl transition-colors text-center whitespace-nowrap ${
+                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors text-center whitespace-nowrap ${
                     activeKelolaSection === 'thp'
                       ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-white hover:text-sky-800'
+                      : 'text-slate-600 hover:bg-white/80 hover:text-sky-800'
                   }`}
                 >
                   Take-Home Pay
@@ -5066,11 +5267,11 @@ export default function App() {
               </div>
 
               {/* Baris 2: Ringkasan Live Bruto · Potongan · Netto */}
-              <div className="grid grid-cols-3 divide-x divide-sky-100 text-center">
+              <div className="grid grid-cols-3 gap-1.5 text-center">
                 <button
                   type="button"
                   onClick={() => jumpToKelolaSection('pemasukan')}
-                  className="px-2 py-2.5 hover:bg-sky-50/45 transition-colors min-w-0"
+                  className="px-2 py-2.5 rounded-xl bg-slate-50/75 hover:bg-sky-50/80 transition-colors min-w-0"
                 >
                   <span className="block text-[10.5px] font-medium text-slate-500">
                     Bruto
@@ -5083,7 +5284,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => jumpToKelolaSection('potongan')}
-                  className="px-2 py-2.5 hover:bg-sky-50/45 transition-colors min-w-0"
+                  className="px-2 py-2.5 rounded-xl bg-slate-50/75 hover:bg-sky-50/80 transition-colors min-w-0"
                 >
                   <span className="block text-[10.5px] font-medium text-slate-500">
                     Potongan
@@ -5098,7 +5299,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => jumpToKelolaSection('thp')}
-                  className="px-2 py-2.5 bg-sky-50/35 hover:bg-sky-100/50 transition-colors min-w-0"
+                  className="px-2 py-2.5 rounded-xl bg-sky-50/85 hover:bg-sky-100/80 transition-colors min-w-0"
                 >
                   <span className="block text-[10.5px] font-semibold text-sky-800">
                     Netto
@@ -5118,7 +5319,7 @@ export default function App() {
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
+                  <span className="w-8 h-8 rounded-xl bg-sky-100/90 flex items-center justify-center text-sky-700 shrink-0">
                     <Wallet className="w-4 h-4" />
                   </span>
                   <div className="min-w-0 flex-1">
@@ -5147,7 +5348,9 @@ export default function App() {
               <IncomeLedgerTable
                 items={nonOvertimeItems}
                 totalBruto={financials.totalBruto}
-                selectedYear={selectedYear}
+                selectedYear={effectiveUmkYear}
+                liveCalendarYear={today.getFullYear()}
+                crossYearUmkSplit={crossYearUmkSplit}
                 selectedWorkUmkId={selectedWorkUmkId}
                 defaultWorkDaysDivisor={cutoffPeriodInfo.recommendedWorkDays}
                 absenceDays={absenceConfigInfo.days}
@@ -5170,10 +5373,10 @@ export default function App() {
             <section
               id="kelola-sec-potongan"
               aria-labelledby="kelola-sec-potongan-title"
-              className="scroll-mt-20 pt-6 border-t-2 border-sky-200/80 space-y-4"
+              className="scroll-mt-20 pt-3 space-y-4"
             >
               <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
+                <span className="w-8 h-8 rounded-xl bg-sky-100/90 flex items-center justify-center text-sky-700 shrink-0">
                   <Receipt className="w-4 h-4" />
                 </span>
                 <div>
@@ -5193,7 +5396,7 @@ export default function App() {
                 <div className="lg:col-span-7">
                   <DeductionsPanel
                     deductions={resolvedDeductions}
-                    selectedYear={selectedYear}
+                    selectedYear={effectiveUmkYear}
                     baseSalary={baseSalary}
                     fixedBase={financials.fixedBase}
                     taxableBruto={financials.taxableBruto}
@@ -5219,7 +5422,7 @@ export default function App() {
 
                 <section
                   id="kelola-sec-thp"
-                  className="scroll-mt-20 lg:col-span-5 bg-white border-sky-200/80 shadow-xs border rounded-2xl p-5 sm:p-6 space-y-4"
+                  className="scroll-mt-20 lg:col-span-5 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl p-5 sm:p-6 space-y-4"
                 >
                   <div>
                     <h3 className="font-display text-base sm:text-[17px] font-bold tracking-tight text-slate-900">
@@ -5230,7 +5433,7 @@ export default function App() {
                     </p>
                   </div>
 
-                  <div className="divide-y divide-sky-100 text-xs sm:text-[13.5px]">
+                  <div className="divide-y divide-slate-100 text-xs sm:text-[13.5px]">
                     <div className="py-3 flex items-center justify-between gap-4">
                       <span className="text-slate-600">Total Pendapatan Bruto</span>
                       <span className="font-mono text-sm sm:text-base font-bold text-emerald-600 tabular-nums whitespace-nowrap shrink-0">
@@ -5259,7 +5462,7 @@ export default function App() {
             {/* Bagian Paling Bawah: Reset Data Inputan (Ringkas & Aman) */}
             <section
               aria-labelledby="kelola-sec-reset"
-              className="pt-5 border-t border-sky-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              className="pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/60 rounded-2xl px-4 py-3.5"
             >
               <p
                 id="kelola-sec-reset"
@@ -5270,7 +5473,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleResetInputData}
-                className="self-start sm:self-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-white hover:bg-rose-50 border border-rose-200/80 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                className="self-start sm:self-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/90 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset Data Inputan</span>
@@ -5371,6 +5574,7 @@ export default function App() {
                 ? cutoffPeriodInfo.rangeLabel
                 : undefined
             }
+            crossYearBaseSalaryByYear={crossYearOvertimeBaseByYear}
             isPeriodLocked={Boolean(editingSnapshotSession)}
             onRequestConfirm={setDeleteConfirm}
           />
@@ -5504,7 +5708,7 @@ export default function App() {
               );
               showToast(`Status PTKP diubah menjadi ${nextPtkp}`);
             }}
-            selectedYear={selectedYear}
+            selectedYear={effectiveUmkYear}
             selectedWorkUmkId={selectedWorkUmkId}
             onChangeWorkUmkId={handleSelectWorkLocation}
             baseSalary={baseSalary}
@@ -5602,7 +5806,7 @@ export default function App() {
           onTouchCancel={() => {
             dockTouchRef.current = null;
           }}
-          className="pointer-events-auto mx-auto max-w-[400px] bg-white border border-sky-200/80 shadow-lg rounded-full p-1.5 flex items-center justify-between gap-1 touch-pan-y select-none"
+          className="pointer-events-auto mx-auto max-w-[400px] bg-white/95 backdrop-blur-md shadow-[0_10px_30px_-6px_rgba(15,23,42,0.16)] rounded-full p-1.5 flex items-center justify-between gap-1 touch-pan-y select-none"
         >
           {bottomNavItems.map((item) => {
             const Icon = item.icon;
@@ -5703,7 +5907,7 @@ export default function App() {
 
       <AddIncomeModal
         isOpen={isAddModalOpen}
-        selectedYear={selectedYear}
+        selectedYear={effectiveUmkYear}
         selectedWorkUmkId={selectedWorkUmkId}
         baseSalary={baseSalary}
         onChangeWorkUmkId={handleSelectWorkLocation}
@@ -5737,7 +5941,7 @@ export default function App() {
       {!showSplashScreen && isSetupModalOpen && (
         <InitialSetupModal
           isOpen={isSetupModalOpen}
-          selectedYear={selectedYear}
+          selectedYear={effectiveUmkYear}
           initialProfile={payslipProfile}
           initialWorkUmkId={selectedWorkUmkId}
           initialBaseSalary={baseSalary}
@@ -5907,17 +6111,17 @@ export default function App() {
           className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md no-print animate-toast-in"
         >
           <div
-            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl border backdrop-blur-md text-xs font-medium ${
+            className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl backdrop-blur-md text-xs font-medium ${
               bottomBackupPopup.isError
-                ? 'bg-rose-50/95 border-rose-200 ring-1 ring-rose-500/15 text-rose-900 shadow-[0_12px_30px_-8px_rgba(225,29,72,0.22)]'
-                : 'bg-white/95 border-sky-200 ring-1 ring-sky-500/15 text-slate-800 shadow-[0_12px_30px_-8px_rgba(2,132,199,0.28)]'
+                ? 'bg-rose-50/95 text-rose-900 shadow-[0_12px_30px_-8px_rgba(225,29,72,0.22)]'
+                : 'bg-white/95 text-slate-800 shadow-[0_12px_30px_-8px_rgba(15,23,42,0.18)]'
             }`}
           >
             <span
-              className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${
+              className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
                 bottomBackupPopup.isError
-                  ? 'bg-white border-rose-200 text-rose-600'
-                  : 'bg-sky-50 border-sky-200/80 text-sky-600'
+                  ? 'bg-white text-rose-600'
+                  : 'bg-sky-50 text-sky-600'
               }`}
               aria-hidden="true"
             >

@@ -185,7 +185,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[760px] max-h-[88dvh] bg-white border border-sky-200/80 shadow-xl rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden overscroll-contain animate-sheet-up">
+      <div className="w-full max-w-[760px] max-h-[88dvh] bg-white shadow-xl rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden overscroll-contain animate-sheet-up">
         {/* Mobile Drag Handle */}
         <div
           aria-hidden="true"
@@ -193,10 +193,10 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
         />
 
         {/* Header Resi ala m-Banking */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white sm:bg-sky-50/40 border-b border-dashed border-sky-200 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-b border-dashed border-slate-200 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <span
-              className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200/80 flex items-center justify-center text-emerald-600 shrink-0"
+              className="w-9 h-9 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600 shrink-0"
               aria-hidden="true"
             >
               <CheckCircle2 className="w-5 h-5" />
@@ -235,7 +235,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
           {actionError && (
             <div
               role="alert"
-              className="px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700"
+              className="px-3.5 py-2.5 bg-rose-50/90 rounded-xl text-xs text-rose-700"
             >
               {actionError}
             </div>
@@ -251,7 +251,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-sky-50/40 border-t border-sky-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div>
             {!isUnsavedActive && onDelete && (
               <button
@@ -260,7 +260,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
                   onDelete(snapshot.id);
                   onClose();
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50/80 hover:bg-rose-100 border border-rose-200/80 rounded-lg transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50/80 hover:bg-rose-100 rounded-lg transition-colors"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Hapus Arsip</span>
@@ -275,7 +275,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
                   type="button"
                   onClick={handleShareImage}
                   disabled={isSharingImage}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-lg transition-colors disabled:opacity-60"
                 >
                   {isSharingImage ? (
                     <Image className="w-3.5 h-3.5 text-sky-600 animate-pulse" />
@@ -287,7 +287,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadCSV}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-700 bg-white/95 hover:bg-sky-50 rounded-lg transition-colors"
                 >
                   <Download className="w-3.5 h-3.5 text-sky-600" />
                   <span>Unduh CSV</span>
@@ -295,7 +295,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadPDF}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-sky-700 bg-white/95 hover:bg-sky-50 rounded-lg transition-colors"
                 >
                   <FileDown className="w-3.5 h-3.5 text-sky-600" />
                   <span>Slip PDF</span>
@@ -318,7 +318,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors"
+              className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900 bg-white/95 hover:bg-white rounded-lg transition-colors"
             >
               Tutup
             </button>

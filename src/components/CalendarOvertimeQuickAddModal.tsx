@@ -279,7 +279,7 @@ export const CalendarOvertimeQuickAddModal: React.FC<
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md max-h-[88dvh] bg-white border border-sky-200/80 shadow-xl rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden overscroll-contain animate-sheet-up"
+        className="w-full max-w-md max-h-[88dvh] bg-white shadow-xl rounded-t-3xl sm:rounded-2xl flex flex-col overflow-hidden overscroll-contain animate-sheet-up"
       >
         {/* Compact Header */}
         <div className="px-4 py-3.5 bg-sky-600 text-white flex items-center justify-between gap-3 shrink-0">
@@ -313,7 +313,7 @@ export const CalendarOvertimeQuickAddModal: React.FC<
         {/* Scrollable Compact Body */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-4 space-y-3">
           {/* 1-Line Schedule Status */}
-          <div className="px-3 py-2 rounded-xl bg-sky-50/70 border border-sky-200/70 flex items-center justify-between gap-2 text-xs">
+          <div className="px-3 py-2 rounded-xl bg-sky-50/80 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-start gap-1.5 min-w-0">
               <Clock className="w-3.5 h-3.5 text-sky-600 shrink-0 mt-0.5" />
               <div className="min-w-0">
@@ -349,14 +349,14 @@ export const CalendarOvertimeQuickAddModal: React.FC<
           </div>
 
           {existingRowsOnDate.length > 0 && (
-            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200/80 overflow-hidden">
-              <div className="px-3 py-2 border-b border-emerald-200/70 flex items-center justify-between gap-2">
+            <div className="rounded-xl bg-emerald-50/75 overflow-hidden">
+              <div className="px-3 py-2 border-b border-emerald-100 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-emerald-800">
                   Lembur Tercatat ({existingRowsOnDate.length})
                 </span>
               </div>
 
-              <div className="divide-y divide-emerald-200/60">
+              <div className="divide-y divide-emerald-100/80">
                 {existingRowsOnDate.map((existing) => {
                   const preset = existing.type
                     ? OVERTIME_SHIFT_PRESETS[existing.type]
@@ -423,10 +423,10 @@ export const CalendarOvertimeQuickAddModal: React.FC<
                 <button
                   type="button"
                   onClick={() => handleSelectType('overtime_holiday')}
-                  className={`w-full px-3 py-2.5 rounded-xl border text-left transition-all ${
+                  className={`w-full px-3 py-2.5 rounded-xl text-left transition-all ${
                     selectedType === 'overtime_holiday'
-                      ? 'bg-rose-50 border-rose-500 ring-2 ring-rose-500/15 text-rose-950'
-                      : 'bg-white border-sky-200 hover:bg-sky-50/50 text-slate-700'
+                      ? 'bg-rose-50 ring-2 ring-rose-500 text-rose-950'
+                      : 'bg-slate-50/85 hover:bg-sky-50/70 text-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -455,12 +455,12 @@ export const CalendarOvertimeQuickAddModal: React.FC<
                       key={lsType}
                       type="button"
                       onClick={() => handleSelectType(lsType)}
-                      className={`px-3 py-2.5 rounded-xl border text-left transition-all ${
+                      className={`px-3 py-2.5 rounded-xl text-left transition-all ${
                         isActive
                           ? lsType === 'longshift_day'
-                            ? 'bg-orange-50 border-orange-500 ring-2 ring-orange-500/15 text-orange-950'
-                            : 'bg-purple-50 border-purple-600 ring-2 ring-purple-600/15 text-purple-950'
-                          : 'bg-white border-sky-200 hover:bg-sky-50/50 text-slate-700'
+                            ? 'bg-orange-50 ring-2 ring-orange-500 text-orange-950'
+                            : 'bg-purple-50 ring-2 ring-purple-600 text-purple-950'
+                          : 'bg-slate-50/85 hover:bg-sky-50/70 text-slate-700'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -573,7 +573,7 @@ export const CalendarOvertimeQuickAddModal: React.FC<
           </div>
 
           {/* 1-Line Estimation Strip */}
-          <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200/80 text-xs flex flex-wrap items-center justify-between gap-2 tabular-nums">
+          <div className="px-3 py-2 rounded-xl bg-slate-50 text-xs flex flex-wrap items-center justify-between gap-2 tabular-nums">
             <span className="text-slate-600 leading-snug break-words">
               <strong className="font-mono text-slate-900">{preview.duration} jam</strong>
               {' · '}
@@ -589,12 +589,12 @@ export const CalendarOvertimeQuickAddModal: React.FC<
         </div>
 
         {/* Sticky Compact Footer */}
-        <div className="px-4 py-3 bg-sky-50/50 border-t border-sky-100 flex items-center justify-end gap-2 shrink-0">
+        <div className="px-4 py-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
           {existingRowsOnDate.length > 0 && onRequestDelete ? (
             <button
               type="button"
               onClick={onRequestDelete}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/80 hover:bg-rose-100 border border-rose-200/80 rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 bg-rose-50/80 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>Hapus</span>

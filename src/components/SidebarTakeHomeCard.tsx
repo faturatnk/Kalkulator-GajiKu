@@ -27,7 +27,7 @@ export const SidebarTakeHomeCard: React.FC<SidebarTakeHomeCardProps> = ({
         <div className="flex items-center gap-2.5 min-w-0">
           <span
             aria-hidden="true"
-            className="w-7 h-7 rounded-lg bg-white/18 border border-white/30 text-white flex items-center justify-center shadow-xs shrink-0"
+            className="w-7 h-7 rounded-lg bg-white/18 text-white flex items-center justify-center shrink-0"
           >
             <Wallet className="w-4 h-4" />
           </span>
@@ -46,7 +46,7 @@ export const SidebarTakeHomeCard: React.FC<SidebarTakeHomeCardProps> = ({
           onClick={onToggleHideAmounts}
           aria-label={isAmountsHidden ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
           title={isAmountsHidden ? 'Tampilkan nominal' : 'Sembunyikan nominal'}
-          className="w-7.5 h-7.5 inline-flex items-center justify-center text-white bg-white/16 hover:bg-white/26 border border-white/28 rounded-lg transition-colors shrink-0 cursor-pointer"
+          className="w-7.5 h-7.5 inline-flex items-center justify-center text-white bg-white/15 hover:bg-white/25 rounded-lg transition-colors shrink-0 cursor-pointer"
         >
           {isAmountsHidden ? (
             <EyeOff className="w-4 h-4" />

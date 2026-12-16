@@ -84,7 +84,7 @@ export const OnboardingFlowEmptyState: React.FC<OnboardingFlowEmptyStateProps> =
   return (
     <section
       aria-label="Panduan Alur Pengguna Baru"
-      className={`bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden ${
+      className={`bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden ${
         compact ? 'p-4 sm:p-5 space-y-4' : 'p-5 sm:p-6 space-y-5'
       }`}
     >
@@ -123,7 +123,7 @@ export const OnboardingFlowEmptyState: React.FC<OnboardingFlowEmptyStateProps> =
             <button
               type="button"
               onClick={onLoadDemoSample}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200/90 rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-sky-800 bg-sky-50/95 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap"
             >
               <FlaskConical className="w-3.5 h-3.5 text-sky-700 shrink-0" />
               <span>Muat Contoh Data Uji Coba</span>
@@ -134,7 +134,7 @@ export const OnboardingFlowEmptyState: React.FC<OnboardingFlowEmptyStateProps> =
             <button
               type="button"
               onClick={onClearDemoSample}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>Hapus Data Uji Coba</span>
@@ -151,17 +151,17 @@ export const OnboardingFlowEmptyState: React.FC<OnboardingFlowEmptyStateProps> =
             type="button"
             disabled={!onNavigateTab}
             onClick={() => onNavigateTab?.(step.tab, step.targetId)}
-            className={`group text-left p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
+            className={`group text-left p-3.5 rounded-xl transition-all flex items-start gap-3 ${
               step.done
-                ? 'bg-emerald-50/45 border-emerald-200/80 hover:bg-emerald-50/75'
-                : 'bg-sky-50/35 border-sky-200/70 hover:bg-sky-50/80 hover:border-sky-300'
+                ? 'bg-emerald-50/75 hover:bg-emerald-50'
+                : 'bg-slate-50/85 hover:bg-sky-50/90'
             } ${onNavigateTab ? 'cursor-pointer' : 'cursor-default'}`}
           >
             <span
               className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-mono font-bold shrink-0 mt-0.5 ${
                 step.done
                   ? 'bg-emerald-600 text-white'
-                  : 'bg-white text-sky-700 border border-sky-200'
+                  : 'bg-white text-sky-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)]'
               }`}
             >
               {step.done ? (

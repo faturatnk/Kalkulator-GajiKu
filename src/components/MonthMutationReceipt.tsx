@@ -206,7 +206,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
     <div className="space-y-4">
       {/* Resi Baris-per-Baris ala Mutasi Rekening m-Banking */}
       {hasItemizedData ? (
-        <div className="divide-y divide-sky-100/80 text-[13px] sm:text-[13.5px]">
+        <div className="divide-y divide-slate-100 text-[13px] sm:text-[13.5px]">
           {activeItems.map((item) => (
             <div
               key={item.id}
@@ -275,7 +275,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
           })}
         </div>
       ) : (
-        <div className="divide-y divide-sky-100/80 text-[13px] sm:text-[13.5px]">
+        <div className="divide-y divide-slate-100 text-[13px] sm:text-[13.5px]">
           {CATEGORY_ORDER.map((cat) => {
             const val = safeByCategory[cat] ?? 0;
             if (val === 0 && cat === 'tunjangan_perusahaan') return null;
@@ -305,7 +305,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
       )}
 
       {/* Total Take-Home Pay (Netto) ala E-Receipt m-Banking */}
-      <div className="pt-3.5 border-t border-dashed border-sky-200 space-y-2.5">
+      <div className="pt-3.5 border-t border-dashed border-slate-200 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-slate-500 px-1">
           <span>Bruto: {formatIDR(snapshot.bruto)}</span>
           <span className="text-rose-600">
@@ -315,7 +315,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
               : formatIDR(0)}
           </span>
         </div>
-        <div className="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-sky-50/85 border border-sky-200/75">
+        <div className="flex items-center justify-between gap-4 px-3.5 py-2.5 rounded-xl bg-sky-50/85">
           <span className="font-display text-sm sm:text-[15px] font-bold text-slate-900">
             Total Diterima (Netto)
           </span>
@@ -329,7 +329,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
       {actionError && (
         <div
           role="alert"
-          className="px-3.5 py-2.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700"
+          className="px-3.5 py-2.5 bg-rose-50 rounded-xl text-xs text-rose-700"
         >
           {actionError}
         </div>
@@ -361,7 +361,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                       type="button"
                       onClick={handleShareImage}
                       disabled={isSharingImage}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap disabled:opacity-60"
                     >
                       {isSharingImage ? (
                         <Image className="w-3.5 h-3.5 text-sky-700 shrink-0 animate-pulse" />
@@ -373,7 +373,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadPDF}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200/80 rounded-xl transition-colors whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-sky-800 bg-slate-100/80 hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap"
                     >
                       <FileDown className="w-3.5 h-3.5 text-sky-700 shrink-0" />
                       <span>Slip PDF</span>
@@ -381,7 +381,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadCSV}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-slate-700 bg-slate-100/80 hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5 text-sky-600 shrink-0" />
                       <span>Ekspor CSV</span>
@@ -395,7 +395,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                     onClick={onDelete}
                     aria-label="Hapus arsip bulan ini"
                     title="Hapus arsip bulan ini"
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-rose-700 bg-rose-50/70 hover:bg-rose-100/80 border border-rose-200/80 rounded-xl transition-colors shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-medium text-rose-700 bg-rose-50/80 hover:bg-rose-100/80 rounded-xl transition-colors shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     <span>Hapus</span>
@@ -408,12 +408,12 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
 
       {/* Rincian Catatan Lembur (Ringkas Collapsible agar Resi Tetap Simpel) */}
       {overtimeResult && overtimeResult.rows.length > 0 && (
-        <div className="border border-sky-200/70 rounded-xl overflow-hidden">
+        <div className="bg-slate-50/60 rounded-xl overflow-hidden">
           <button
             type="button"
             onClick={() => setShowOvertimeTable((prev) => !prev)}
             aria-expanded={showOvertimeTable}
-            className="w-full px-4 py-2.5 bg-sky-50/50 hover:bg-sky-50/80 flex items-center justify-between gap-2 text-left transition-colors"
+            className="w-full px-4 py-2.5 bg-slate-50/90 hover:bg-sky-50/70 flex items-center justify-between gap-2 text-left transition-colors"
           >
             <span className="font-display text-xs font-semibold text-slate-900">
               Catatan Lembur ({overtimeResult.rows.length} catatan ·{' '}
@@ -431,9 +431,9 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
 
           {showOvertimeTable && (
             <ResponsiveTableWrapper>
-              <table className="w-full text-left border-collapse text-xs border-t border-sky-100">
+              <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="bg-sky-50/85 border-b border-sky-200/75 text-sky-900 font-semibold tracking-wide">
+                  <tr className="bg-slate-100/75 text-slate-600 font-semibold tracking-wide">
                     <th className="py-2.5 pl-3.5 sm:pl-4 pr-2.5 whitespace-nowrap">
                       Tanggal
                     </th>
@@ -446,7 +446,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-sky-100/80">
+                <tbody className="divide-y divide-slate-100 bg-white">
                   {overtimeResult.rows.map(
                     ({ row, dayName, duration, conversion }, idx) => {
                       const preset = row.type
@@ -458,7 +458,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                       return (
                         <tr
                           key={row.id}
-                          className="odd:bg-white even:bg-sky-50/[0.18] hover:bg-sky-50/60 transition-colors"
+                          className="hover:bg-sky-50/40 transition-colors"
                         >
                           <td className="py-2.5 pl-3.5 sm:pl-4 pr-2.5 whitespace-nowrap align-middle">
                             <div className="font-medium text-slate-900">
@@ -475,7 +475,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                           <td className="py-2.5 px-2.5 whitespace-nowrap align-middle">
                             {preset ? (
                               <span
-                                className={`inline-block px-2 py-0.5 text-[11px] font-mono font-semibold rounded border ${getOvertimeBadgeClass(
+                                className={`inline-block px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md ${getOvertimeBadgeClass(
                                   row.type
                                 )}`}
                               >
