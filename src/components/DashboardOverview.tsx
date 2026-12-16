@@ -134,7 +134,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   const pphItem = deductions.find((d) => d.type === 'pph21_ptkp');
   const pphInfo = pphItem
-    ? getPPh21TERInfo(pphItem.ptkpStatus ?? 'TK/0', taxableBruto)
+    ? getPPh21TERInfo(pphItem.ptkpStatus ?? 'TK/0', taxableBruto, selectedYear)
     : null;
 
   const overtimeResult = calculateOvertimeBreakdown(
@@ -642,7 +642,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       ded,
                       baseSalary,
                       fixedBase,
-                      taxableBruto
+                      taxableBruto,
+                      selectedYear
                     );
                     return (
                       <div key={ded.id} className="space-y-1">

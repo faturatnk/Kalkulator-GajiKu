@@ -8,7 +8,7 @@ import {
   formatNumberID,
   parseCurrencyDigits,
 } from '../utils/formatters';
-import { UMK_DATA_2026, getUmkDatasetForYear } from '../data/umkData';
+import { getUmkDatasetForYear } from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
 import { useScrollLock } from '../hooks/useScrollLock';
 
@@ -91,12 +91,12 @@ export const AddIncomeModal: React.FC<AddIncomeModalProps> = ({
   const umkSelectOptions = useMemo(
     () => [
       { value: '', label: 'Belum ditentukan' },
-      ...UMK_DATA_2026.map((u) => ({
+      ...umkDataset.map((u) => ({
         value: u.id,
         label: `${u.region} (${u.province})`,
       })),
     ],
-    []
+    [umkDataset]
   );
 
   if (!isOpen || typeof document === 'undefined') return null;

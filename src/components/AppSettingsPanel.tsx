@@ -5,9 +5,11 @@ import {
   BellRing,
   BookOpen,
   Calculator,
+  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Compass,
   Copy,
   Database,
@@ -15,6 +17,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FlaskConical,
   FolderSync,
   HardDriveDownload,
   HardDriveUpload,
@@ -32,6 +35,7 @@ import {
 } from 'lucide-react';
 import {
   AppSettings,
+  AppTab,
   PTKPStatus,
   PayslipProfile,
 } from '../types/income';
@@ -51,21 +55,30 @@ import {
   AppUpdateCheckResult,
 } from '../utils/appUpdateChecker';
 import {
+  NotificationHistoryCategory,
   NotificationPermissionState,
   appendNotificationHistoryEntry,
   getNotificationPermissionStatus,
+  readNotificationHistory,
   requestNotificationPermission,
   showSystemNotification,
   supportsNativeReminderNotifications,
   syncNativeNotificationHistory,
 } from '../utils/reminderNotifications';
-import { UMK_DATA_2026 } from '../data/umkData';
+import { getUmkDatasetForYear } from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
 
 export interface SettingsDataSummary {
   archivedMonthsCount: number;
   scheduledShiftsCount: number;
   overtimeLogsCount: number;
+}
+
+function maskRecoveryCode(code: string): string {
+  return code
+    .split('-')
+    .map((part, idx) => (idx === 0 ? part : '•'.repeat(part.length)))
+    .join('-');
 }
 
 interface AppSettingsPanelProps {
@@ -75,6 +88,7 @@ interface AppSettingsPanelProps {
   onChangePayslipProfile: (next: PayslipProfile) => void;
   activePTKP: PTKPStatus;
   onChangePTKP: (ptkp: PTKPStatus) => void;
+  selectedYear?: number;
   selectedWorkUmkId: string;
   onChangeWorkUmkId: (id: string) => void;
   baseSalary: number;
@@ -87,6 +101,7 @@ interface AppSettingsPanelProps {
   onRequestFactoryReset: () => void;
   onOpenSetupWizard?: () => void;
   onOpenWelcomeScreen?: () => void;
+  onOpenNotificationHistory?: () => void;
   onShowToast: (msg: string) => void;
   linkedBackupFile?: LinkedAutoBackupFileInfo | null;
   isAutoBackupFileSupported?: boolean;
@@ -105,9 +120,23 @@ type SettingsGroupId =
   | 'payroll'
   | 'display'
   | 'notifications'
+  | 'test_notifications'
   | 'security'
   | 'backup'
   | 'app';
+
+interface TestNotificationPreset {
+  key: string;
+  label: string;
+  badgeLabel: string;
+  badgeClass: string;
+  category: NotificationHistoryCategory;
+  title: string;
+  body: string;
+  targetTab: AppTab;
+  targetTabLabel: string;
+  shiftShort?: string;
+}
 
 const CUTOFF_OPTIONS = [
   {
@@ -278,6 +307,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onChangePayslipProfile,
   activePTKP,
   onChangePTKP,
+  selectedYear = 2026,
   selectedWorkUmkId,
   onChangeWorkUmkId,
   baseSalary,
@@ -290,6 +320,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onRequestFactoryReset,
   onOpenSetupWizard,
   onOpenWelcomeScreen,
+  onOpenNotificationHistory,
   onShowToast,
   linkedBackupFile,
   isAutoBackupFileSupported,
@@ -307,6 +338,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     payroll: false,
     display: false,
     notifications: false,
+    test_notifications: false,
     security: false,
     backup: false,
     app: false,
@@ -332,6 +364,8 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   );
   const [securityAnswerDraft, setSecurityAnswerDraft] = useState('');
   const [showSecurityAnswer, setShowSecurityAnswer] = useState(false);
+  const [isPinRecoveryOpen, setIsPinRecoveryOpen] = useState(false);
+  const [showRecoveryCode, setShowRecoveryCode] = useState(false);
   const [copiedRecoveryCode, setCopiedRecoveryCode] = useState(false);
   const [isCustomCutoff, setIsCustomCutoff] = useState<boolean>(
     settings.payrollCutoffDay !== 1 && settings.payrollCutoffDay !== 16
@@ -342,7 +376,8 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [notifPermStatus, setNotifPermStatus] =
     useState<NotificationPermissionState>('prompt');
-  const [isTestingNotif, setIsTestingNotif] = useState(false);
+  const [testingNotifKey, setTestingNotifKey] = useState<string | null>(null);
+  const [sentNotifKeys, setSentNotifKeys] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isNativeApp = isCapacitorNative();
 
@@ -405,6 +440,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       payroll: nextState,
       display: nextState,
       notifications: nextState,
+      test_notifications: nextState,
       security: nextState,
       backup: nextState,
       app: nextState,
@@ -583,9 +619,11 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     }
   };
 
+  const umkDatasetForYear = getUmkDatasetForYear(selectedYear);
+
   const umkOptions = [
     { value: '', label: 'Belum ditentukan' },
-    ...UMK_DATA_2026.map((u) => ({
+    ...umkDatasetForYear.map((u) => ({
       value: u.id,
       label: `${u.region} (${u.province})`,
     })),
@@ -630,7 +668,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       ? profileParts.join(' · ')
       : 'Belum diisi · Digunakan pada header slip gaji PDF';
 
-  const selectedUmk = UMK_DATA_2026.find((u) => u.id === selectedWorkUmkId);
+  const selectedUmk = umkDatasetForYear.find((u) => u.id === selectedWorkUmkId);
   const payrollSummaryParts = [
     `Cut-Off Tgl ${settings.payrollCutoffDay}`,
     `1/${settings.overtimeDivisor}`,
@@ -720,58 +758,173 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     }
   };
 
-  const handleSendTestNotification = async () => {
-    setIsTestingNotif(true);
-    const testTitle = 'Tes Pengingat Kalkulator GajiKu';
-    const testBody =
-      'Pengingat lembur libur nasional, akhir pekan, dan batas cut-off siap bekerja di perangkat Anda.';
-    try {
-      let status: NotificationPermissionState = await getNotificationPermissionStatus();
-      if (status === 'prompt') {
-        status = await requestNotificationPermission();
-      }
-      setNotifPermStatus(status);
+  const cutoffLeadDays = settings.cutoffReminderDaysBefore ?? 3;
+  const testNotificationPresets: TestNotificationPreset[] = [
+    {
+      key: 'holiday',
+      label: 'Lembur Libur Nasional (OT Holiday)',
+      badgeLabel: 'Libur Nasional',
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      category: 'holiday',
+      title: 'Libur Nasional: Hari Buruh Internasional',
+      body: 'Hari ini tanggal merah (Hari Buruh Internasional). Jika Anda masuk kerja, segera catat jam lembur OT Holiday.',
+      targetTab: 'lembur',
+      targetTabLabel: 'Data Lemburan',
+    },
+    {
+      key: 'weekend',
+      label: 'Lembur Akhir Pekan (Sabtu/Minggu)',
+      badgeLabel: 'Akhir Pekan',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      category: 'weekend',
+      title: 'Pengingat Lembur Akhir Pekan (Sabtu)',
+      body: 'Akhir pekan (Sabtu). Jangan lupa isi catatan lembur Anda jika ada lembur atau backup shift.',
+      targetTab: 'lembur',
+      targetTabLabel: 'Data Lemburan',
+    },
+    {
+      key: 'weekend_ls',
+      label: 'Lembur Akhir Pekan Longshift (LS1 / LS2)',
+      badgeLabel: 'Akhir Pekan · LS1',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      category: 'weekend',
+      title: 'Pengingat Lembur Akhir Pekan (Minggu)',
+      body: 'Akhir pekan (Minggu) dengan jadwal LS1 (06.00 – 18.00). Jangan lupa isi catatan lembur hari ini.',
+      targetTab: 'lembur',
+      targetTabLabel: 'Data Lemburan',
+      shiftShort: 'LS1',
+    },
+    {
+      key: 'cutoff_lead',
+      label: `Pengingat Menjelang Cut-Off (H-${cutoffLeadDays})`,
+      badgeLabel: `Cut-Off H-${cutoffLeadDays}`,
+      badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+      category: 'cutoff',
+      title: `${cutoffLeadDays} Hari Menjelang Cut-Off (Periode Aktif)`,
+      body: `Periode penggajian ditutup ${cutoffLeadDays} hari lagi. Cek dan lengkapi data gaji, lembur, dan potongan bulan ini agar akurat.`,
+      targetTab: 'pemasukan',
+      targetTabLabel: 'Pemasukan',
+    },
+    {
+      key: 'cutoff_final',
+      label: 'Batas Akhir Periode Cut-Off (H-0)',
+      badgeLabel: 'Batas Cut-Off',
+      badgeClass: 'bg-sky-100 text-sky-800 border-sky-300',
+      category: 'cutoff',
+      title: 'Hari Terakhir Periode Cut-Off (Periode Aktif)',
+      body: 'Periode penggajian berakhir hari ini. Segera lengkapi data gaji, lembur, dan potongan bulan ini.',
+      targetTab: 'pemasukan',
+      targetTabLabel: 'Pemasukan',
+    },
+    {
+      key: 'general_test',
+      label: 'Tes Pengingat Sistem Umum',
+      badgeLabel: 'Tes Sistem',
+      badgeClass: 'bg-slate-50 text-slate-700 border-slate-200',
+      category: 'test',
+      title: 'Tes Pengingat Kalkulator GajiKu',
+      body: 'Pengingat lembur libur nasional, akhir pekan, dan batas cut-off siap bekerja di perangkat Anda.',
+      targetTab: 'ringkasan',
+      targetTabLabel: 'Ringkasan',
+    },
+  ];
 
-      if (status === 'granted') {
-        const shown = await showSystemNotification(
-          testTitle,
-          testBody,
-          'lembur'
-        );
-        if (shown) {
-          if (supportsNativeReminderNotifications()) {
-            void syncNativeNotificationHistory();
-          } else {
-            appendNotificationHistoryEntry({
-              category: 'test',
-              title: testTitle,
-              body: testBody,
-              targetTab: 'lembur',
-              triggeredAtMs: Date.now(),
-              deliveredVia: 'system',
-              isRead: false,
-            });
-          }
-          onShowToast('Tes notifikasi sistem berhasil dikirim ke perangkat Anda');
-          return;
+  const dispatchSingleTestNotification = async (
+    preset: TestNotificationPreset,
+    permStatus: NotificationPermissionState
+  ): Promise<'system' | 'in_app'> => {
+    const beforeIds = new Set(readNotificationHistory().map((item) => item.id));
+    const shown =
+      permStatus === 'granted'
+        ? await showSystemNotification(preset.title, preset.body, preset.targetTab)
+        : false;
+
+    if (shown && supportsNativeReminderNotifications()) {
+      const synced = await syncNativeNotificationHistory();
+      const recordedByNative = synced.some(
+        (item) => !beforeIds.has(item.id) && item.title === preset.title
+      );
+      if (!recordedByNative) {
+        appendNotificationHistoryEntry({
+          category: preset.category,
+          title: preset.title,
+          body: preset.body,
+          targetTab: preset.targetTab,
+          triggeredAtMs: Date.now(),
+          deliveredVia: 'system',
+          shiftShort: preset.shiftShort,
+          isRead: false,
+        });
+      }
+      return 'system';
+    }
+
+    appendNotificationHistoryEntry({
+      category: preset.category,
+      title: preset.title,
+      body: preset.body,
+      targetTab: preset.targetTab,
+      triggeredAtMs: Date.now(),
+      deliveredVia: shown ? 'system' : 'in_app',
+      shiftShort: preset.shiftShort,
+      isRead: false,
+    });
+
+    return shown ? 'system' : 'in_app';
+  };
+
+  const resolvePermissionForTest = async (): Promise<NotificationPermissionState> => {
+    let status = await getNotificationPermissionStatus();
+    if (status === 'prompt') {
+      status = await requestNotificationPermission();
+    }
+    setNotifPermStatus(status);
+    return status;
+  };
+
+  const handleSendPresetTestNotification = async (
+    preset: TestNotificationPreset
+  ) => {
+    setTestingNotifKey(preset.key);
+    try {
+      const status = await resolvePermissionForTest();
+      const via = await dispatchSingleTestNotification(preset, status);
+      setSentNotifKeys((prev) => ({ ...prev, [preset.key]: true }));
+      onShowToast(
+        via === 'system'
+          ? `Test "${preset.badgeLabel}" dikirim sebagai notifikasi perangkat & masuk riwayat`
+          : `Test "${preset.badgeLabel}" dicatat ke riwayat notifikasi aplikasi`
+      );
+    } finally {
+      setTestingNotifKey(null);
+    }
+  };
+
+  const handleSendAllTestNotifications = async () => {
+    setTestingNotifKey('all');
+    try {
+      const status = await resolvePermissionForTest();
+      let systemCount = 0;
+      const sentMap: Record<string, boolean> = {};
+
+      for (let idx = 0; idx < testNotificationPresets.length; idx += 1) {
+        const preset = testNotificationPresets[idx];
+        const via = await dispatchSingleTestNotification(preset, status);
+        if (via === 'system') systemCount += 1;
+        sentMap[preset.key] = true;
+        if (idx < testNotificationPresets.length - 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 420));
         }
       }
 
-      appendNotificationHistoryEntry({
-        category: 'test',
-        title: testTitle,
-        body: 'Pengingat Libur Nasional, Akhir Pekan & Cut-Off aktif tampil di dalam aplikasi.',
-        targetTab: 'lembur',
-        triggeredAtMs: Date.now(),
-        deliveredVia: 'in_app',
-        isRead: false,
-      });
-
+      setSentNotifKeys((prev) => ({ ...prev, ...sentMap }));
       onShowToast(
-        'Tes pengingat aktif: Pengingat Libur Nasional, Akhir Pekan & Cut-Off siap tampil di dalam aplikasi'
+        systemCount > 0
+          ? `${testNotificationPresets.length} test notifikasi berhasil dikirim (${systemCount} sistem) — buka Riwayat Notifikasi untuk review`
+          : `${testNotificationPresets.length} test notifikasi ditambahkan ke Riwayat Notifikasi untuk direview`
       );
     } finally {
-      setIsTestingNotif(false);
+      setTestingNotifKey(null);
     }
   };
 
@@ -1356,21 +1509,170 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </div>
             </div>
 
-            {/* Tombol Tes Notifikasi */}
+            {/* Arahkan ke kolom Test Notifikasi */}
             <div className="pt-4 border-t border-sky-100 flex flex-wrap items-center justify-between gap-3">
               <p className="text-xs text-slate-500">
-                Uji tampilan pengingat langsung di perangkat Anda.
+                Ingin menguji notifikasi lembur libur, akhir pekan, LS, dan cut-off satu per satu?
               </p>
 
               <button
                 type="button"
-                disabled={isTestingNotif}
-                onClick={() => void handleSendTestNotification()}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 disabled:opacity-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                onClick={() =>
+                  setOpenGroups((prev) => ({
+                    ...prev,
+                    test_notifications: true,
+                  }))
+                }
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
               >
-                <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                <span>{isTestingNotif ? 'Mengirim...' : 'Kirim Tes Notifikasi'}</span>
+                <FlaskConical className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                <span>Buka Test Notifikasi</span>
               </button>
+            </div>
+          </div>
+        </AccordionGroup>
+
+        {/* 3B. Test Notifikasi */}
+        <AccordionGroup
+          id="test_notifications"
+          title="Test Notifikasi"
+          summary="Uji & review semua notifikasi lembur, longshift, dan cut-off"
+          icon={<FlaskConical className="w-4.5 h-4.5" />}
+          isOpen={openGroups.test_notifications}
+          onToggle={toggleGroup}
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/80">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-800">
+                  Simulasi Seluruh Jenis Notifikasi ({testNotificationPresets.length})
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                  Kirim semua atau pilih satu per satu untuk meninjau teks, bunyi/banner perangkat, dan tampilannya di Riwayat Notifikasi.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onOpenNotificationHistory && (
+                  <button
+                    type="button"
+                    onClick={onOpenNotificationHistory}
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Bell className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                    <span>Riwayat Notifikasi</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  disabled={testingNotifKey !== null}
+                  onClick={() => void handleSendAllTestNotifications()}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+                >
+                  <Send className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {testingNotifKey === 'all'
+                      ? 'Mengirim Semua...'
+                      : `Kirim Semua (${testNotificationPresets.length})`}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {notifPermStatus !== 'granted' && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-[11px] text-amber-800">
+                <span>
+                  {notifPermStatus === 'denied'
+                    ? 'Izin notifikasi perangkat ditolak — hasil test tetap masuk ke Riwayat Notifikasi di dalam aplikasi.'
+                    : 'Izin notifikasi belum diaktifkan — klik Kirim Test untuk meminta izin atau izinkan terlebih dahulu.'}
+                </span>
+                {notifPermStatus === 'prompt' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRequestPermissionOnly()}
+                    className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-[11px] font-semibold bg-white text-amber-900 border border-amber-300 rounded-lg hover:bg-amber-50 transition-colors cursor-pointer"
+                  >
+                    <BellRing className="w-3 h-3 shrink-0" />
+                    <span>Izinkan</span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {testNotificationPresets.map((preset) => {
+                const isSendingThis =
+                  testingNotifKey === preset.key || testingNotifKey === 'all';
+                const wasSent = Boolean(sentNotifKeys[preset.key]);
+                return (
+                  <div
+                    key={preset.key}
+                    className="flex flex-col justify-between gap-3 p-3.5 rounded-xl border border-sky-200/80 bg-white hover:border-sky-300 transition-colors"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold border rounded-md ${preset.badgeClass}`}
+                          >
+                            {preset.badgeLabel}
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-md">
+                            {preset.category === 'cutoff' ? (
+                              <Calendar className="w-2.5 h-2.5 text-sky-600" />
+                            ) : (
+                              <Clock className="w-2.5 h-2.5 text-sky-600" />
+                            )}
+                            <span>Arah: {preset.targetTabLabel}</span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                          {preset.label}
+                        </p>
+                        <p className="text-xs font-bold text-slate-900 mt-1">
+                          {preset.title}
+                        </p>
+                        <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                          {preset.body}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 border-t border-sky-100 flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-slate-400">
+                        {wasSent ? 'Sudah dikirim ke tes' : 'Siap diuji'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={testingNotifKey !== null}
+                        onClick={() => void handleSendPresetTestNotification(preset)}
+                        className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                          wasSent
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                            : 'bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100'
+                        }`}
+                      >
+                        {wasSent ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        )}
+                        <span>
+                          {isSendingThis
+                            ? 'Mengirim...'
+                            : wasSent
+                              ? 'Kirim Ulang'
+                              : 'Kirim Test'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </AccordionGroup>
@@ -1503,193 +1805,268 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </div>
             </div>
 
-            {/* Pemulihan Lupa PIN: Pertanyaan Keamanan (#1) & Kode Pemulihan (#2) */}
-            <div className="pt-4 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-[13.5px] font-semibold text-slate-900">
-                    Pemulihan Lupa PIN
-                  </p>
-                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                    Digunakan untuk verifikasi jika Anda lupa PIN 6 digit tanpa kehilangan data.
-                  </p>
-                </div>
-                {settings.pinSecurityQuestion && settings.pinSecurityAnswerHash ? (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    <span>Pertanyaan Keamanan Aktif</span>
-                  </span>
-                ) : (
-                  <span className="text-[11px] font-medium text-amber-700">
-                    Pertanyaan belum diatur
-                  </span>
-                )}
-              </div>
+            {/* Pemulihan Lupa PIN: Collapsible (Pertanyaan Keamanan #1 & Kode Pemulihan #2) */}
+            <div className="pt-4">
+              <div className="border border-sky-200/80 rounded-xl overflow-hidden bg-white">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPinRecoveryOpen((prev) => {
+                      if (prev) setShowRecoveryCode(false);
+                      return !prev;
+                    });
+                  }}
+                  aria-expanded={isPinRecoveryOpen}
+                  className={`w-full px-3.5 sm:px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                    isPinRecoveryOpen
+                      ? 'bg-sky-50/60 border-b border-sky-100'
+                      : 'bg-sky-50/30 hover:bg-sky-50/60'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <KeyRound className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px] font-semibold text-slate-900">
+                        Pemulihan Lupa PIN
+                      </p>
+                      <p className="text-[11.5px] text-slate-500 mt-0.5 leading-snug truncate tabular-nums">
+                        {settings.pinSecurityQuestion && settings.pinSecurityAnswerHash
+                          ? 'Pertanyaan keamanan aktif'
+                          : 'Pertanyaan belum diatur'}{' '}
+                        ·{' '}
+                        {settings.pinRecoveryCode
+                          ? 'Kode pemulihan siap'
+                          : 'Belum ada kode'}
+                      </p>
+                    </div>
+                  </div>
 
-              {/* #1 Pertanyaan Keamanan */}
-              <div className="p-3.5 sm:p-4 bg-sky-50/55 border border-sky-200/70 rounded-xl space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                  <HelpCircle className="w-4 h-4 text-sky-600 shrink-0" />
-                  <span>1. Pertanyaan Keamanan</span>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="set-pin-security-question"
-                    className="block text-xs font-medium text-slate-700 mb-1.5"
-                  >
-                    Pilih Pertanyaan
-                  </label>
-                  <ThemedSelect
-                    id="set-pin-security-question"
-                    popupTitle="Pilih Pertanyaan Keamanan"
-                    ariaLabel="Pilih pertanyaan keamanan"
-                    value={selectedSecurityQuestion}
-                    onChange={(val) => setSelectedSecurityQuestion(val)}
-                    options={[
-                      ...PRESET_SECURITY_QUESTIONS.map((q) => ({
-                        value: q,
-                        label: q,
-                      })),
-                      { value: 'custom', label: 'Tulis pertanyaan sendiri...' },
-                    ]}
-                    className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 transition-transform duration-200 shrink-0 ${
+                      isPinRecoveryOpen ? 'rotate-180 text-sky-600' : ''
+                    }`}
                   />
-                </div>
+                </button>
 
-                {selectedSecurityQuestion === 'custom' && (
-                  <div>
-                    <label
-                      htmlFor="set-pin-custom-question"
-                      className="block text-xs font-medium text-slate-700 mb-1.5"
-                    >
-                      Pertanyaan Keamanan Kustom
-                    </label>
-                    <input
-                      id="set-pin-custom-question"
-                      type="text"
-                      value={customSecurityQuestion}
-                      onChange={(e) => setCustomSecurityQuestion(e.target.value)}
-                      placeholder="Contoh: Nama jalan rumah pertama saya?"
-                      className="w-full h-11 px-3 text-xs bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
-                    />
-                  </div>
-                )}
+                {isPinRecoveryOpen && (
+                  <div className="p-3.5 sm:p-4 space-y-4">
+                    <p className="text-xs text-slate-500 leading-relaxed">
+                      Digunakan untuk verifikasi jika Anda lupa PIN 6 digit tanpa kehilangan data.
+                    </p>
 
-                <div>
-                  <label
-                    htmlFor="set-pin-security-answer"
-                    className="block text-xs font-medium text-slate-700 mb-1.5"
-                  >
-                    Jawaban Keamanan
-                  </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        id="set-pin-security-answer"
-                        type={showSecurityAnswer ? 'text' : 'password'}
-                        value={securityAnswerDraft}
-                        onChange={(e) => setSecurityAnswerDraft(e.target.value)}
-                        placeholder={
-                          settings.pinSecurityAnswerHash
-                            ? 'Ketik jawaban baru untuk mengganti...'
-                            : 'Ketik jawaban rahasia Anda...'
-                        }
-                        autoComplete="off"
-                        className="w-full h-11 pl-3 pr-10 text-xs bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowSecurityAnswer((prev) => !prev)}
-                        aria-label={
-                          showSecurityAnswer
-                            ? 'Sembunyikan jawaban'
-                            : 'Tampilkan jawaban'
-                        }
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 rounded-lg transition-colors cursor-pointer"
-                      >
-                        {showSecurityAnswer ? (
-                          <EyeOff className="w-4 h-4" />
+                    {/* #1 Pertanyaan Keamanan */}
+                    <div className="p-3.5 sm:p-4 bg-sky-50/55 border border-sky-200/70 rounded-xl space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                          <HelpCircle className="w-4 h-4 text-sky-600 shrink-0" />
+                          <span>1. Pertanyaan Keamanan</span>
+                        </div>
+                        {settings.pinSecurityQuestion && settings.pinSecurityAnswerHash ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Aktif</span>
+                          </span>
                         ) : (
-                          <Eye className="w-4 h-4" />
+                          <span className="text-[11px] font-medium text-amber-700">
+                            Belum diatur
+                          </span>
                         )}
-                      </button>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="set-pin-security-question"
+                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                        >
+                          Pilih Pertanyaan
+                        </label>
+                        <ThemedSelect
+                          id="set-pin-security-question"
+                          popupTitle="Pilih Pertanyaan Keamanan"
+                          ariaLabel="Pilih pertanyaan keamanan"
+                          value={selectedSecurityQuestion}
+                          onChange={(val) => setSelectedSecurityQuestion(val)}
+                          options={[
+                            ...PRESET_SECURITY_QUESTIONS.map((q) => ({
+                              value: q,
+                              label: q,
+                            })),
+                            { value: 'custom', label: 'Tulis pertanyaan sendiri...' },
+                          ]}
+                          className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                        />
+                      </div>
+
+                      {selectedSecurityQuestion === 'custom' && (
+                        <div>
+                          <label
+                            htmlFor="set-pin-custom-question"
+                            className="block text-xs font-medium text-slate-700 mb-1.5"
+                          >
+                            Pertanyaan Keamanan Kustom
+                          </label>
+                          <input
+                            id="set-pin-custom-question"
+                            type="text"
+                            value={customSecurityQuestion}
+                            onChange={(e) => setCustomSecurityQuestion(e.target.value)}
+                            placeholder="Contoh: Nama jalan rumah pertama saya?"
+                            className="w-full h-11 px-3 text-xs bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <label
+                          htmlFor="set-pin-security-answer"
+                          className="block text-xs font-medium text-slate-700 mb-1.5"
+                        >
+                          Jawaban Keamanan
+                        </label>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <div className="relative flex-1">
+                            <input
+                              id="set-pin-security-answer"
+                              type={showSecurityAnswer ? 'text' : 'password'}
+                              value={securityAnswerDraft}
+                              onChange={(e) => setSecurityAnswerDraft(e.target.value)}
+                              placeholder={
+                                settings.pinSecurityAnswerHash
+                                  ? 'Ketik jawaban baru untuk mengganti...'
+                                  : 'Ketik jawaban rahasia Anda...'
+                              }
+                              autoComplete="off"
+                              className="w-full h-11 pl-3 pr-10 text-xs bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowSecurityAnswer((prev) => !prev)}
+                              aria-label={
+                                showSecurityAnswer
+                                  ? 'Sembunyikan jawaban'
+                                  : 'Tampilkan jawaban'
+                              }
+                              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-slate-700 rounded-lg transition-colors cursor-pointer"
+                            >
+                              {showSecurityAnswer ? (
+                                <EyeOff className="w-4 h-4" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleSaveSecurityQuestion}
+                            className="min-h-[44px] px-4 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Simpan Pertanyaan
+                          </button>
+                        </div>
+                        <p className="mt-1.5 text-[11px] text-slate-500">
+                          Tidak membedakan huruf besar/kecil.
+                        </p>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleSaveSecurityQuestion}
-                      className="min-h-[44px] px-4 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Simpan Pertanyaan
-                    </button>
-                  </div>
-                  <p className="mt-1.5 text-[11px] text-slate-500">
-                    Tidak membedakan huruf besar/kecil.
-                  </p>
-                </div>
-              </div>
 
-              {/* #2 Kode Pemulihan */}
-              <div className="p-3.5 sm:p-4 bg-sky-50/55 border border-sky-200/70 rounded-xl space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
-                    <KeyRound className="w-4 h-4 text-sky-600 shrink-0" />
-                    <span>2. Kode Pemulihan (Recovery Code)</span>
-                  </div>
-                  {settings.pinRecoveryCode && (
-                    <span className="text-[11px] font-medium text-emerald-700">
-                      Siap digunakan
-                    </span>
-                  )}
-                </div>
-
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Catat kode ini di tempat aman (misal catatan pribadi). Berlaku satu kali pakai untuk mereset PIN jika Anda lupa PIN dan pertanyaan keamanan.
-                </p>
-
-                {settings.pinRecoveryCode ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 bg-white border border-sky-200/80 rounded-xl">
-                    <code className="font-mono text-sm font-bold tracking-wider text-slate-900">
-                      {settings.pinRecoveryCode}
-                    </code>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleCopyRecoveryCode}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        {copiedRecoveryCode ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                            <span>Tersalin</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5 shrink-0" />
-                            <span>Salin</span>
-                          </>
+                    {/* #2 Kode Pemulihan (Tersensor secara default + tombol Lihat) */}
+                    <div className="p-3.5 sm:p-4 bg-sky-50/55 border border-sky-200/70 rounded-xl space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                          <KeyRound className="w-4 h-4 text-sky-600 shrink-0" />
+                          <span>2. Kode Pemulihan (Recovery Code)</span>
+                        </div>
+                        {settings.pinRecoveryCode && (
+                          <span className="text-[11px] font-medium text-emerald-700">
+                            Siap digunakan
+                          </span>
                         )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRegenerateRecoveryCode}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5 shrink-0" />
-                        <span>Buat Baru</span>
-                      </button>
+                      </div>
+
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        Catat kode ini di tempat aman (misal catatan pribadi). Berlaku satu kali pakai untuk mereset PIN jika Anda lupa PIN dan pertanyaan keamanan.
+                      </p>
+
+                      {settings.pinRecoveryCode ? (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 bg-white border border-sky-200/80 rounded-xl">
+                          <div className="flex items-center justify-between sm:justify-start gap-2 min-w-0">
+                            <code
+                              aria-label={
+                                showRecoveryCode
+                                  ? 'Kode pemulihan terlihat'
+                                  : 'Kode pemulihan disensor'
+                              }
+                              className="font-mono text-sm font-bold tracking-wider text-slate-900 select-all"
+                            >
+                              {showRecoveryCode
+                                ? settings.pinRecoveryCode
+                                : maskRecoveryCode(settings.pinRecoveryCode)}
+                            </code>
+                            <button
+                              type="button"
+                              onClick={() => setShowRecoveryCode((prev) => !prev)}
+                              aria-label={
+                                showRecoveryCode
+                                  ? 'Sembunyikan kode pemulihan'
+                                  : 'Lihat kode pemulihan'
+                              }
+                              className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                            >
+                              {showRecoveryCode ? (
+                                <>
+                                  <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Sembunyikan</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Lihat</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={handleCopyRecoveryCode}
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              {copiedRecoveryCode ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  <span>Tersalin</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Salin</span>
+                                </>
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleRegenerateRecoveryCode}
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                              <span>Buat Baru</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={handleRegenerateRecoveryCode}
+                            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            <KeyRound className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                            <span>Buat Kode Pemulihan Sekarang</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ) : (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={handleRegenerateRecoveryCode}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>Buat Kode Pemulihan Sekarang</span>
-                    </button>
                   </div>
                 )}
               </div>

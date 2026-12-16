@@ -25,9 +25,17 @@ import {
   formatNumberID,
   parseCurrencyDigits,
 } from '../utils/formatters';
-import { UMK_DATA_2026, getUmkDatasetForYear } from '../data/umkData';
+import { getUmkDatasetForYear } from '../data/umkData';
 import { ThemedSelect } from './ThemedSelect';
 import { CompactCheckbox } from './CompactCheckbox';
+
+function formatCompactUmkRegion(region: string): string {
+  return region
+    .replace(/\s*\(Seluruh Kota\/Kab\.\)/gi, '')
+    .replace(/^Provinsi\s+/i, 'Prov. ')
+    .replace(/^Kabupaten\s+/i, 'Kab. ')
+    .trim();
+}
 
 interface IncomeLedgerTableProps {
   items: IncomeItem[];
@@ -83,7 +91,8 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
 }) => {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [isUmkOpen, setIsUmkOpen] = useState(false);
-  const [isFixedIncomeOpen, setIsFixedIncomeOpen] = useState(false);
+  const [isBaseSalaryOpen, setIsBaseSalaryOpen] = useState(false);
+  const [isFixedAllowancesOpen, setIsFixedAllowancesOpen] = useState(false);
   const [isCompanyBenefitsOpen, setIsCompanyBenefitsOpen] = useState(false);
   const [isBonusOtherOpen, setIsBonusOtherOpen] = useState(false);
   const [editBonusMonthsInput, setEditBonusMonthsInput] = useState('12');
@@ -106,12 +115,12 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
   const umkSelectOptions = useMemo(
     () => [
       { value: '', label: 'Belum ditentukan' },
-      ...UMK_DATA_2026.map((u) => ({
+      ...umkDataset.map((u) => ({
         value: u.id,
         label: `${u.region} (${u.province})`,
       })),
     ],
-    []
+    [umkDataset]
   );
 
   const regularItems = useMemo(
@@ -119,11 +128,13 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
     [items]
   );
 
-  const fixedRegularItems = useMemo(
-    () =>
-      regularItems.filter(
-        (item) => item.category === 'gaji' || item.category === 'tunjangan'
-      ),
+  const baseSalaryItems = useMemo(
+    () => regularItems.filter((item) => item.category === 'gaji'),
+    [regularItems]
+  );
+
+  const fixedAllowanceItems = useMemo(
+    () => regularItems.filter((item) => item.category === 'tunjangan'),
     [regularItems]
   );
 
@@ -136,15 +147,20 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
   );
 
   const baseSalaryItem = useMemo(
-    () => regularItems.find((item) => item.category === 'gaji' && !item.autoRule) ?? null,
-    [regularItems]
+    () => baseSalaryItems.find((item) => !item.autoRule) ?? null,
+    [baseSalaryItems]
   );
 
   const baseSalaryAmount = baseSalaryItem?.amount ?? 0;
 
-  const fixedRegularTotal = useMemo(
-    () => fixedRegularItems.reduce((sum, item) => sum + item.amount, 0),
-    [fixedRegularItems]
+  const baseSalarySectionTotal = useMemo(
+    () => baseSalaryItems.reduce((sum, item) => sum + item.amount, 0),
+    [baseSalaryItems]
+  );
+
+  const fixedAllowanceTotal = useMemo(
+    () => fixedAllowanceItems.reduce((sum, item) => sum + item.amount, 0),
+    [fixedAllowanceItems]
   );
 
   const variableRegularTotal = useMemo(
@@ -791,32 +807,39 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* 0. Lokasi Kerja (Acuan UMK) — Strip Ringkas & Kecil (Bukan Kartu Gaji) */}
+      {/* 0. Lokasi Kerja (Acuan UMK) — Strip Ringkas & Nominal Rupiah Selalu Terlihat */}
       {onChangeWorkUmkId && (
         <section className="bg-sky-50/35 border border-sky-200/70 rounded-xl overflow-hidden">
           <button
             type="button"
             onClick={() => setIsUmkOpen((prev) => !prev)}
             aria-expanded={isUmkOpen}
-            className="w-full px-3.5 sm:px-4 py-2 hover:bg-sky-50/75 transition-colors flex items-center justify-between gap-2 text-left"
+            className="w-full px-3.5 sm:px-4 py-2.5 hover:bg-sky-50/75 transition-colors flex items-center justify-between gap-2 text-left"
           >
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
               <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-              <p className="text-xs font-medium text-slate-600 truncate tabular-nums">
-                Lokasi Kerja (Acuan UMK):{' '}
-                <span className="font-semibold text-slate-800">
-                  {workUmkEntry
-                    ? `${workUmkEntry.region} · ${formatIDR(workUmkEntry.amount)}`
-                    : 'Belum ditentukan'}
-                </span>
-              </p>
+              <span className="text-xs font-medium text-slate-600 shrink-0">
+                Acuan UMK:
+              </span>
+              <span className="text-xs font-semibold text-slate-800 truncate">
+                {workUmkEntry
+                  ? formatCompactUmkRegion(workUmkEntry.region)
+                  : 'Belum dipilih'}
+              </span>
             </div>
 
-            <ChevronDown
-              className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0 ${
-                isUmkOpen ? 'rotate-180' : ''
-              }`}
-            />
+            <div className="flex items-center gap-2 shrink-0">
+              {workUmkEntry && (
+                <span className="font-mono text-xs font-bold text-sky-700 tabular-nums whitespace-nowrap">
+                  {formatIDR(workUmkEntry.amount)}
+                </span>
+              )}
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 shrink-0 ${
+                  isUmkOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
           </button>
 
           {isUmkOpen && (
@@ -861,60 +884,122 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
         </section>
       )}
 
-      {/* 1. Gaji Pokok & Tunjangan Tetap — Ter-collapse seperti Potongan Wajib (BPJS) */}
-      <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setIsFixedIncomeOpen((prev) => !prev)}
-          aria-expanded={isFixedIncomeOpen}
-          className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
-        >
-          <div className="flex items-start gap-2.5 min-w-0 flex-1">
-            <Banknote className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
-            <div className="min-w-0 flex-1">
-              <h3 className="font-display text-sm sm:text-[15px] font-bold tracking-tight text-slate-900">
-                Gaji Pokok &amp; Tunjangan Tetap
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5 leading-snug break-words tabular-nums">
-                {fixedRegularItems.length} komponen aktif · Gaji pokok, transport, &amp; tunjangan
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="font-mono text-base sm:text-lg font-bold text-emerald-600 tabular-nums whitespace-nowrap">
-              {formatIDR(fixedRegularTotal)}
-            </span>
-            <ChevronDown
-              className={`w-4.5 h-4.5 text-slate-500 transition-transform duration-200 shrink-0 ${
-                isFixedIncomeOpen ? 'rotate-180' : ''
-              }`}
-            />
-          </div>
-        </button>
-
-        {isFixedIncomeOpen && (
-          <div className="border-t border-sky-100 divide-y divide-sky-100">
-            {fixedRegularItems.length === 0 ? (
-              <div className="px-4 sm:px-5 py-5 text-center space-y-2.5">
-                <p className="text-xs sm:text-[13px] text-slate-500">
-                  Belum ada komponen gaji pokok atau tunjangan tetap.
+      {/* 1. Gaji Pokok & Tunjangan Tetap — Dipisah dalam 2 Kolom/Kartu Mandiri */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        {/* 1A. Gaji Pokok */}
+        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setIsBaseSalaryOpen((prev) => !prev)}
+            aria-expanded={isBaseSalaryOpen}
+            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <Banknote className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <h3 className="font-display text-sm sm:text-[15px] font-bold tracking-tight text-slate-900">
+                  Gaji Pokok
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 leading-snug break-words tabular-nums">
+                  {baseSalaryItems.length > 0
+                    ? `${baseSalaryItems.length} komponen · Dasar upah & lembur`
+                    : 'Belum ada komponen gaji pokok'}
                 </p>
-                <button
-                  type="button"
-                  onClick={onOpenAddModal}
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5 shrink-0" />
-                  <span>Tambah Gaji / Tunjangan</span>
-                </button>
               </div>
-            ) : (
-              fixedRegularItems.map((item) => renderIncomeRow(item, false))
-            )}
-          </div>
-        )}
-      </section>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="font-mono text-base sm:text-lg font-bold text-emerald-600 tabular-nums whitespace-nowrap">
+                {formatIDR(baseSalarySectionTotal)}
+              </span>
+              <ChevronDown
+                className={`w-4.5 h-4.5 text-slate-500 transition-transform duration-200 shrink-0 ${
+                  isBaseSalaryOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
+
+          {isBaseSalaryOpen && (
+            <div className="border-t border-sky-100 divide-y divide-sky-100">
+              {baseSalaryItems.length === 0 ? (
+                <div className="px-4 sm:px-5 py-5 text-center space-y-2.5">
+                  <p className="text-xs sm:text-[13px] text-slate-500">
+                    Belum ada komponen gaji pokok.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenAddModal}
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>Tambah Gaji Pokok</span>
+                  </button>
+                </div>
+              ) : (
+                baseSalaryItems.map((item) => renderIncomeRow(item, false))
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* 1B. Tunjangan Tetap */}
+        <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setIsFixedAllowancesOpen((prev) => !prev)}
+            aria-expanded={isFixedAllowancesOpen}
+            className="w-full px-4 sm:px-5 py-3.5 bg-sky-50/40 hover:bg-sky-50/70 transition-colors flex items-center justify-between gap-3 text-left"
+          >
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <Coins className="w-4.5 h-4.5 text-sky-700 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <h3 className="font-display text-sm sm:text-[15px] font-bold tracking-tight text-slate-900">
+                  Tunjangan Tetap
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 leading-snug break-words tabular-nums">
+                  {fixedAllowanceItems.length > 0
+                    ? `${fixedAllowanceItems.length} komponen · Transport, makan & tunjangan`
+                    : 'Belum ada tunjangan tetap'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="font-mono text-base sm:text-lg font-bold text-emerald-600 tabular-nums whitespace-nowrap">
+                {formatIDR(fixedAllowanceTotal)}
+              </span>
+              <ChevronDown
+                className={`w-4.5 h-4.5 text-slate-500 transition-transform duration-200 shrink-0 ${
+                  isFixedAllowancesOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+          </button>
+
+          {isFixedAllowancesOpen && (
+            <div className="border-t border-sky-100 divide-y divide-sky-100">
+              {fixedAllowanceItems.length === 0 ? (
+                <div className="px-4 sm:px-5 py-5 text-center space-y-2.5">
+                  <p className="text-xs sm:text-[13px] text-slate-500">
+                    Belum ada komponen tunjangan tetap.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onOpenAddModal}
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>Tambah Tunjangan Tetap</span>
+                  </button>
+                </div>
+              ) : (
+                fixedAllowanceItems.map((item) => renderIncomeRow(item, false))
+              )}
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* 2. Tunjangan Perusahaan (BPJS) — Ter-collapse seperti Potongan BPJS Perusahaan */}
       {activeCompanyBenefitItems.length > 0 && (

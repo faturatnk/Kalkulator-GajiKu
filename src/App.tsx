@@ -70,6 +70,8 @@ import {
   formatIDR,
   formatShortExcelDate,
   getActiveCutoffPeriodForDate,
+  getBpjsJpMaxWageForYear,
+  getBpjsKesMaxWageForYear,
   getCutoffPeriodForDateStr,
   getPayrollCutoffPeriodInfo,
   hasPeriodPassedCutoff,
@@ -137,13 +139,16 @@ import {
   clearNotificationHistory,
   consumePendingNotificationTab,
   deleteNotificationHistoryEntry,
+  getNotificationPermissionStatus,
   markAllNotificationHistoryRead,
   markNotificationHistoryRead,
   readNotificationHistory,
+  requestNotificationPermission,
   resolveReminderScheduleForDate,
   runWebReminderCheckIfDue,
   subscribeNotificationHistoryUpdated,
   subscribeNotificationOpened,
+  supportsNativeReminderNotifications,
   syncNativeNotificationHistory,
   syncScheduledReminders,
 } from './utils/reminderNotifications';
@@ -163,6 +168,7 @@ const STORAGE_KEY = 'kasgaji_state_v6';
 const PREV_STORAGE_KEYS = ['kasgaji_state_v5', 'kasgaji_state_v4', 'kasgaji_state_v3'];
 const HR_COMPARISON_STORAGE_KEY = 'kasgaji_hr_payslip_v1';
 const STANDALONE_SETUP_PROMPTED_KEY = 'kasgaji_standalone_setup_prompted_v1';
+const NOTIF_STARTUP_PROMPTED_KEY = 'kasgaji_notif_startup_prompt_v1';
 const WELCOME_SEEN_KEY = 'kasgaji_welcome_seen_v11';
 
 function hasSeenWelcomeScreen(): boolean {
@@ -216,7 +222,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   backupSaveToInternalStorage: true,
   autoBackupToInternalStorage: true,
   autoCheckUpdates: true,
-  notificationsEnabled: false,
+  notificationsEnabled: true,
   notifyHolidayOvertime: true,
   notifyWeekendOvertime: true,
   notifyCutoffReminder: true,
@@ -410,7 +416,10 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
       typeof raw.skippedUpdateKey === 'string' && raw.skippedUpdateKey.trim()
         ? raw.skippedUpdateKey
         : undefined,
-    notificationsEnabled: Boolean(raw.notificationsEnabled),
+    notificationsEnabled:
+      typeof raw.notificationsEnabled === 'boolean'
+        ? raw.notificationsEnabled
+        : true,
     notifyHolidayOvertime:
       typeof raw.notifyHolidayOvertime === 'boolean'
         ? raw.notifyHolidayOvertime
@@ -939,6 +948,8 @@ export default function App() {
   >(() => readNotificationHistory());
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const hasCheckedStartupUpdateRef = useRef(false);
+  const hasAutoPromptedNotifRef = useRef(false);
+  const prevSelectedYearRef = useRef<number>(initial.selectedYear);
   const [isAmountsHidden, setIsAmountsHidden] = useState<boolean>(
     Boolean(initial.appSettings?.hideAmountsByDefault)
   );
@@ -1564,13 +1575,44 @@ export default function App() {
     []
   );
 
-  // Sinkronkan jadwal notifikasi pengingat (Android native AlarmManager & Web/PWA check harian)
+  // Sinkronkan jadwal notifikasi pengingat & minta izin otomatis saat default aktif
   useEffect(() => {
     if (showSplashScreen || isWelcomeOpen || isSetupModalOpen) {
       return;
     }
 
     let scheduledTodayTimer: number | null = null;
+
+    const ensureInitialNotificationPermission = async () => {
+      if (
+        !appSettings.notificationsEnabled ||
+        isAppLocked ||
+        hasAutoPromptedNotifRef.current
+      ) {
+        return;
+      }
+      if (!supportsNativeReminderNotifications()) {
+        return;
+      }
+      hasAutoPromptedNotifRef.current = true;
+      try {
+        if (localStorage.getItem(NOTIF_STARTUP_PROMPTED_KEY) === '1') {
+          return;
+        }
+        const status = await getNotificationPermissionStatus();
+        if (status === 'prompt') {
+          localStorage.setItem(NOTIF_STARTUP_PROMPTED_KEY, '1');
+          const nextStatus = await requestNotificationPermission();
+          if (nextStatus === 'granted') {
+            await syncScheduledReminders(appSettings, shiftCalendar);
+          }
+        } else {
+          localStorage.setItem(NOTIF_STARTUP_PROMPTED_KEY, '1');
+        }
+      } catch {
+        // Abaikan jika permission prompt ditolak/tidak tersedia
+      }
+    };
 
     const checkWebDueNow = () => {
       if (isAppLocked) return;
@@ -1585,6 +1627,7 @@ export default function App() {
     };
 
     const timer = window.setTimeout(() => {
+      void ensureInitialNotificationPermission();
       void syncScheduledReminders(appSettings, shiftCalendar);
       checkWebDueNow();
 
@@ -1638,6 +1681,73 @@ export default function App() {
     isAppLocked,
     showToast,
   ]);
+
+  // Sinkronisasi otomatis saat memasuki tahun baru (UMK, Gaji Pokok, BPJS & aturan tahun aktif)
+  useEffect(() => {
+    const prevYear = prevSelectedYearRef.current;
+    if (selectedYear === prevYear) return;
+    prevSelectedYearRef.current = selectedYear;
+
+    if (editingSnapshotSession) return;
+
+    const nextJpCap = getBpjsJpMaxWageForYear(selectedYear);
+
+    if (!selectedWorkUmkId) {
+      if (selectedYear !== prevYear) {
+        showToast(
+          `Aturan BPJS (plafon JP ${formatIDR(nextJpCap)}) & PPh 21 tahun ${selectedYear} aktif.`
+        );
+      }
+      return;
+    }
+
+    const prevUmk = getUmkDatasetForYear(prevYear).find(
+      (u) => u.id === selectedWorkUmkId
+    );
+    const nextUmk = getUmkDatasetForYear(selectedYear).find(
+      (u) => u.id === selectedWorkUmkId
+    );
+    if (!nextUmk) return;
+
+    let didAutoUpdateBase = false;
+    setItems((prev) => {
+      const idx = prev.findIndex(
+        (item) => item.id === 'inc-gaji-pokok' || item.category === 'gaji'
+      );
+      if (idx < 0) return prev;
+      const target = prev[idx];
+      const matchesPrevOrKnownUmk =
+        target.amount === 0 ||
+        (prevUmk && target.amount === prevUmk.amount) ||
+        Boolean(target.notes?.startsWith('Diisi otomatis sesuai UMK')) ||
+        [2026, 2027, 2028, 2029, 2030].some(
+          (yr) =>
+            getUmkDatasetForYear(yr).find((u) => u.id === selectedWorkUmkId)
+              ?.amount === target.amount
+        );
+
+      if (!matchesPrevOrKnownUmk) return prev;
+      didAutoUpdateBase = target.amount !== nextUmk.amount;
+      const next = [...prev];
+      next[idx] = {
+        ...target,
+        amount: nextUmk.amount,
+        enabled: true,
+        notes: `Diisi otomatis sesuai UMK ${nextUmk.region} (${selectedYear})`,
+      };
+      return next;
+    });
+
+    if (didAutoUpdateBase) {
+      showToast(
+        `Aturan tahun ${selectedYear}: UMK ${nextUmk.region} (${formatIDR(nextUmk.amount)}), tunjangan BPJS, potongan BPJS & pajak diperbarui otomatis.`
+      );
+    } else {
+      showToast(
+        `Aturan BPJS (plafon JP ${formatIDR(nextJpCap)}) & pajak tahun ${selectedYear} aktif.`
+      );
+    }
+  }, [selectedYear, selectedWorkUmkId, editingSnapshotSession, showToast]);
 
   const handleNavigateTab = (tab: AppTab, targetElementId?: string) => {
     const prevIdx = getPrimarySlideIndex(activeTab);
@@ -1760,7 +1870,7 @@ export default function App() {
         setIsPayslipModalOpen(true);
         break;
       case 'save_month':
-        handleSaveAndResetMonth();
+        requestSaveMonthWithConfirm();
         break;
       case 'toggle_privacy':
         setIsAmountsHidden((prev) => !prev);
@@ -1925,7 +2035,11 @@ export default function App() {
       if (item.autoRule) {
         return {
           ...item,
-          amount: calculateCompanyBenefitAmount(item.autoRule, baseSalary),
+          amount: calculateCompanyBenefitAmount(
+            item.autoRule,
+            baseSalary,
+            selectedYear
+          ),
         };
       }
       if (item.category === 'tunjangan') {
@@ -1962,7 +2076,11 @@ export default function App() {
           id: spec.id,
           name: spec.name,
           category: 'tunjangan_perusahaan',
-          amount: calculateCompanyBenefitAmount(spec.autoRule, baseSalary),
+          amount: calculateCompanyBenefitAmount(
+            spec.autoRule,
+            baseSalary,
+            selectedYear
+          ),
           enabled: Boolean(appSettings.includeCompanyBpjsInOut),
           autoRule: spec.autoRule,
           notes: spec.notes,
@@ -1976,6 +2094,7 @@ export default function App() {
     overtimeResult.totalPay,
     overtimeConfig.enabled,
     baseSalary,
+    selectedYear,
     proratedItemsMap,
     appSettings.overtimeDivisor,
     appSettings.includeCompanyBpjsInOut,
@@ -1998,7 +2117,26 @@ export default function App() {
   );
 
   const resolvedDeductions = useMemo(() => {
+    const jpMaxForYear = getBpjsJpMaxWageForYear(selectedYear);
+    const kesMaxForYear = getBpjsKesMaxWageForYear(selectedYear);
+
     const mapped = deductions.map((ded) => {
+      if (ded.id === 'ded-bpjs-jp' || ded.id === 'ded-co-bpjs-jp') {
+        return {
+          ...ded,
+          maxWageCap: jpMaxForYear,
+          notes:
+            ded.id === 'ded-bpjs-jp'
+              ? `Iuran Jaminan Pensiun 1% (plafon upah maks. ${formatIDR(jpMaxForYear)} · aturan ${selectedYear})`
+              : `Penyeimbang Jaminan Pensiun porsi perusahaan 2% (plafon maks. ${formatIDR(jpMaxForYear)} · aturan ${selectedYear})`,
+        };
+      }
+      if (ded.id === 'ded-bpjs-kes' || ded.id === 'ded-co-bpjs-kes') {
+        return {
+          ...ded,
+          maxWageCap: kesMaxForYear,
+        };
+      }
       if (ded.type !== 'absence_daily') return ded;
       const mode = ded.absenceDivisorMode ?? 'cutoff_workdays';
       const workDaysPerMonth =
@@ -2026,8 +2164,15 @@ export default function App() {
           (d.roleGroup === 'perusahaan' && d.value === spec.value)
       );
       if (!alreadyExists) {
+        const dynamicCap =
+          spec.id === 'ded-co-bpjs-jp'
+            ? jpMaxForYear
+            : spec.id === 'ded-co-bpjs-kes'
+            ? kesMaxForYear
+            : spec.maxWageCap;
         mapped.push({
           ...spec,
+          maxWageCap: dynamicCap,
           enabled: Boolean(appSettings.includeCompanyBpjsInOut),
         });
       }
@@ -2036,6 +2181,7 @@ export default function App() {
     return mapped;
   }, [
     deductions,
+    selectedYear,
     cutoffPeriodInfo,
     baseSalary,
     fullTransportAllowances,
@@ -2077,7 +2223,9 @@ export default function App() {
     const absenceDeductionTotal = resolvedDeductions
       .filter((d) => d.type === 'absence_daily')
       .reduce(
-        (sum, ded) => sum + calculateDeductionAmount(ded, baseSalary, fixedBase, 0),
+        (sum, ded) =>
+          sum +
+          calculateDeductionAmount(ded, baseSalary, fixedBase, 0, selectedYear),
         0
       );
 
@@ -2087,7 +2235,14 @@ export default function App() {
     );
     const totalDeductions = resolvedDeductions.reduce(
       (sum, ded) =>
-        sum + calculateDeductionAmount(ded, baseSalary, fixedBase, taxableBruto),
+        sum +
+        calculateDeductionAmount(
+          ded,
+          baseSalary,
+          fixedBase,
+          taxableBruto,
+          selectedYear
+        ),
       0
     );
 
@@ -2107,7 +2262,7 @@ export default function App() {
       overtimeSharePct,
       activeCount,
     };
-  }, [resolvedItems, resolvedDeductions, baseSalary]);
+  }, [resolvedItems, resolvedDeductions, baseSalary, selectedYear]);
 
   const activeAppSource: NormalizedAppSource = useMemo(
     () => ({
@@ -2248,7 +2403,7 @@ export default function App() {
             category: 'gaji',
             amount: matched.amount,
             enabled: true,
-            notes: `Diisi otomatis sesuai UMK ${matched.region}`,
+            notes: `Diisi otomatis sesuai UMK ${matched.region} (${selectedYear})`,
           },
           ...prev,
         ];
@@ -2440,6 +2595,17 @@ export default function App() {
       setSelectedYear(livePeriod.year);
     }
     setIsSetupModalOpen(false);
+    if (appSettings.notificationsEnabled) {
+      void getNotificationPermissionStatus().then((status) => {
+        if (status === 'prompt') {
+          void requestNotificationPermission().then((nextStatus) => {
+            if (nextStatus === 'granted') {
+              void syncScheduledReminders(appSettings, shiftCalendar);
+            }
+          });
+        }
+      });
+    }
     showToast('Setup awal berhasil disimpan ke seluruh data gaji & jadwal kerja');
   };
 
@@ -2454,7 +2620,11 @@ export default function App() {
               id: spec.id,
               name: spec.name,
               category: 'tunjangan_perusahaan',
-              amount: calculateCompanyBenefitAmount(spec.autoRule, baseSalary),
+              amount: calculateCompanyBenefitAmount(
+                spec.autoRule,
+                baseSalary,
+                selectedYear
+              ),
               enabled: Boolean(appSettings.includeCompanyBpjsInOut),
               autoRule: spec.autoRule,
               notes: spec.notes,
@@ -3284,6 +3454,31 @@ export default function App() {
 
   const handleSaveSnapshot = () => {
     handleSaveAndResetMonth();
+  };
+
+  const requestSaveMonthWithConfirm = () => {
+    if (editingSnapshotSession) {
+      setDeleteConfirm({
+        title: `Simpan Perubahan ${periodLabel}?`,
+        message:
+          'Apakah Anda yakin ingin menyimpan pembaruan data arsip bulan ini ke Riwayat Gaji Bulanan?',
+        itemName: `${periodLabel} · Netto ${formatIDR(financials.totalNetto)}`,
+        confirmLabel: 'Ya, Simpan Perubahan',
+        tone: 'primary',
+        onConfirm: () => handleSaveAndResetMonth(),
+      });
+      return;
+    }
+
+    setDeleteConfirm({
+      title: `Simpan Data ${periodLabel}?`,
+      message:
+        'Data gaji bulan ini akan diarsipkan ke Riwayat Gaji Bulanan, lalu catatan lembur dan potongan sementara direset untuk periode berikutnya. Yakin ingin menyimpan sekarang?',
+      itemName: `${periodLabel} · Take-Home Pay ${formatIDR(financials.totalNetto)}`,
+      confirmLabel: 'Ya, Simpan Bulan Ini',
+      tone: 'primary',
+      onConfirm: () => handleSaveAndResetMonth(),
+    });
   };
 
   const handleDeleteSnapshot = (id: string) => {
@@ -4766,7 +4961,7 @@ export default function App() {
                 compactNumbers={appSettings.compactHistoryNumbers}
                 hideAmounts={isAmountsHidden}
                 onToggleHideAmounts={() => setIsAmountsHidden((prev) => !prev)}
-                onSaveMonth={handleSaveAndResetMonth}
+                onSaveMonth={requestSaveMonthWithConfirm}
                 onOpenPayslipModal={() => setIsPayslipModalOpen(true)}
               />
 
@@ -4998,6 +5193,7 @@ export default function App() {
                 <div className="lg:col-span-7">
                   <DeductionsPanel
                     deductions={resolvedDeductions}
+                    selectedYear={selectedYear}
                     baseSalary={baseSalary}
                     fixedBase={financials.fixedBase}
                     taxableBruto={financials.taxableBruto}
@@ -5308,6 +5504,7 @@ export default function App() {
               );
               showToast(`Status PTKP diubah menjadi ${nextPtkp}`);
             }}
+            selectedYear={selectedYear}
             selectedWorkUmkId={selectedWorkUmkId}
             onChangeWorkUmkId={handleSelectWorkLocation}
             baseSalary={baseSalary}
@@ -5365,6 +5562,7 @@ export default function App() {
             updateCheckResult={updateCheckResult}
             onCheckForUpdate={handleManualCheckForUpdate}
             onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+            onOpenNotificationHistory={() => setIsNotifHistoryOpen(true)}
             dataSummary={{
               archivedMonthsCount: snapshots.length,
               scheduledShiftsCount: Object.keys(shiftCalendar.shiftByDate || {}).length,
@@ -5550,6 +5748,17 @@ export default function App() {
           onSkip={() => {
             setAppSettings((prev) => ({ ...prev, hasCompletedSetup: true }));
             setIsSetupModalOpen(false);
+            if (appSettings.notificationsEnabled) {
+              void getNotificationPermissionStatus().then((status) => {
+                if (status === 'prompt') {
+                  void requestNotificationPermission().then((nextStatus) => {
+                    if (nextStatus === 'granted') {
+                      void syncScheduledReminders(appSettings, shiftCalendar);
+                    }
+                  });
+                }
+              });
+            }
           }}
           onComplete={handleCompleteInitialSetup}
         />

@@ -111,9 +111,10 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
       )
     : null;
 
+  const snapshotYear = Number(snapshot.monthKey.slice(0, 4)) || 2026;
   const pphItem = activeDeductions.find((d) => d.type === 'pph21_ptkp');
   const pphInfo = pphItem
-    ? getPPh21TERInfo(pphItem.ptkpStatus ?? 'TK/0', taxableBruto)
+    ? getPPh21TERInfo(pphItem.ptkpStatus ?? 'TK/0', taxableBruto, snapshotYear)
     : null;
 
   const handleDownloadPDF = () => {
@@ -246,7 +247,8 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
               ded,
               baseSalary,
               fixedBase,
-              taxableBruto
+              taxableBruto,
+              snapshotYear
             );
             return (
               <div

@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BarChart3,
   ChevronRight,
   Download,
   FileSpreadsheet,
@@ -8,6 +7,7 @@ import {
   HardDriveUpload,
   Lock,
   Plus,
+  TrendingUp,
   Wallet,
 } from 'lucide-react';
 import {
@@ -96,6 +96,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 }) => {
   const [modalEntry, setModalEntry] = useState<ListedMonth | null>(null);
   const [selectedDesktopKey, setSelectedDesktopKey] = useState<string | null>(null);
+  const [hoveredChartIdx, setHoveredChartIdx] = useState<number | null>(null);
   const [yearFilter, setYearFilter] = useState<string>('all');
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -607,76 +608,313 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
         </section>
       </div>
 
-      {/* Grafik Tren Bruto vs Bersih (Selalu Ditampilkan) */}
+      {/* Grafik Tren Bruto vs Bersih — Desain SVG Kompak & Interaktif */}
       <section className="bg-white border border-sky-200/80 shadow-xs rounded-2xl overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <BarChart3 className="w-4 h-4 text-sky-700 shrink-0" />
-            <div className="min-w-0">
-              <h3 className="font-display text-sm font-semibold text-slate-900 leading-snug">
-                Grafik Tren Bruto vs Bersih
-              </h3>
-              <p className="text-[11.5px] text-slate-500 mt-0.5 tabular-nums leading-snug break-words">
-                Rata-rata bersih: {formatIDR(avgNetto)} · Total {filteredEntries.length} periode: {formatIDR(totalNetto)}
-              </p>
-            </div>
-          </div>
+        {(() => {
+          const activeIdx =
+            hoveredChartIdx !== null &&
+            hoveredChartIdx >= 0 &&
+            hoveredChartIdx < chartSorted.length
+              ? hoveredChartIdx
+              : Math.max(0, chartSorted.length - 1);
+          const activeSnap = chartSorted[activeIdx] ?? null;
+          const prevSnap = activeIdx > 0 ? chartSorted[activeIdx - 1] : null;
+          const momDiffPct =
+            activeSnap && prevSnap && prevSnap.netto > 0
+              ? ((activeSnap.netto - prevSnap.netto) / prevSnap.netto) * 100
+              : null;
 
-          <div className="flex items-center gap-4 text-xs text-slate-600 shrink-0">
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="w-2.5 h-2.5 rounded-xs bg-sky-200"
-                aria-hidden="true"
-              />
-              Bruto
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="w-2.5 h-2.5 rounded-xs bg-sky-600"
-                aria-hidden="true"
-              />
-              Bersih (Netto)
-            </span>
-          </div>
-        </div>
+          const svgW = 560;
+          const svgH = 114;
+          const padL = 8;
+          const padR = 8;
+          const padT = 12;
+          const padB = 10;
+          const plotW = svgW - padL - padR;
+          const plotH = svgH - padT - padB;
+          const baselineY = padT + plotH;
 
-        <div className="p-4 sm:p-6">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 items-end min-h-[200px] pt-3 border-b border-sky-100 pb-4">
-            {chartSorted.map((snap) => {
-              const brutoH = Math.max(
-                8,
-                Math.round((snap.bruto / maxBruto) * 145)
-              );
-              const nettoH = Math.max(
-                6,
-                Math.round((snap.netto / maxBruto) * 145)
-              );
+          const count = chartSorted.length;
+          const points = chartSorted.map((snap, idx) => {
+            const x =
+              count <= 1
+                ? padL + plotW / 2
+                : padL + (idx / (count - 1)) * plotW;
+            const brutoY =
+              baselineY - Math.max(0, Math.min(1, snap.bruto / maxBruto)) * plotH;
+            const nettoY =
+              baselineY - Math.max(0, Math.min(1, snap.netto / maxBruto)) * plotH;
+            return { x, brutoY, nettoY, snap, idx };
+          });
 
-              return (
-                <div key={snap.id} className="flex flex-col items-center gap-2">
-                  <span className="font-mono text-[11px] font-medium text-slate-700 tabular-nums">
-                    {formatCompactIDR(snap.netto)}
-                  </span>
-                  <div className="flex items-end gap-1.5 h-[150px]">
-                    <div
-                      style={{ height: `${brutoH}px` }}
-                      title={`Bruto ${snap.label}: ${formatIDR(snap.bruto)}`}
-                      className="w-5 bg-sky-200 rounded-t-xs transition-all"
-                    />
-                    <div
-                      style={{ height: `${nettoH}px` }}
-                      title={`Bersih ${snap.label}: ${formatIDR(snap.netto)}`}
-                      className="w-5 bg-sky-600 rounded-t-xs transition-all"
-                    />
+          const buildSmoothPath = (pts: { x: number; y: number }[]) => {
+            if (pts.length === 0) return '';
+            if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+            let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+            for (let i = 0; i < pts.length - 1; i += 1) {
+              const p0 = pts[i];
+              const p1 = pts[i + 1];
+              const cx = ((p0.x + p1.x) / 2).toFixed(1);
+              d += ` C ${cx} ${p0.y.toFixed(1)}, ${cx} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+            }
+            return d;
+          };
+
+          const nettoLinePts = points.map((p) => ({ x: p.x, y: p.nettoY }));
+          const brutoLinePts = points.map((p) => ({ x: p.x, y: p.brutoY }));
+          const nettoPath = buildSmoothPath(nettoLinePts);
+          const brutoPath = buildSmoothPath(brutoLinePts);
+          const nettoAreaPath =
+            points.length >= 2
+              ? `${nettoPath} L ${points[points.length - 1].x.toFixed(1)} ${baselineY} L ${points[0].x.toFixed(1)} ${baselineY} Z`
+              : '';
+          const activePt = points[activeIdx] ?? null;
+
+          const formatShortMonthTick = (snap: MonthlySnapshot) => {
+            const parts = snap.label.trim().split(/\s+/);
+            if (parts.length >= 2) {
+              return `${parts[0].slice(0, 3)} '${parts[1].slice(-2)}`;
+            }
+            return snap.label.slice(0, 6);
+          };
+
+          return (
+            <>
+              <div className="px-4 sm:px-5 py-3 border-b border-sky-100 bg-sky-50/40 flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <TrendingUp className="w-4 h-4 text-sky-700 shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="font-display text-sm font-semibold text-slate-900 leading-snug">
+                      Tren Bruto vs Bersih
+                    </h3>
+                    <p className="text-[11px] text-slate-500 tabular-nums leading-snug truncate">
+                      Rata-rata bersih {formatCompactIDR(avgNetto)} · {filteredEntries.length} periode ({formatCompactIDR(totalNetto)})
+                    </p>
                   </div>
-                  <span className="text-xs font-medium text-slate-600 text-center">
-                    {snap.label}
+                </div>
+
+                <div className="flex items-center gap-3.5 text-[11px] font-medium text-slate-600 shrink-0">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="w-3 h-0.5 border-t-2 border-dashed border-sky-400"
+                      aria-hidden="true"
+                    />
+                    Bruto
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full bg-sky-600"
+                      aria-hidden="true"
+                    />
+                    Bersih
                   </span>
                 </div>
-              );
-            })}
-          </div>
-        </div>
+              </div>
+
+              <div className="px-3.5 sm:px-5 py-3 space-y-2">
+                {/* Strip Angka Periode Terpilih — Ringkas & Informatif */}
+                {activeSnap && (
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 bg-sky-50/55 border border-sky-100 rounded-xl text-xs tabular-nums">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-semibold text-slate-900 truncate">
+                        {activeSnap.label}
+                      </span>
+                      {momDiffPct !== null && (
+                        <span
+                          className={`text-[11px] font-semibold ${
+                            momDiffPct >= 0 ? 'text-emerald-700' : 'text-rose-600'
+                          }`}
+                        >
+                          {momDiffPct >= 0 ? '+' : ''}
+                          {momDiffPct.toFixed(1).replace('.', ',')}% bln sblm
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+                      <span className="text-[11px] text-slate-500">
+                        Bruto:{' '}
+                        <strong className="font-mono font-semibold text-slate-700">
+                          {formatCompactIDR(activeSnap.bruto)}
+                        </strong>
+                      </span>
+                      <span className="text-[11px] text-slate-500">
+                        Bersih:{' '}
+                        <strong className="font-mono font-bold text-sky-700">
+                          {formatIDR(activeSnap.netto)}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Area & Line SVG Kompak */}
+                {points.length > 0 && (
+                  <div className="w-full">
+                    <svg
+                      viewBox={`0 0 ${svgW} ${svgH}`}
+                      className="w-full h-auto min-h-[100px] max-h-[145px] overflow-visible select-none"
+                      role="img"
+                      aria-label="Grafik tren pendapatan bruto dan bersih"
+                    >
+                      <defs>
+                        <linearGradient id="historyNettoFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#0284c7" stopOpacity="0.24" />
+                          <stop offset="100%" stopColor="#0284c7" stopOpacity="0.01" />
+                        </linearGradient>
+                      </defs>
+
+                      {/* Grid horizontal tipis */}
+                      {[0, 0.5, 1].map((ratio) => {
+                        const gy = padT + ratio * plotH;
+                        return (
+                          <line
+                            key={ratio}
+                            x1={padL}
+                            y1={gy}
+                            x2={svgW - padR}
+                            y2={gy}
+                            stroke={ratio === 1 ? '#bae6fd' : '#e0f2fe'}
+                            strokeWidth="1"
+                            strokeDasharray={ratio === 1 ? undefined : '3 3'}
+                          />
+                        );
+                      })}
+
+                      {/* Kurva & Area */}
+                      {points.length >= 2 ? (
+                        <>
+                          <path d={nettoAreaPath} fill="url(#historyNettoFill)" />
+                          <path
+                            d={brutoPath}
+                            fill="none"
+                            stroke="#38bdf8"
+                            strokeWidth="1.75"
+                            strokeDasharray="4 3"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d={nettoPath}
+                            fill="none"
+                            stroke="#0284c7"
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                          />
+                        </>
+                      ) : (
+                        /* Single-period visual bar & node */
+                        (() => {
+                          const p = points[0];
+                          return (
+                            <>
+                              <rect
+                                x={p.x - 16}
+                                y={p.brutoY}
+                                width="14"
+                                height={Math.max(4, baselineY - p.brutoY)}
+                                rx="3"
+                                fill="#bae6fd"
+                              />
+                              <rect
+                                x={p.x + 2}
+                                y={p.nettoY}
+                                width="14"
+                                height={Math.max(4, baselineY - p.nettoY)}
+                                rx="3"
+                                fill="#0284c7"
+                              />
+                            </>
+                          );
+                        })()
+                      )}
+
+                      {/* Garis penunjuk vertikal titik aktif */}
+                      {activePt && points.length >= 2 && (
+                        <line
+                          x1={activePt.x}
+                          y1={padT}
+                          x2={activePt.x}
+                          y2={baselineY}
+                          stroke="#0284c7"
+                          strokeOpacity="0.25"
+                          strokeWidth="1"
+                          strokeDasharray="2 2"
+                        />
+                      )}
+
+                      {/* Titik interaktif */}
+                      {points.map((pt) => {
+                        const isActive = pt.idx === activeIdx;
+                        return (
+                          <g key={pt.snap.id}>
+                            {points.length >= 2 && (
+                              <>
+                                <circle
+                                  cx={pt.x}
+                                  cy={pt.brutoY}
+                                  r={isActive ? 3.5 : 2}
+                                  fill={isActive ? '#38bdf8' : '#7dd3fc'}
+                                  stroke="#ffffff"
+                                  strokeWidth="1"
+                                />
+                                <circle
+                                  cx={pt.x}
+                                  cy={pt.nettoY}
+                                  r={isActive ? 4.8 : 2.8}
+                                  fill="#0284c7"
+                                  stroke="#ffffff"
+                                  strokeWidth={isActive ? '2' : '1.25'}
+                                />
+                              </>
+                            )}
+                            <rect
+                              x={
+                                points.length <= 1
+                                  ? padL
+                                  : Math.max(padL, pt.x - plotW / Math.max(2, (count - 1) * 2))
+                              }
+                              y={0}
+                              width={
+                                points.length <= 1
+                                  ? plotW
+                                  : plotW / Math.max(1, count - 1)
+                              }
+                              height={svgH}
+                              fill="transparent"
+                              className="cursor-pointer"
+                              onMouseEnter={() => setHoveredChartIdx(pt.idx)}
+                              onClick={() => setHoveredChartIdx(pt.idx)}
+                            />
+                          </g>
+                        );
+                      })}
+                    </svg>
+
+                    {/* Label sumbu X ringkas & bisa diketuk */}
+                    <div className="mt-1 flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
+                      {points.map((pt) => {
+                        const isActive = pt.idx === activeIdx;
+                        return (
+                          <button
+                            key={pt.snap.id}
+                            type="button"
+                            onClick={() => setHoveredChartIdx(pt.idx)}
+                            className={`px-1.5 py-0.5 rounded-md text-[10.5px] tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
+                              isActive
+                                ? 'font-bold text-sky-700 bg-sky-50'
+                                : 'font-medium text-slate-500 hover:text-slate-800'
+                            }`}
+                          >
+                            {formatShortMonthTick(pt.snap)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          );
+        })()}
       </section>
 
       {/* Cadangkan, Pulihkan & Ekspor Data (Paling Bawah) */}

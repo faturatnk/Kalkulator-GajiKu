@@ -591,9 +591,25 @@ const TER_BRACKETS: Record<'A' | 'B' | 'C', [number, number][]> = {
 export const BPJS_KES_MAX_WAGE = 12_000_000; // Perpres 64/2020
 export const BPJS_JP_MAX_WAGE_2026 = 11_086_300; // PP 45/2015 (Berlaku Maret 2026)
 
+// PP 45/2015 Pasal 29 ayat (3): plafon upah JP disesuaikan setiap tahun mengikuti pertumbuhan PDB (~5,2%/thn proyeksi sejak 2026)
+export function getBpjsJpMaxWageForYear(targetYear: number = 2026): number {
+  const safeYear = Math.round(Number(targetYear) || 2026);
+  if (safeYear <= 2026) return BPJS_JP_MAX_WAGE_2026;
+  let cap = BPJS_JP_MAX_WAGE_2026;
+  for (let yr = 2027; yr <= safeYear; yr += 1) {
+    cap = Math.round((cap * 1.052) / 100) * 100;
+  }
+  return cap;
+}
+
+export function getBpjsKesMaxWageForYear(_targetYear: number = 2026): number {
+  return BPJS_KES_MAX_WAGE;
+}
+
 export function calculateCompanyBenefitAmount(
   rule: NonNullable<IncomeItem['autoRule']>,
-  baseSalary: number
+  baseSalary: number,
+  targetYear: number = 2026
 ): number {
   const safeSalary = Math.max(0, baseSalary);
   switch (rule) {
@@ -604,13 +620,21 @@ export function calculateCompanyBenefitAmount(
     case 'bpjs_jkm_company':
       return Math.round(safeSalary * 0.003);
     case 'bpjs_jp_company':
-      return Math.round(Math.min(safeSalary, BPJS_JP_MAX_WAGE_2026) * 0.02);
+      return Math.round(
+        Math.min(safeSalary, getBpjsJpMaxWageForYear(targetYear)) * 0.02
+      );
     case 'bpjs_kes_company':
-      return Math.round(Math.min(safeSalary, BPJS_KES_MAX_WAGE) * 0.04);
+      return Math.round(
+        Math.min(safeSalary, getBpjsKesMaxWageForYear(targetYear)) * 0.04
+      );
   }
 }
 
-export function getPPh21TERInfo(ptkp: PTKPStatus = 'TK/0', monthlyTaxableBruto: number) {
+export function getPPh21TERInfo(
+  ptkp: PTKPStatus = 'TK/0',
+  monthlyTaxableBruto: number,
+  _targetYear: number = 2026
+) {
   const option = PTKP_OPTIONS.find((o) => o.code === ptkp) ?? PTKP_OPTIONS[0];
   const table = TER_BRACKETS[option.terCategory];
   const zeroTaxLimit = table[0]?.[0] ?? 5_400_000;
@@ -990,11 +1014,16 @@ export function calculateDeductionAmount(
   deduction: DeductionItem,
   baseSalary: number,
   fixedSalaryAndAllowances: number,
-  taxableBruto: number
+  taxableBruto: number,
+  targetYear: number = 2026
 ): number {
   if (!deduction.enabled) return 0;
   if (deduction.type === 'pph21_ptkp') {
-    return getPPh21TERInfo(deduction.ptkpStatus ?? 'TK/0', taxableBruto).taxAmount;
+    return getPPh21TERInfo(
+      deduction.ptkpStatus ?? 'TK/0',
+      taxableBruto,
+      targetYear
+    ).taxAmount;
   }
   if (deduction.type === 'absence_daily') {
     const days = Math.max(0, deduction.absenceDays ?? 0);
@@ -1022,9 +1051,24 @@ export function calculateDeductionAmount(
       ? fixedSalaryAndAllowances
       : taxableBruto;
 
+  const isBpjsJp =
+    deduction.id === 'ded-bpjs-jp' ||
+    deduction.id === 'ded-co-bpjs-jp' ||
+    /jaminan\s*pensiun|\bbpjs\s*jp\b/i.test(deduction.name);
+  const isBpjsKes =
+    deduction.id === 'ded-bpjs-kes' ||
+    deduction.id === 'ded-co-bpjs-kes' ||
+    /bpjs\s*kes(ehatan)?/i.test(deduction.name);
+
+  const effectiveMaxCap = isBpjsJp
+    ? getBpjsJpMaxWageForYear(targetYear)
+    : isBpjsKes
+    ? getBpjsKesMaxWageForYear(targetYear)
+    : deduction.maxWageCap;
+
   const cappedBasis =
-    typeof deduction.maxWageCap === 'number' && deduction.maxWageCap > 0
-      ? Math.min(rawBasis, deduction.maxWageCap)
+    typeof effectiveMaxCap === 'number' && effectiveMaxCap > 0
+      ? Math.min(rawBasis, effectiveMaxCap)
       : rawBasis;
 
   return Math.max(0, Math.round((cappedBasis * deduction.value) / 100));

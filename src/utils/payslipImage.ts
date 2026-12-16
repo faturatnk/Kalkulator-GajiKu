@@ -115,18 +115,24 @@ export async function generatePayslipPngBlob(
     (d) => d.roleGroup !== 'perusahaan'
   );
 
+  const periodYear = Number(monthKey.slice(0, 4)) || 2026;
+
   const companyDedTotal = companyDeductions.reduce(
-    (sum, d) => sum + calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto),
+    (sum, d) =>
+      sum +
+      calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto, periodYear),
     0
   );
   const employeeDedTotal = employeeDeductions.reduce(
-    (sum, d) => sum + calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto),
+    (sum, d) =>
+      sum +
+      calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto, periodYear),
     0
   );
 
   const pphItem = deductions.find((d) => d.type === 'pph21_ptkp' && d.enabled);
   const pphInfo = pphItem
-    ? getPPh21TERInfo(pphItem.ptkpStatus ?? 'TK/0', taxableBruto)
+    ? getPPh21TERInfo(pphItem.ptkpStatus ?? 'TK/0', taxableBruto, periodYear)
     : null;
   const pphPctItem = !pphInfo
     ? deductions.find((d) => d.id === 'ded-pph21' && d.enabled)
@@ -191,7 +197,13 @@ export async function generatePayslipPngBlob(
       tone: 'sky',
     });
     companyDeductions.forEach((ded) => {
-      const amt = calculateDeductionAmount(ded, baseSalary, fixedBase, taxableBruto);
+      const amt = calculateDeductionAmount(
+        ded,
+        baseSalary,
+        fixedBase,
+        taxableBruto,
+        periodYear
+      );
       deductionRows.push({
         kind: 'item',
         label: ded.name,
@@ -208,7 +220,13 @@ export async function generatePayslipPngBlob(
       tone: 'neutral',
     });
     employeeDeductions.forEach((ded) => {
-      const amt = calculateDeductionAmount(ded, baseSalary, fixedBase, taxableBruto);
+      const amt = calculateDeductionAmount(
+        ded,
+        baseSalary,
+        fixedBase,
+        taxableBruto,
+        periodYear
+      );
       if (ded.type === 'absence_daily' && amt <= 0) {
         return;
       }

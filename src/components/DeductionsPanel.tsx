@@ -27,6 +27,7 @@ import { CompactCheckbox } from './CompactCheckbox';
 
 interface DeductionsPanelProps {
   deductions: DeductionItem[];
+  selectedYear?: number;
   baseSalary: number;
   fixedBase: number;
   taxableBruto: number;
@@ -75,6 +76,7 @@ const MANDATORY_IDS = new Set([
 
 export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
   deductions,
+  selectedYear = 2026,
   baseSalary,
   fixedBase,
   taxableBruto,
@@ -174,19 +176,35 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
   const mandatoryTotal = useMemo(
     () =>
       mandatoryDeductions.reduce(
-        (sum, d) => sum + calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto),
+        (sum, d) =>
+          sum +
+          calculateDeductionAmount(
+            d,
+            baseSalary,
+            fixedBase,
+            taxableBruto,
+            selectedYear
+          ),
         0
       ),
-    [mandatoryDeductions, baseSalary, fixedBase, taxableBruto]
+    [mandatoryDeductions, baseSalary, fixedBase, taxableBruto, selectedYear]
   );
 
   const companyBpjsTotal = useMemo(
     () =>
       companyDeductions.reduce(
-        (sum, d) => sum + calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto),
+        (sum, d) =>
+          sum +
+          calculateDeductionAmount(
+            d,
+            baseSalary,
+            fixedBase,
+            taxableBruto,
+            selectedYear
+          ),
         0
       ),
-    [companyDeductions, baseSalary, fixedBase, taxableBruto]
+    [companyDeductions, baseSalary, fixedBase, taxableBruto, selectedYear]
   );
 
   const activeCompanyCount = useMemo(
@@ -206,17 +224,29 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
   const taxTotal = useMemo(
     () =>
       taxDeductions.reduce(
-        (sum, d) => sum + calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto),
+        (sum, d) =>
+          sum +
+          calculateDeductionAmount(
+            d,
+            baseSalary,
+            fixedBase,
+            taxableBruto,
+            selectedYear
+          ),
         0
       ),
-    [taxDeductions, baseSalary, fixedBase, taxableBruto]
+    [taxDeductions, baseSalary, fixedBase, taxableBruto, selectedYear]
   );
 
   const taxSummaryText = useMemo(() => {
     if (taxDeductions.length === 0) return '';
     if (taxDeductions.length === 1) {
       const ded = taxDeductions[0];
-      const info = getPPh21TERInfo(ded.ptkpStatus ?? 'TK/0', taxableBruto);
+      const info = getPPh21TERInfo(
+        ded.ptkpStatus ?? 'TK/0',
+        taxableBruto,
+        selectedYear
+      );
       const rateLabel = String(info.ratePct).replace('.', ',');
       return ded.enabled
         ? `Aktif · Status ${ded.ptkpStatus ?? 'TK/0'} · TER ${info.terCategory} (${rateLabel}%)`
@@ -224,23 +254,37 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
     }
     const activeTaxCount = taxDeductions.filter((d) => d.enabled).length;
     return `${activeTaxCount} dari ${taxDeductions.length} pajak aktif`;
-  }, [taxDeductions, taxableBruto]);
+  }, [taxDeductions, taxableBruto, selectedYear]);
 
   const absenceTotal = useMemo(
     () =>
       absenceDeduction
-        ? calculateDeductionAmount(absenceDeduction, baseSalary, fixedBase, taxableBruto)
+        ? calculateDeductionAmount(
+            absenceDeduction,
+            baseSalary,
+            fixedBase,
+            taxableBruto,
+            selectedYear
+          )
         : 0,
-    [absenceDeduction, baseSalary, fixedBase, taxableBruto]
+    [absenceDeduction, baseSalary, fixedBase, taxableBruto, selectedYear]
   );
 
   const otherTotal = useMemo(
     () =>
       otherDeductions.reduce(
-        (sum, d) => sum + calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto),
+        (sum, d) =>
+          sum +
+          calculateDeductionAmount(
+            d,
+            baseSalary,
+            fixedBase,
+            taxableBruto,
+            selectedYear
+          ),
         0
       ),
-    [otherDeductions, baseSalary, fixedBase, taxableBruto]
+    [otherDeductions, baseSalary, fixedBase, taxableBruto, selectedYear]
   );
 
   const activeMandatoryCount = useMemo(
@@ -259,13 +303,19 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
     }
     const itemsText = otherDeductions
       .map((d) => {
-        const amt = calculateDeductionAmount(d, baseSalary, fixedBase, taxableBruto);
+        const amt = calculateDeductionAmount(
+          d,
+          baseSalary,
+          fixedBase,
+          taxableBruto,
+          selectedYear
+        );
         const amtLabel = d.enabled && amt > 0 ? `-${formatIDR(amt)}` : formatIDR(0);
         return `${d.name}${d.enabled ? '' : ' (Nonaktif)'} (${amtLabel})`;
       })
       .join(' · ');
     return `${activeOtherCount} dari ${otherDeductions.length} aktif: ${itemsText}`;
-  }, [otherDeductions, activeOtherCount, baseSalary, fixedBase, taxableBruto]);
+  }, [otherDeductions, activeOtherCount, baseSalary, fixedBase, taxableBruto, selectedYear]);
 
   const activeAbsenceDivisor =
     absenceDeduction?.workDaysPerMonth ?? cutoffPeriodInfo.recommendedWorkDays;
@@ -452,7 +502,8 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
       ded,
       baseSalary,
       fixedBase,
-      taxableBruto
+      taxableBruto,
+      selectedYear
     );
 
     const basisLabel =
@@ -753,7 +804,8 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                   ded,
                   baseSalary,
                   fixedBase,
-                  taxableBruto
+                  taxableBruto,
+                  selectedYear
                 );
                 return (
                   <div
@@ -830,12 +882,17 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
           {isTaxOpen && (
             <div className="border-t border-sky-100 divide-y divide-sky-100">
               {taxDeductions.map((ded) => {
-                const pphInfo = getPPh21TERInfo(ded.ptkpStatus ?? 'TK/0', taxableBruto);
+                const pphInfo = getPPh21TERInfo(
+                  ded.ptkpStatus ?? 'TK/0',
+                  taxableBruto,
+                  selectedYear
+                );
                 const computedTax = calculateDeductionAmount(
                   ded,
                   baseSalary,
                   fixedBase,
-                  taxableBruto
+                  taxableBruto,
+                  selectedYear
                 );
                 const rateText = String(pphInfo.ratePct).replace('.', ',');
 
