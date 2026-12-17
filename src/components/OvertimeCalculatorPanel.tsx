@@ -67,6 +67,7 @@ interface OvertimeCalculatorPanelProps {
   cutoffRangeLabel?: string;
   crossYearBaseSalaryByYear?: Record<number, number>;
   isPeriodLocked?: boolean;
+  onShowBottomPopup?: (message: string, isError?: boolean) => void;
   onRequestConfirm: (confirm: {
     title: string;
     message: string;
@@ -176,6 +177,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
   cutoffRangeLabel,
   crossYearBaseSalaryByYear,
   isPeriodLocked = false,
+  onShowBottomPopup,
   onRequestConfirm,
 }) => {
   const [draft, setDraft] = useState<DraftOvertimeForm>(INITIAL_DRAFT);
@@ -435,6 +437,13 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
         enabled: true,
         rows: [...rows, newEntry],
       });
+      const presetShort =
+        (newEntry.type && OVERTIME_SHIFT_PRESETS[newEntry.type]?.shortCode) ||
+        'Lembur';
+      const dateLabel = formatShortExcelDate(newEntry.date);
+      onShowBottomPopup?.(
+        `Data lembur ${dateLabel} (${presetShort}) berhasil disimpan ke ${monthName} ${selectedYear}`
+      );
     }
 
     setDraft(INITIAL_DRAFT);
@@ -450,6 +459,7 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
       parseCurrencyDigits(manualAmount),
       manualNotes.trim() || undefined
     );
+    onShowBottomPopup?.(`Upah lembur "${trimmed}" berhasil disimpan`);
     setManualName('');
     setManualAmount('');
     setManualNotes('');
@@ -541,6 +551,14 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
           : r
       ),
     });
+
+    const presetShort =
+      (editDraft.type && OVERTIME_SHIFT_PRESETS[editDraft.type]?.shortCode) ||
+      'Lembur';
+    const dateLabel = formatShortExcelDate(editDraft.date);
+    onShowBottomPopup?.(
+      `Perubahan data lembur ${dateLabel} (${presetShort}) berhasil disimpan`
+    );
 
     setEditingRowId(null);
     setEditError(null);
@@ -1947,6 +1965,13 @@ export const OvertimeCalculatorPanel: React.FC<OvertimeCalculatorPanelProps> = (
               (a.date || '').localeCompare(b.date || '')
             );
             onChange({ ...config, enabled: true, rows: nextRows });
+            const presetShort =
+              (newRow.type && OVERTIME_SHIFT_PRESETS[newRow.type]?.shortCode) ||
+              'Lembur';
+            const dateLabel = formatShortExcelDate(newRow.date);
+            onShowBottomPopup?.(
+              `Data lembur ${dateLabel} (${presetShort}) berhasil disimpan`
+            );
           }
         }}
         onRequestDelete={() => {

@@ -113,9 +113,10 @@ interface AppSettingsPanelProps {
   onCheckForUpdate?: () => Promise<void> | void;
   onOpenUpdateModal?: () => void;
   dataSummary?: SettingsDataSummary;
+  focusedGroupRequest?: { groupId: SettingsGroupId; nonce: number } | null;
 }
 
-type SettingsGroupId =
+export type SettingsGroupId =
   | 'profile'
   | 'payroll'
   | 'display'
@@ -332,17 +333,18 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onCheckForUpdate,
   onOpenUpdateModal,
   dataSummary,
+  focusedGroupRequest = null,
 }) => {
-  const [openGroups, setOpenGroups] = useState<Record<SettingsGroupId, boolean>>({
-    profile: false,
-    payroll: false,
-    display: false,
-    notifications: false,
-    test_notifications: false,
-    security: false,
-    backup: false,
-    app: false,
-  });
+  const [openGroups, setOpenGroups] = useState<Record<SettingsGroupId, boolean>>(() => ({
+    profile: focusedGroupRequest?.groupId === 'profile',
+    payroll: focusedGroupRequest?.groupId === 'payroll',
+    display: focusedGroupRequest?.groupId === 'display',
+    notifications: focusedGroupRequest?.groupId === 'notifications',
+    test_notifications: focusedGroupRequest?.groupId === 'test_notifications',
+    security: focusedGroupRequest?.groupId === 'security',
+    backup: focusedGroupRequest?.groupId === 'backup',
+    app: focusedGroupRequest?.groupId === 'app',
+  }));
 
   const [pinDraft, setPinDraft] = useState(
     settings.pinCode?.length === 6 ? settings.pinCode : ''
@@ -406,6 +408,22 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   useEffect(() => {
     setPinDraft(settings.pinCode?.length === 6 ? settings.pinCode : '');
   }, [settings.pinCode]);
+
+  useEffect(() => {
+    if (!focusedGroupRequest?.groupId) return;
+    const targetGroup = focusedGroupRequest.groupId;
+    setOpenGroups((prev) => ({
+      ...prev,
+      [targetGroup]: true,
+    }));
+    const timer = window.setTimeout(() => {
+      const el = document.getElementById(`settings-group-btn-${targetGroup}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [focusedGroupRequest]);
 
   useEffect(() => {
     const q = settings.pinSecurityQuestion?.trim() || '';

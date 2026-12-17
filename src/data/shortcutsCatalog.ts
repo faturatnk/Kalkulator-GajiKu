@@ -156,10 +156,12 @@ export const SHORTCUT_CATALOG: QuickShortcutItem[] = [
   },
   {
     id: 'sc-setup-profil',
-    label: 'Profil & Lokasi',
-    description: 'Atur identitas karyawan, UMK & shift saat ini',
+    label: 'Profil',
+    description: 'Atur identitas karyawan & data pada slip gaji',
     icon: 'user_check',
-    actionType: 'open_setup',
+    actionType: 'navigate',
+    tab: 'app_settings',
+    targetId: 'settings-group-btn-profile',
   },
   {
     id: 'sc-pengaturan',
@@ -243,6 +245,7 @@ export const SHORTCUT_TARGET_PRESETS: ShortcutTargetPreset[] = [
   { key: 'nav:umk', label: 'Tabel Daftar UMK & UMP Resmi', defaultIcon: 'table', actionType: 'navigate', tab: 'umk' },
   { key: 'nav:riwayat', label: 'Halaman Riwayat Gaji Bulanan', defaultIcon: 'history', actionType: 'navigate', tab: 'riwayat' },
   { key: 'nav:app_settings', label: 'Halaman Pengaturan Aplikasi', defaultIcon: 'settings', actionType: 'navigate', tab: 'app_settings' },
+  { key: 'nav:app_settings_profile', label: 'Pengaturan: Profil Karyawan', defaultIcon: 'user_check', actionType: 'navigate', tab: 'app_settings', targetId: 'settings-group-btn-profile' },
   { key: 'act:open_payslip', label: 'Aksi: Buka Pratinjau & Cetak Slip PDF', defaultIcon: 'file_text', actionType: 'open_payslip' },
   { key: 'act:save_month', label: 'Aksi: Simpan & Tutup Periode Bulan Ini', defaultIcon: 'bookmark', actionType: 'save_month' },
   { key: 'act:toggle_privacy', label: 'Aksi: Sembunyikan / Tampilkan Nominal', defaultIcon: 'eye', actionType: 'toggle_privacy' },
@@ -299,6 +302,33 @@ export function sanitizeQuickShortcutsConfig(
     .map((entry) => {
       const iconKey: QuickShortcutIconKey =
         entry.icon && entry.icon in SHORTCUT_ICON_MAP ? entry.icon : 'star';
+      const isLegacyProfileSetup =
+        entry.id === 'sc-setup-profil' &&
+        !entry.isCustom &&
+        (entry.actionType === 'open_setup' ||
+          entry.label.trim() === 'Profil & Lokasi');
+
+      if (isLegacyProfileSetup) {
+        return {
+          id: entry.id,
+          label:
+            entry.label.trim() === 'Profil & Lokasi'
+              ? 'Profil'
+              : entry.label.trim().slice(0, 32),
+          description:
+            !entry.description ||
+            entry.description.trim() ===
+              'Atur identitas karyawan, UMK & shift saat ini'
+              ? 'Atur identitas karyawan & data pada slip gaji'
+              : entry.description.trim().slice(0, 70),
+          icon: iconKey,
+          actionType: 'navigate' as QuickShortcutActionType,
+          tab: 'app_settings' as QuickShortcutItem['tab'],
+          targetId: 'settings-group-btn-profile',
+          isCustom: false,
+        };
+      }
+
       const actionType: QuickShortcutActionType =
         entry.actionType === 'open_payslip' ||
         entry.actionType === 'save_month' ||

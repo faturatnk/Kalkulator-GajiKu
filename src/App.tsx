@@ -103,7 +103,7 @@ import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
 import { PayslipPreviewModal } from './components/PayslipPreviewModal';
 import { PayslipDocument } from './components/PayslipDocument';
 import { PayslipComparisonPanel } from './components/PayslipComparisonPanel';
-import { AppSettingsPanel } from './components/AppSettingsPanel';
+import { AppSettingsPanel, SettingsGroupId } from './components/AppSettingsPanel';
 import { InitialSetupModal, InitialSetupResult } from './components/InitialSetupModal';
 import { WelcomeScreenModal } from './components/WelcomeScreenModal';
 import { QuickShortcutsModal } from './components/QuickShortcutsModal';
@@ -827,38 +827,16 @@ function getPrimarySlideIndex(tab: AppTab): number {
   return -1;
 }
 
-function isInteractiveOrHorizontalScroll(target: EventTarget | null): boolean {
-  let node = target instanceof HTMLElement ? target : null;
-  while (node && node.tagName !== 'MAIN') {
-    const tag = node.tagName;
-    if (
-      tag === 'INPUT' ||
-      tag === 'TEXTAREA' ||
-      tag === 'SELECT' ||
-      tag === 'OPTION' ||
-      node.hasAttribute('data-no-tab-swipe')
-    ) {
-      return true;
-    }
-    const overflowX = window.getComputedStyle(node).overflowX;
-    if (
-      (overflowX === 'auto' || overflowX === 'scroll') &&
-      node.scrollWidth > node.clientWidth + 6
-    ) {
-      return true;
-    }
-    node = node.parentElement;
-  }
-  return false;
-}
-
 export default function App() {
   const [initial] = useState<StoredState>(() => loadInitialState());
   const today = useRealtimeNow();
 
   const [activeTab, setActiveTab] = useState<AppTab>('ringkasan');
+  const [settingsGroupRequest, setSettingsGroupRequest] = useState<{
+    groupId: SettingsGroupId;
+    nonce: number;
+  } | null>(null);
   const [tabMotionDir, setTabMotionDir] = useState<'next' | 'prev' | 'fade'>('fade');
-  const mainTouchRef = useRef<{ x: number; y: number } | null>(null);
   const dockTouchRef = useRef<{ x: number; y: number; swiped: boolean } | null>(null);
   const [selectedMonth, setSelectedMonth] = useState<number>(initial.selectedMonth);
   const [selectedYear, setSelectedYear] = useState<number>(initial.selectedYear);
@@ -1888,6 +1866,17 @@ export default function App() {
     setActiveTab(tab);
     setIsMobileMenuOpen(false);
     setIsOtherMenuOpen(false);
+    if (tab === 'app_settings') {
+      if (targetElementId?.startsWith('settings-group-btn-')) {
+        const groupId = targetElementId.replace(
+          'settings-group-btn-',
+          ''
+        ) as SettingsGroupId;
+        setSettingsGroupRequest({ groupId, nonce: Date.now() });
+      } else {
+        setSettingsGroupRequest(null);
+      }
+    }
     if (targetElementId === 'kelola-sec-thp') {
       setActiveKelolaSection('thp');
     } else if (tab === 'potongan' || targetElementId === 'kelola-sec-potongan') {
@@ -1908,38 +1897,6 @@ export default function App() {
       }, 80);
     } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  const handleMainTouchStart = (event: React.TouchEvent<HTMLElement>) => {
-    if (event.touches.length !== 1) return;
-    if (getPrimarySlideIndex(activeTab) === -1) return;
-    if (isInteractiveOrHorizontalScroll(event.target)) {
-      mainTouchRef.current = null;
-      return;
-    }
-    const touch = event.touches[0];
-    mainTouchRef.current = { x: touch.clientX, y: touch.clientY };
-  };
-
-  const handleMainTouchEnd = (event: React.TouchEvent<HTMLElement>) => {
-    const start = mainTouchRef.current;
-    mainTouchRef.current = null;
-    if (!start || event.changedTouches.length === 0) return;
-
-    const currentIdx = getPrimarySlideIndex(activeTab);
-    if (currentIdx === -1) return;
-
-    const touch = event.changedTouches[0];
-    const deltaX = touch.clientX - start.x;
-    const deltaY = touch.clientY - start.y;
-    if (Math.abs(deltaX) < 58 || Math.abs(deltaX) <= Math.abs(deltaY) * 1.35) {
-      return;
-    }
-
-    const nextIdx = deltaX < 0 ? currentIdx + 1 : currentIdx - 1;
-    if (nextIdx >= 0 && nextIdx < BOTTOM_SLIDE_ORDER.length) {
-      handleNavigateTab(BOTTOM_SLIDE_ORDER[nextIdx]);
     }
   };
 
@@ -4895,11 +4852,7 @@ export default function App() {
         )}
 
         {/* Main Centered Content Viewport */}
-        <main
-          onTouchStart={handleMainTouchStart}
-          onTouchEnd={handleMainTouchEnd}
-          className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-28 md:pb-8 space-y-4 sm:space-y-5 no-print"
-        >
+        <main className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-28 md:pb-8 space-y-4 sm:space-y-5 no-print">
 
           {/* Active Menu Title Header (Compact & Simpel) */}
           <div className="flex items-center justify-between gap-2 pb-1">
@@ -5544,7 +5497,15 @@ export default function App() {
                 handleManualChangePeriod(moIdx, yr);
               }
 
-              showToast(`Lembur ditambahkan otomatis ke rekap ${targetMonthLabel}`);
+              const presetShort =
+                (row.type && OVERTIME_SHIFT_PRESETS[row.type]?.shortCode) ||
+                'Lembur';
+              const dateLabel = row.date ? formatShortExcelDate(row.date) : '';
+              showBottomBackupPopup(
+                dateLabel
+                  ? `Data lembur ${dateLabel} (${presetShort}) berhasil disimpan ke ${targetMonthLabel}`
+                  : `Data lembur (${presetShort}) berhasil disimpan ke ${targetMonthLabel}`
+              );
             }}
             onDeleteOvertimeFromCalendar={(targetKey, rowIds) => {
               const idSet = new Set(rowIds);
@@ -5576,6 +5537,7 @@ export default function App() {
             }
             crossYearBaseSalaryByYear={crossYearOvertimeBaseByYear}
             isPeriodLocked={Boolean(editingSnapshotSession)}
+            onShowBottomPopup={showBottomBackupPopup}
             onRequestConfirm={setDeleteConfirm}
           />
         )}
@@ -5788,6 +5750,7 @@ export default function App() {
             onOpenSetupWizard={() => setIsSetupModalOpen(true)}
             onOpenWelcomeScreen={() => setIsWelcomeOpen(true)}
             onShowToast={showToast}
+            focusedGroupRequest={settingsGroupRequest}
           />
         )}
           </div>
@@ -6108,7 +6071,7 @@ export default function App() {
           id="manual-backup-bottom-popup"
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md no-print animate-toast-in"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-2rem)] max-w-md no-print animate-toast-in"
         >
           <div
             className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl backdrop-blur-md text-xs font-medium ${
@@ -6135,7 +6098,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setBottomBackupPopup(null)}
-              aria-label="Tutup pemberitahuan backup"
+              aria-label="Tutup pemberitahuan"
               className={`p-1.5 -mr-1 rounded-lg transition-colors shrink-0 cursor-pointer ${
                 bottomBackupPopup.isError
                   ? 'text-rose-500 hover:text-rose-800 hover:bg-rose-100/70'
