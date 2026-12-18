@@ -708,7 +708,7 @@ export const QuickShortcutsModal: React.FC<QuickShortcutsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="px-5 sm:px-6 pt-3.5 pb-[max(0.875rem,var(--app-safe-bottom))] sm:py-3.5 border-t border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleResetDefault}

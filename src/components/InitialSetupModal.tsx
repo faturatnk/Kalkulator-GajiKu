@@ -473,7 +473,7 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
 
       {/* Top m-Banking Stepper Header */}
       <header className="relative z-20 bg-white shrink-0">
-        <div className="max-w-xl mx-auto px-5 sm:px-6 pt-[max(1.125rem,env(safe-area-inset-top))] pb-3.5">
+        <div className="max-w-xl mx-auto px-5 sm:px-6 pt-[max(1.125rem,var(--app-safe-top))] pb-3.5">
           <div className="flex items-center justify-between gap-3">
             <BrandLogo size="sm" />
             <button
@@ -1055,7 +1055,7 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
         </div>
 
         {/* Sticky m-Banking Bottom Footer */}
-        <footer className="relative z-20 bg-white shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <footer className="relative z-20 bg-white shrink-0 pb-[max(1rem,var(--app-safe-bottom))]">
           {/* Deep white fade blending body smoothly into footer & navigation bar */}
           <div
             className="pointer-events-none select-none absolute left-0 right-0 -top-10 h-10 bg-gradient-to-t from-white via-white/90 to-transparent"

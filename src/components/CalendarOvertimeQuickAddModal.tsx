@@ -589,7 +589,7 @@ export const CalendarOvertimeQuickAddModal: React.FC<
         </div>
 
         {/* Sticky Compact Footer */}
-        <div className="px-4 py-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+        <div className="px-4 pt-3 pb-[max(0.75rem,var(--app-safe-bottom))] sm:py-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
           {existingRowsOnDate.length > 0 && onRequestDelete ? (
             <button
               type="button"

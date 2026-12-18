@@ -498,7 +498,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
         </div>
 
         {/* Header seragam di semua slide: halaman depan tanpa logo atas, slide 2+ dengan logo di kiri */}
-        <header className="relative z-30 bg-gradient-to-b from-white via-white/95 to-transparent px-5 sm:px-6 pt-[max(1.125rem,env(safe-area-inset-top))] sm:pt-5 pb-3 flex items-center justify-between gap-3 shrink-0">
+        <header className="relative z-30 bg-gradient-to-b from-white via-white/95 to-transparent px-5 sm:px-6 pt-[max(1.125rem,var(--app-safe-top))] sm:pt-5 pb-3 flex items-center justify-between gap-3 shrink-0">
           <div className="min-h-[40px] flex items-center min-w-0">
             {!isFirstSlide && <BrandLogo size="sm" variant="default" />}
           </div>
@@ -514,7 +514,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
 
         {isFirstSlide ? (
           /* Halaman Paling Depan: Kanvas putih bersih + emblem logo KG */
-          <div className="relative z-20 flex-1 min-h-0 flex flex-col justify-end px-6 sm:px-7 pt-2 pb-[max(1.375rem,env(safe-area-inset-bottom))] text-slate-900">
+          <div className="relative z-20 flex-1 min-h-0 flex flex-col justify-end px-6 sm:px-7 pt-2 pb-[max(1.375rem,var(--app-safe-bottom))] text-slate-900">
             <div className="my-auto pt-4 pb-6 flex flex-col items-start">
               <img
                 src={logoKgSrc}
@@ -587,7 +587,7 @@ export const WelcomeScreenModal: React.FC<WelcomeScreenModalProps> = ({
               <InAppVisualPreview slideId={activeSlide.id} />
             </div>
 
-            <div className="relative z-10 shrink-0 bg-gradient-to-t from-white via-white/95 to-white/80 px-6 sm:px-8 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <div className="relative z-10 shrink-0 bg-gradient-to-t from-white via-white/95 to-white/80 px-6 sm:px-8 pt-3 pb-[max(1.25rem,var(--app-safe-bottom))]">
               <div className="text-center">
                 <p className="text-[11.5px] font-semibold tracking-wide text-[#1B85E8]">
                   {activeSlide.eyebrow}

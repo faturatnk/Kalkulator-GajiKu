@@ -134,14 +134,27 @@ jobs:
                 'Theme.AppCompat.DayNight.NoActionBar',
                 'Theme.AppCompat.Light.NoActionBar'
               );
+              const extraThemeItems = [];
               if (!styles.includes('android:windowBackground')) {
+                extraThemeItems.push('        <item name=\"android:windowBackground\">#FFFFFF</item>');
+              }
+              if (!styles.includes('android:statusBarColor')) {
+                extraThemeItems.push('        <item name=\"android:statusBarColor\">@android:color/transparent</item>');
+              }
+              if (!styles.includes('android:navigationBarColor')) {
+                extraThemeItems.push('        <item name=\"android:navigationBarColor\">@android:color/transparent</item>');
+              }
+              if (!styles.includes('android:windowLightStatusBar')) {
+                extraThemeItems.push('        <item name=\"android:windowLightStatusBar\">true</item>');
+              }
+              if (extraThemeItems.length > 0 && styles.includes('<item name=\"android:background\">@null</item>')) {
                 styles = styles.replace(
                   '<item name=\"android:background\">@null</item>',
-                  '<item name=\"android:background\">@null</item>\n        <item name=\"android:windowBackground\">#FFFFFF</item>'
+                  '<item name=\"android:background\">@null</item>\n' + extraThemeItems.join('\n')
                 );
               }
               fs.writeFileSync(stylesPath, styles, 'utf8');
-              console.log('Updated Android styles.xml for clean light status bar background');
+              console.log('Updated Android styles.xml for transparent status & navigation bars');
             }
           "
 

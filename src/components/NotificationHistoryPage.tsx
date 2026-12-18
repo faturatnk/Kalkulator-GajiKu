@@ -180,7 +180,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
       aria-labelledby="notif-history-page-title"
     >
       {/* Fullscreen Top App Bar */}
-      <header className="w-full bg-white shrink-0">
+      <header className="w-full pt-[var(--app-safe-top)] bg-white/95 backdrop-blur-md shrink-0">
         <div className="w-full px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1
@@ -224,7 +224,7 @@ export const NotificationHistoryPage: React.FC<NotificationHistoryPageProps> = (
 
       {/* Scrollable Fullscreen Content — Edge-to-Edge Tanpa Border */}
       <div className="flex-1 overflow-y-auto overscroll-contain bg-white">
-        <div className="w-full pb-12">
+        <div className="w-full pb-[calc(3rem+var(--app-safe-bottom))]">
           {/* Filter & Clear Controls */}
           {history.length > 0 && (
             <div className="w-full px-4 sm:px-6 py-3 bg-[#F5FAFF]/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">

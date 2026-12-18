@@ -339,7 +339,7 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[80] h-[100dvh] w-full flex flex-col justify-between items-center px-5 sm:px-6 pt-8 sm:pt-12 pb-[max(1.5rem,env(safe-area-inset-bottom))] bg-white text-slate-900 select-none overflow-y-auto overscroll-none no-print"
+      className="fixed inset-0 z-[80] h-[100dvh] w-full flex flex-col justify-between items-center px-5 sm:px-6 pt-[max(2rem,calc(var(--app-safe-top)+0.75rem))] sm:pt-12 pb-[max(1.5rem,var(--app-safe-bottom))] bg-white text-slate-900 select-none overflow-y-auto overscroll-none no-print"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pin-lock-title"

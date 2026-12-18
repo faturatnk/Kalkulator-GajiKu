@@ -251,7 +251,7 @@ export const MonthDetailModal: React.FC<MonthDetailModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-4 sm:px-6 py-3 sm:py-3.5 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="px-4 sm:px-6 pt-3 pb-[max(0.75rem,var(--app-safe-bottom))] sm:py-3.5 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div>
             {!isUnsavedActive && onDelete && (
               <button

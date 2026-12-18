@@ -4538,7 +4538,7 @@ export default function App() {
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Minimalist Top Bar */}
-        <header className="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] no-print">
+        <header className="sticky top-0 z-30 pt-[var(--app-safe-top)] bg-white/90 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] no-print">
           <div className="max-w-[1180px] mx-auto h-14 md:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 lg:gap-6">
             {/* Zone 1: Brand Logo on < lg, concise workspace header on lg+ */}
             <button
@@ -4758,7 +4758,7 @@ export default function App() {
               <BlueCardBackdrop variant="sidebar" tone="light" />
 
               {/* Drawer Header */}
-              <div className="relative px-3 pt-3.5 pb-2 flex items-center justify-between gap-2 shrink-0 touch-none select-none">
+              <div className="relative px-3 pt-[max(0.875rem,var(--app-safe-top))] pb-2 flex items-center justify-between gap-2 shrink-0 touch-none select-none">
                 <div className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-sky-50/65 flex items-center">
                   <BrandLogo size="sm" />
                 </div>
@@ -4841,18 +4841,20 @@ export default function App() {
               </nav>
 
               {/* Drawer Bottom Active Period Take-Home Pay Card */}
-              <SidebarTakeHomeCard
-                periodLabel={periodLabel}
-                totalNetto={financials.totalNetto}
-                isAmountsHidden={isAmountsHidden}
-                onToggleHideAmounts={() => setIsAmountsHidden((prev) => !prev)}
-              />
+              <div className="pb-[var(--app-safe-bottom)] shrink-0">
+                <SidebarTakeHomeCard
+                  periodLabel={periodLabel}
+                  totalNetto={financials.totalNetto}
+                  isAmountsHidden={isAmountsHidden}
+                  onToggleHideAmounts={() => setIsAmountsHidden((prev) => !prev)}
+                />
+              </div>
             </aside>
           </div>
         )}
 
         {/* Main Centered Content Viewport */}
-        <main className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-28 md:pb-8 space-y-4 sm:space-y-5 no-print">
+        <main className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-[calc(7rem+var(--app-safe-bottom))] md:pb-[calc(2rem+var(--app-safe-bottom))] space-y-4 sm:space-y-5 no-print">
 
           {/* Active Menu Title Header (Compact & Simpel) */}
           <div className="flex items-center justify-between gap-2 pb-1">
@@ -5760,7 +5762,7 @@ export default function App() {
       {/* Minimalist Expanding Active Pill Mobile Bottom Dock (Gaya 4 + Geser/Slide) */}
       <nav
         aria-label="Navigasi Cepat Bawah"
-        className="fixed bottom-0 left-0 right-0 z-40 md:hidden px-3 pb-[max(0.625rem,env(safe-area-inset-bottom))] pointer-events-none no-print"
+        className="fixed bottom-0 left-0 right-0 z-40 md:hidden px-3 pb-[max(0.625rem,var(--app-safe-bottom))] pointer-events-none no-print"
       >
         <div
           onTouchStart={handleDockTouchStart}
@@ -6071,7 +6073,7 @@ export default function App() {
           id="manual-backup-bottom-popup"
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-2rem)] max-w-md no-print animate-toast-in"
+          className="fixed bottom-[calc(5.25rem+var(--app-safe-bottom))] md:bottom-[calc(1.5rem+var(--app-safe-bottom))] left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-2rem)] max-w-md no-print animate-toast-in"
         >
           <div
             className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl backdrop-blur-md text-xs font-medium ${

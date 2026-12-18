@@ -38,7 +38,7 @@ export const AppSplashScreen: React.FC<AppSplashScreenProps> = ({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center px-6 bg-white select-none no-print transition-opacity duration-300 ease-out ${
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center px-6 pt-[var(--app-safe-top)] pb-[var(--app-safe-bottom)] bg-white select-none no-print transition-opacity duration-300 ease-out ${
         isLeaving ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       aria-label="Memuat Kalkulator GajiKu"

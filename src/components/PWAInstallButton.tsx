@@ -117,7 +117,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 </div>
 
                 {/* Sticky Footer with Safe-Area Support */}
-                <div className="px-4 sm:px-5 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:py-3.5 bg-slate-50/70 border-t border-sky-100 shrink-0">
+                <div className="px-4 sm:px-5 pt-3 pb-[max(0.875rem,var(--app-safe-bottom))] sm:py-3.5 bg-slate-50/70 border-t border-sky-100 shrink-0">
                   <button
                     type="button"
                     onClick={() => setShowIOSGuide(false)}
