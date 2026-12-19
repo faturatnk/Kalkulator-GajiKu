@@ -70,6 +70,7 @@ interface DashboardOverviewProps {
   onOpenEditShortcuts?: () => void;
   onNavigateTab?: (tab: AppTab, targetElementId?: string) => void;
   isDemoMode?: boolean;
+  isPreviewMode?: boolean;
   hasHrComparisons?: boolean;
   onLoadDemoSample?: () => void;
   onClearDemoSample?: () => void;
@@ -104,6 +105,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onOpenEditShortcuts,
   onNavigateTab,
   isDemoMode = false,
+  isPreviewMode = false,
   hasHrComparisons = false,
   onLoadDemoSample,
   onClearDemoSample,
@@ -195,7 +197,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   };
 
   const shouldShowOnboardingGuide =
-    !isDemoMode && baseSalary === 0 && snapshots.length === 0;
+    !isPreviewMode && !isDemoMode && baseSalary === 0 && snapshots.length === 0;
 
   return (
     <div className="space-y-6">
@@ -368,7 +370,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       )}
 
       {/* Notifikasi Jadwal Shift Hari Ini & Estimasi Lembur Otomatis */}
-      {showTodayShiftBanner && (
+      {showTodayShiftBanner && !isPreviewMode && (
       <section
         aria-label="Notifikasi Jadwal Shift Hari Ini"
         className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5"

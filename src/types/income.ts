@@ -208,6 +208,8 @@ export interface AppSettings {
   cutoffReminderDaysBefore?: 1 | 2 | 3 | 5;
   reminderTimeMode?: 'follow_shift' | 'custom';
   reminderTimeHour?: number;
+  developerOptionsEnabled?: boolean;
+  developerSimulatedDate?: string;
 }
 
 export type ComparisonBucketKey =

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  Code2,
   Compass,
   Copy,
   Database,
@@ -17,18 +18,22 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileCode2,
   FlaskConical,
   FolderSync,
+  HardDrive,
   HardDriveDownload,
   HardDriveUpload,
   HelpCircle,
   KeyRound,
   Lock,
+  PlayCircle,
   RefreshCw,
   RotateCcw,
   Send,
   Share2,
   Shield,
+  Sparkles,
   Trash2,
   Unlink,
   UserRound,
@@ -74,6 +79,24 @@ export interface SettingsDataSummary {
   overtimeLogsCount: number;
 }
 
+export interface DeveloperStorageEntry {
+  key: string;
+  bytes: number;
+}
+
+export interface DeveloperStorageInfo {
+  totalBytes: number;
+  keyCount: number;
+  entries: DeveloperStorageEntry[];
+}
+
+function formatBytesReadable(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 function maskRecoveryCode(code: string): string {
   return code
     .split('-')
@@ -101,6 +124,17 @@ interface AppSettingsPanelProps {
   onRequestFactoryReset: () => void;
   onOpenSetupWizard?: () => void;
   onOpenWelcomeScreen?: () => void;
+  onReplaySplashScreen?: () => void;
+  onOpenUpdatePreview?: () => void;
+  isDemoMode?: boolean;
+  onLoadDemoSample?: () => void;
+  onClearDemoSample?: () => void;
+  onResetSystemFlags?: () => void;
+  isSimulatedDateActive?: boolean;
+  activeDateLabel?: string;
+  effectiveUmkYear?: number;
+  getDeveloperStorageInfo?: () => DeveloperStorageInfo;
+  getRawDebugJson?: () => string;
   onOpenNotificationHistory?: () => void;
   onShowToast: (msg: string) => void;
   linkedBackupFile?: LinkedAutoBackupFileInfo | null;
@@ -121,10 +155,10 @@ export type SettingsGroupId =
   | 'payroll'
   | 'display'
   | 'notifications'
-  | 'test_notifications'
   | 'security'
   | 'backup'
-  | 'app';
+  | 'app'
+  | 'developer';
 
 interface TestNotificationPreset {
   key: string;
@@ -321,6 +355,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onRequestFactoryReset,
   onOpenSetupWizard,
   onOpenWelcomeScreen,
+  onReplaySplashScreen,
+  onOpenUpdatePreview,
+  isDemoMode = false,
+  onLoadDemoSample,
+  onClearDemoSample,
+  onResetSystemFlags,
+  isSimulatedDateActive = false,
+  activeDateLabel,
+  effectiveUmkYear,
+  getDeveloperStorageInfo,
+  getRawDebugJson,
   onOpenNotificationHistory,
   onShowToast,
   linkedBackupFile,
@@ -340,10 +385,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     payroll: focusedGroupRequest?.groupId === 'payroll',
     display: focusedGroupRequest?.groupId === 'display',
     notifications: focusedGroupRequest?.groupId === 'notifications',
-    test_notifications: focusedGroupRequest?.groupId === 'test_notifications',
     security: focusedGroupRequest?.groupId === 'security',
     backup: focusedGroupRequest?.groupId === 'backup',
     app: focusedGroupRequest?.groupId === 'app',
+    developer: focusedGroupRequest?.groupId === 'developer',
   }));
 
   const [pinDraft, setPinDraft] = useState(
@@ -380,8 +425,23 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     useState<NotificationPermissionState>('prompt');
   const [testingNotifKey, setTestingNotifKey] = useState<string | null>(null);
   const [sentNotifKeys, setSentNotifKeys] = useState<Record<string, boolean>>({});
+  const [storageInfo, setStorageInfo] = useState<DeveloperStorageInfo | null>(null);
+  const [copiedDiag, setCopiedDiag] = useState(false);
+  const [showRawJson, setShowRawJson] = useState(false);
+  const [rawJsonText, setRawJsonText] = useState('');
+  const [copiedRawJson, setCopiedRawJson] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const devTapCountRef = useRef<number>(0);
+  const devTapResetTimerRef = useRef<number | null>(null);
   const isNativeApp = isCapacitorNative();
+
+  useEffect(() => {
+    return () => {
+      if (devTapResetTimerRef.current !== null) {
+        window.clearTimeout(devTapResetTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -408,6 +468,22 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   useEffect(() => {
     setPinDraft(settings.pinCode?.length === 6 ? settings.pinCode : '');
   }, [settings.pinCode]);
+
+  useEffect(() => {
+    if (!openGroups.developer || !settings.developerOptionsEnabled) return;
+    if (getDeveloperStorageInfo) {
+      setStorageInfo(getDeveloperStorageInfo());
+    }
+    if (showRawJson && getRawDebugJson) {
+      setRawJsonText(getRawDebugJson());
+    }
+  }, [
+    openGroups.developer,
+    settings.developerOptionsEnabled,
+    showRawJson,
+    getDeveloperStorageInfo,
+    getRawDebugJson,
+  ]);
 
   useEffect(() => {
     if (!focusedGroupRequest?.groupId) return;
@@ -458,11 +534,64 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       payroll: nextState,
       display: nextState,
       notifications: nextState,
-      test_notifications: nextState,
       security: nextState,
       backup: nextState,
       app: nextState,
+      developer: settings.developerOptionsEnabled ? nextState : false,
     });
+  };
+
+  const handleVersionTap = () => {
+    if (settings.developerOptionsEnabled) {
+      setOpenGroups((prev) => ({
+        ...prev,
+        developer: true,
+      }));
+      onShowToast('Opsi Pengembang sudah aktif');
+      window.setTimeout(() => {
+        document
+          .getElementById('settings-group-btn-developer')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+      return;
+    }
+
+    if (devTapResetTimerRef.current !== null) {
+      window.clearTimeout(devTapResetTimerRef.current);
+    }
+
+    const nextCount = devTapCountRef.current + 1;
+    devTapCountRef.current = nextCount;
+    const remaining = 7 - nextCount;
+
+    if (remaining <= 0) {
+      devTapCountRef.current = 0;
+      devTapResetTimerRef.current = null;
+      onChangeSettings({
+        ...settings,
+        developerOptionsEnabled: true,
+      });
+      setOpenGroups((prev) => ({
+        ...prev,
+        developer: true,
+      }));
+      onShowToast('Opsi Pengembang berhasil dibuka');
+      window.setTimeout(() => {
+        document
+          .getElementById('settings-group-btn-developer')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+      return;
+    }
+
+    if (remaining <= 4) {
+      onShowToast(`Ketuk ${remaining} kali lagi untuk membuka Opsi Pengembang`);
+    }
+
+    devTapResetTimerRef.current = window.setTimeout(() => {
+      devTapCountRef.current = 0;
+      devTapResetTimerRef.current = null;
+    }, 3500);
   };
 
   const updateSetting = <K extends keyof AppSettings>(
@@ -1527,171 +1656,32 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </div>
             </div>
 
-            {/* Arahkan ke kolom Test Notifikasi */}
-            <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-slate-500">
-                Ingin menguji notifikasi lembur libur, akhir pekan, LS, dan cut-off satu per satu?
-              </p>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenGroups((prev) => ({
-                    ...prev,
-                    test_notifications: true,
-                  }))
-                }
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <FlaskConical className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                <span>Buka Test Notifikasi</span>
-              </button>
-            </div>
-          </div>
-        </AccordionGroup>
-
-        {/* 3B. Test Notifikasi */}
-        <AccordionGroup
-          id="test_notifications"
-          title="Test Notifikasi"
-          summary="Uji & review semua notifikasi lembur, longshift, dan cut-off"
-          icon={<FlaskConical className="w-4.5 h-4.5" />}
-          isOpen={openGroups.test_notifications}
-          onToggle={toggleGroup}
-        >
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-sky-50/80">
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-800">
-                  Simulasi Seluruh Jenis Notifikasi ({testNotificationPresets.length})
+            {settings.developerOptionsEnabled && (
+              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-500">
+                  Ingin menguji notifikasi lembur libur, akhir pekan, LS, dan cut-off satu per satu?
                 </p>
-                <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
-                  Kirim semua atau pilih satu per satu untuk meninjau teks, bunyi/banner perangkat, dan tampilannya di Riwayat Notifikasi.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {onOpenNotificationHistory && (
-                  <button
-                    type="button"
-                    onClick={onOpenNotificationHistory}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white/95 hover:bg-white rounded-xl shadow-xs transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <Bell className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                    <span>Riwayat Notifikasi</span>
-                  </button>
-                )}
 
                 <button
                   type="button"
-                  disabled={testingNotifKey !== null}
-                  onClick={() => void handleSendAllTestNotifications()}
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+                  onClick={() => {
+                    setOpenGroups((prev) => ({
+                      ...prev,
+                      developer: true,
+                    }));
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('settings-group-btn-developer')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 80);
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <Send className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {testingNotifKey === 'all'
-                      ? 'Mengirim Semua...'
-                      : `Kirim Semua (${testNotificationPresets.length})`}
-                  </span>
+                  <FlaskConical className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span>Buka Test Notifikasi</span>
                 </button>
               </div>
-            </div>
-
-            {notifPermStatus !== 'granted' && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-50/85 text-[11px] text-amber-800">
-                <span>
-                  {notifPermStatus === 'denied'
-                    ? 'Izin notifikasi perangkat ditolak — hasil test tetap masuk ke Riwayat Notifikasi di dalam aplikasi.'
-                    : 'Izin notifikasi belum diaktifkan — klik Kirim Test untuk meminta izin atau izinkan terlebih dahulu.'}
-                </span>
-                {notifPermStatus === 'prompt' && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRequestPermissionOnly()}
-                    className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-[11px] font-semibold bg-white/95 text-amber-900 rounded-lg hover:bg-white transition-colors cursor-pointer"
-                  >
-                    <BellRing className="w-3 h-3 shrink-0" />
-                    <span>Izinkan</span>
-                  </button>
-                )}
-              </div>
             )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {testNotificationPresets.map((preset) => {
-                const isSendingThis =
-                  testingNotifKey === preset.key || testingNotifKey === 'all';
-                const wasSent = Boolean(sentNotifKeys[preset.key]);
-                return (
-                  <div
-                    key={preset.key}
-                    className="flex flex-col justify-between gap-3 p-3.5 rounded-xl bg-slate-50/80 hover:bg-sky-50/50 transition-colors"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-md ${preset.badgeClass}`}
-                          >
-                            {preset.badgeLabel}
-                          </span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-slate-600 bg-white/90 rounded-md">
-                            {preset.category === 'cutoff' ? (
-                              <Calendar className="w-2.5 h-2.5 text-sky-600" />
-                            ) : (
-                              <Clock className="w-2.5 h-2.5 text-sky-600" />
-                            )}
-                            <span>Arah: {preset.targetTabLabel}</span>
-                          </span>
-                        </div>
-                      </div>
-
-                      <div>
-                        <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
-                          {preset.label}
-                        </p>
-                        <p className="text-xs font-bold text-slate-900 mt-1">
-                          {preset.title}
-                        </p>
-                        <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
-                          {preset.body}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-slate-400">
-                        {wasSent ? 'Sudah dikirim ke tes' : 'Siap diuji'}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={testingNotifKey !== null}
-                        onClick={() => void handleSendPresetTestNotification(preset)}
-                        className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
-                          wasSent
-                            ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            : 'bg-sky-50 text-sky-800 hover:bg-sky-100'
-                        }`}
-                      >
-                        {wasSent ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        ) : (
-                          <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                        )}
-                        <span>
-                          {isSendingThis
-                            ? 'Mengirim...'
-                            : wasSent
-                              ? 'Kirim Ulang'
-                              : 'Kirim Test'}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           </div>
         </AccordionGroup>
 
@@ -2456,42 +2446,633 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 </span>
               </button>
 
-              <span className="text-xs text-slate-500 font-mono tabular-nums">
+              <button
+                type="button"
+                id="app-version-tap-trigger"
+                onClick={handleVersionTap}
+                className="text-xs text-slate-500 hover:text-slate-700 font-mono tabular-nums py-1.5 px-2 -mr-2 rounded-lg transition-colors select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
+              >
                 Versi terpasang: v{APP_CURRENT_VERSION}
-              </span>
+              </button>
             </div>
-
-            {(onOpenWelcomeScreen || onOpenSetupWizard) && (
-              <div className="pt-4 border-t border-slate-100 space-y-2.5">
-                <p className="text-xs font-semibold text-slate-700">
-                  Panduan &amp; Pengaturan Awal
-                </p>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {onOpenWelcomeScreen && (
-                    <button
-                      type="button"
-                      onClick={onOpenWelcomeScreen}
-                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100/80 hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <BookOpen className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>Lihat Layar Sambutan</span>
-                    </button>
-                  )}
-                  {onOpenSetupWizard && (
-                    <button
-                      type="button"
-                      onClick={onOpenSetupWizard}
-                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Compass className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                      <span>Buka Setup Awal</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
           </div>
         </AccordionGroup>
+
+        {/* 7. Opsi Pengembang (tersembunyi — buka lewat ketuk 7x Versi terpasang) */}
+        {settings.developerOptionsEnabled && (
+          <AccordionGroup
+            id="developer"
+            title="Opsi Pengembang"
+            summary="Simulasi tanggal, data uji, diagnostik & test notifikasi"
+            icon={<Code2 className="w-4.5 h-4.5" />}
+            isOpen={openGroups.developer}
+            onToggle={toggleGroup}
+          >
+            <div className="space-y-5">
+              <div className="-mt-2 divide-y divide-slate-100">
+                <ToggleRow
+                  id="set-developer-options"
+                  title="Tampilkan Opsi Pengembang"
+                  description="Matikan untuk menyembunyikan kembali menu ini dari daftar Pengaturan. Ketuk 7 kali Versi terpasang untuk membukanya lagi."
+                  checked={Boolean(settings.developerOptionsEnabled)}
+                  onChange={(checked) => {
+                    if (!checked) {
+                      onChangeSettings({
+                        ...settings,
+                        developerOptionsEnabled: false,
+                      });
+                      setOpenGroups((prev) => ({
+                        ...prev,
+                        developer: false,
+                      }));
+                      onShowToast('Opsi Pengembang disembunyikan');
+                    }
+                  }}
+                />
+              </div>
+
+              {/* 1. Simulasi Tanggal & Tahun */}
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Simulasi Tanggal &amp; Tahun</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                      Uji aturan UMK lintas tahun, pergantian cut-off, dan pengingat tanpa mengubah jam perangkat.
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-md shrink-0 ${
+                      isSimulatedDateActive
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {isSimulatedDateActive ? 'Simulasi Aktif' : 'Tanggal Asli'}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    id="dev-simulated-date"
+                    type="date"
+                    value={settings.developerSimulatedDate ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      onChangeSettings({
+                        ...settings,
+                        developerSimulatedDate: val || undefined,
+                      });
+                      onShowToast(
+                        val
+                          ? `Simulasi tanggal diatur ke ${val}`
+                          : 'Kembali ke tanggal perangkat asli'
+                      );
+                    }}
+                    className="min-h-[42px] px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-400"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeSettings({
+                        ...settings,
+                        developerSimulatedDate: undefined,
+                      });
+                      onShowToast('Kembali ke tanggal perangkat asli');
+                    }}
+                    disabled={!settings.developerSimulatedDate}
+                    className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100/85 hover:bg-slate-200/80 disabled:opacity-45 rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:cursor-default"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span>Hari Ini / Matikan</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {[
+                    { label: '15 Des 2026', value: '2026-12-15' },
+                    { label: '2 Jan 2027', value: '2027-01-02' },
+                    { label: '16 Jan 2027', value: '2027-01-16' },
+                  ].map((preset) => {
+                    const isActive = settings.developerSimulatedDate === preset.value;
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        onClick={() => {
+                          onChangeSettings({
+                            ...settings,
+                            developerSimulatedDate: preset.value,
+                          });
+                          onShowToast(`Simulasi tanggal diatur ke ${preset.label}`);
+                        }}
+                        className={`inline-flex items-center min-h-[34px] px-3 py-1 text-[11px] font-semibold rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                          isActive
+                            ? 'bg-sky-600 text-white'
+                            : 'bg-sky-50/90 text-sky-800 hover:bg-sky-100'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/80 text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Tanggal aktif:{' '}
+                    <strong className="text-slate-800">
+                      {activeDateLabel || settings.developerSimulatedDate || 'Waktu perangkat'}
+                    </strong>
+                  </span>
+                  <span>
+                    Aturan UMK aktif:{' '}
+                    <strong className="text-sky-700">
+                      {effectiveUmkYear ?? selectedYear}
+                    </strong>
+                  </span>
+                </div>
+              </div>
+
+              {/* 2. Contoh Data Uji Coba */}
+              {(onLoadDemoSample || onClearDemoSample) && (
+                <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <Database className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>Contoh Data Uji Coba</span>
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                        Isi data gaji, lembur, dan riwayat sementara untuk pengujian. Data asli disimpan aman sampai contoh data dihapus.
+                      </p>
+                    </div>
+                    {isDemoMode && (
+                      <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-md bg-amber-100 text-amber-800 shrink-0">
+                        Mode Contoh Aktif
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {onLoadDemoSample && (
+                      <button
+                        type="button"
+                        onClick={onLoadDemoSample}
+                        className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>{isDemoMode ? 'Muat Ulang Data Contoh' : 'Muat Data Contoh'}</span>
+                      </button>
+                    )}
+                    {onClearDemoSample && isDemoMode && (
+                      <button
+                        type="button"
+                        onClick={onClearDemoSample}
+                        className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-rose-700 bg-rose-50/90 hover:bg-rose-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <span>Hapus Data Contoh</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Panduan, Tampilan Awal & Popup */}
+              {(onOpenWelcomeScreen ||
+                onOpenSetupWizard ||
+                onReplaySplashScreen ||
+                onOpenUpdatePreview) && (
+                <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <PlayCircle className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Panduan, Tampilan Awal &amp; Popup</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                      Putar ulang layar pembuka, panduan awal, setup wizard, atau pratinjau popup pembaruan aplikasi.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {onOpenWelcomeScreen && (
+                      <button
+                        type="button"
+                        onClick={onOpenWelcomeScreen}
+                        className="inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100/80 hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>Lihat Layar Sambutan</span>
+                      </button>
+                    )}
+                    {onOpenSetupWizard && (
+                      <button
+                        type="button"
+                        onClick={onOpenSetupWizard}
+                        className="inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Compass className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>Buka Setup Awal</span>
+                      </button>
+                    )}
+                    {onReplaySplashScreen && (
+                      <button
+                        type="button"
+                        onClick={onReplaySplashScreen}
+                        className="inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100/80 hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <PlayCircle className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>Putar Ulang Splash Screen</span>
+                      </button>
+                    )}
+                    {onOpenUpdatePreview && (
+                      <button
+                        type="button"
+                        onClick={onOpenUpdatePreview}
+                        className="inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100/80 hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>Buka Popup Update</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* 4. Reset Pengingat & Flag Sistem */}
+              {onResetSystemFlags && (
+                <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <RotateCcw className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Reset Pengingat &amp; Flag Sistem</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                      Hapus status lewati update, tunda pengingat cadangan, dan penanda popup awal/notifikasi. Seluruh data gaji, lembur, dan riwayat tetap aman.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onResetSystemFlags();
+                        if (getDeveloperStorageInfo) {
+                          setStorageInfo(getDeveloperStorageInfo());
+                        }
+                      }}
+                      className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-amber-800 bg-amber-50/90 hover:bg-amber-100 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      <span>Reset Flag Sistem</span>
+                    </button>
+                    <span className="text-[11px] text-slate-500">
+                      Update dilewati: {settings.skippedUpdateKey ? 'Ada' : 'Tidak'} · Tunda backup: {settings.backupReminderSnoozedUntil ? 'Aktif' : 'Tidak'}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* 5. Info Penyimpanan & Diagnostik */}
+              <div className="pt-4 border-t border-slate-100 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <HardDrive className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Info Penyimpanan &amp; Diagnostik</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                      Ringkasan ukuran penyimpanan lokal, jumlah catatan, dan info lingkungan untuk membantu pelacakan masalah.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (getDeveloperStorageInfo) {
+                          setStorageInfo(getDeveloperStorageInfo());
+                        }
+                        if (showRawJson && getRawDebugJson) {
+                          setRawJsonText(getRawDebugJson());
+                        }
+                        onShowToast('Info penyimpanan diperbarui');
+                      }}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100/85 hover:bg-slate-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span>Muat Ulang</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const info = getDeveloperStorageInfo?.() ?? storageInfo;
+                        const diagLines = [
+                          `KasGaji Diagnostik`,
+                          `Versi: v${APP_CURRENT_VERSION}`,
+                          `Platform: ${isNativeApp ? 'Android Native' : 'Web / PWA'}`,
+                          `Tanggal aktif: ${activeDateLabel || '-'} (${isSimulatedDateActive ? 'Simulasi' : 'Asli'})`,
+                          `Tahun aturan UMK: ${effectiveUmkYear ?? selectedYear}`,
+                          `Cut-off: Tgl ${settings.payrollCutoffDay}`,
+                          `Mode data contoh: ${isDemoMode ? 'Aktif' : 'Tidak'}`,
+                          `Izin notifikasi: ${notifPermStatus}`,
+                          `Cadangan terakhir: ${formatLastBackupSummary(settings.lastBackupAt)}`,
+                          `Flag skip update: ${settings.skippedUpdateKey || '-'}`,
+                          `Flag tunda backup: ${settings.backupReminderSnoozedUntil || '-'}`,
+                          `Penyimpanan lokal: ${info ? `${formatBytesReadable(info.totalBytes)} (${info.keyCount} kunci)` : '-'}`,
+                          `Arsip bulan: ${dataSummary?.archivedMonthsCount ?? 0}`,
+                          `Baris lembur: ${dataSummary?.overtimeLogsCount ?? 0}`,
+                          `Jadwal shift: ${dataSummary?.scheduledShiftsCount ?? 0}`,
+                        ].join('\n');
+                        try {
+                          await navigator.clipboard.writeText(diagLines);
+                          setCopiedDiag(true);
+                          onShowToast('Ringkasan diagnostik disalin');
+                          window.setTimeout(() => setCopiedDiag(false), 1800);
+                        } catch {
+                          onShowToast('Gagal menyalin ke clipboard');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      {copiedDiag ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      )}
+                      <span>{copiedDiag ? 'Tersalin' : 'Salin Diagnostik'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="p-3 rounded-xl bg-slate-50/80">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                      Ukuran Lokal
+                    </p>
+                    <p className="text-sm font-bold text-slate-900 mt-0.5 tabular-nums">
+                      {storageInfo ? formatBytesReadable(storageInfo.totalBytes) : '—'}
+                    </p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">
+                      {storageInfo ? `${storageInfo.keyCount} kunci` : 'Belum dimuat'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50/80">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                      Arsip Bulan
+                    </p>
+                    <p className="text-sm font-bold text-slate-900 mt-0.5 tabular-nums">
+                      {dataSummary?.archivedMonthsCount ?? 0}
+                    </p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">riwayat</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50/80">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                      Baris Lembur
+                    </p>
+                    <p className="text-sm font-bold text-slate-900 mt-0.5 tabular-nums">
+                      {dataSummary?.overtimeLogsCount ?? 0}
+                    </p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">entri</p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50/80">
+                    <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                      Jadwal Shift
+                    </p>
+                    <p className="text-sm font-bold text-slate-900 mt-0.5 tabular-nums">
+                      {dataSummary?.scheduledShiftsCount ?? 0}
+                    </p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">tanggal</p>
+                  </div>
+                </div>
+
+                {storageInfo && storageInfo.entries.length > 0 && (
+                  <div className="rounded-xl bg-slate-50/60 divide-y divide-slate-100 overflow-hidden">
+                    {storageInfo.entries.slice(0, 6).map((entry) => (
+                      <div
+                        key={entry.key}
+                        className="px-3.5 py-2 flex items-center justify-between gap-3 text-[11px]"
+                      >
+                        <span className="font-mono text-slate-600 truncate">
+                          {entry.key}
+                        </span>
+                        <span className="font-semibold text-slate-800 tabular-nums shrink-0">
+                          {formatBytesReadable(entry.bytes)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 6. Inspeksi Data Mentah (JSON) */}
+              {getRawDebugJson && (
+                <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <FileCode2 className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>Inspeksi Data Mentah (JSON)</span>
+                      </p>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                        Pratinjau hanya-baca dari data aplikasi yang tersimpan. PIN dan kode pemulihan disembunyikan otomatis.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !showRawJson;
+                          setShowRawJson(next);
+                          if (next) {
+                            setRawJsonText(getRawDebugJson());
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100/85 hover:bg-slate-200/80 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        {showRawJson ? (
+                          <EyeOff className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        )}
+                        <span>{showRawJson ? 'Sembunyikan' : 'Tampilkan'}</span>
+                      </button>
+
+                      {showRawJson && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(
+                                rawJsonText || getRawDebugJson()
+                              );
+                              setCopiedRawJson(true);
+                              onShowToast('JSON data mentah disalin');
+                              window.setTimeout(() => setCopiedRawJson(false), 1800);
+                            } catch {
+                              onShowToast('Gagal menyalin JSON');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50/90 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          {copiedRawJson ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                          )}
+                          <span>{copiedRawJson ? 'Tersalin' : 'Salin JSON'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {showRawJson && (
+                    <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-[11px] font-mono leading-relaxed overflow-auto max-h-72 whitespace-pre-wrap break-all select-text">
+                      {rawJsonText}
+                    </pre>
+                  )}
+                </div>
+              )}
+
+              {/* Test Notifikasi di dalam Opsi Pengembang */}
+              <div className="pt-4 border-t border-slate-100 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-sky-50/80">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <FlaskConical className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                      <span>Test Notifikasi ({testNotificationPresets.length})</span>
+                    </p>
+                    <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">
+                      Kirim semua atau pilih satu per satu untuk meninjau teks, bunyi/banner perangkat, dan tampilannya di Riwayat Notifikasi.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {onOpenNotificationHistory && (
+                      <button
+                        type="button"
+                        onClick={onOpenNotificationHistory}
+                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-white/95 hover:bg-white rounded-xl shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Bell className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        <span>Riwayat Notifikasi</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={testingNotifKey !== null}
+                      onClick={() => void handleSendAllTestNotifications()}
+                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer shadow-sm"
+                    >
+                      <Send className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {testingNotifKey === 'all'
+                          ? 'Mengirim Semua...'
+                          : `Kirim Semua (${testNotificationPresets.length})`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {notifPermStatus !== 'granted' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-amber-50/85 text-[11px] text-amber-800">
+                    <span>
+                      {notifPermStatus === 'denied'
+                        ? 'Izin notifikasi perangkat ditolak — hasil test tetap masuk ke Riwayat Notifikasi di dalam aplikasi.'
+                        : 'Izin notifikasi belum diaktifkan — klik Kirim Test untuk meminta izin atau izinkan terlebih dahulu.'}
+                    </span>
+                    {notifPermStatus === 'prompt' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRequestPermissionOnly()}
+                        className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 text-[11px] font-semibold bg-white/95 text-amber-900 rounded-lg hover:bg-white transition-colors cursor-pointer"
+                      >
+                        <BellRing className="w-3 h-3 shrink-0" />
+                        <span>Izinkan</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {testNotificationPresets.map((preset) => {
+                    const isSendingThis =
+                      testingNotifKey === preset.key || testingNotifKey === 'all';
+                    const wasSent = Boolean(sentNotifKeys[preset.key]);
+                    return (
+                      <div
+                        key={preset.key}
+                        className="flex flex-col justify-between gap-3 p-3.5 rounded-xl bg-slate-50/80 hover:bg-sky-50/50 transition-colors"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 text-[10px] font-bold rounded-md ${preset.badgeClass}`}
+                              >
+                                {preset.badgeLabel}
+                              </span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-slate-600 bg-white/90 rounded-md">
+                                {preset.category === 'cutoff' ? (
+                                  <Calendar className="w-2.5 h-2.5 text-sky-600" />
+                                ) : (
+                                  <Clock className="w-2.5 h-2.5 text-sky-600" />
+                                )}
+                                <span>Arah: {preset.targetTabLabel}</span>
+                              </span>
+                            </div>
+                          </div>
+
+                          <div>
+                            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
+                              {preset.label}
+                            </p>
+                            <p className="text-xs font-bold text-slate-900 mt-1">
+                              {preset.title}
+                            </p>
+                            <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                              {preset.body}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-400">
+                            {wasSent ? 'Sudah dikirim ke tes' : 'Siap diuji'}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={testingNotifKey !== null}
+                            onClick={() => void handleSendPresetTestNotification(preset)}
+                            className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50 ${
+                              wasSent
+                                ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                : 'bg-sky-50 text-sky-800 hover:bg-sky-100'
+                            }`}
+                          >
+                            {wasSent ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            ) : (
+                              <Send className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                            )}
+                            <span>
+                              {isSendingThis
+                                ? 'Mengirim...'
+                                : wasSent
+                                  ? 'Kirim Ulang'
+                                  : 'Kirim Test'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </AccordionGroup>
+        )}
       </div>
     </div>
   );

@@ -134,6 +134,14 @@ export const AppUpdateModal: React.FC<AppUpdateModalProps> = ({
   };
 
   const handleStartDownload = async () => {
+    if (release.releaseKey === 'dev-preview-release' || !release.apkDownloadUrl) {
+      setErrorMessage(
+        'Ini hanya pratinjau popup pembaruan dari Opsi Pengembang. Tidak ada file APK yang diunduh.'
+      );
+      setStage('error');
+      return;
+    }
+
     setErrorMessage('');
     setSavedApkPath(null);
     setInstallStatus(null);

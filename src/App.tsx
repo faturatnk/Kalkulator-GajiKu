@@ -97,7 +97,7 @@ import { SalarySimulatorPanel } from './components/SalarySimulatorPanel';
 import { ShiftHolidayCalendarPanel } from './components/ShiftHolidayCalendarPanel';
 import { UmkTablePanel } from './components/UmkTablePanel';
 import { useScrollLock } from './hooks/useScrollLock';
-import { useRealtimeNow } from './hooks/useRealtimeNow';
+import { parseLocalDateKey, useRealtimeNow } from './hooks/useRealtimeNow';
 import { AddIncomeModal } from './components/AddIncomeModal';
 import { ConfirmDeleteModal } from './components/ConfirmDeleteModal';
 import { PayslipPreviewModal } from './components/PayslipPreviewModal';
@@ -134,8 +134,11 @@ import {
 } from './utils/nativeFileDownload';
 import { AppUpdateModal } from './components/AppUpdateModal';
 import {
+  APP_CURRENT_BUILD,
+  APP_CURRENT_VERSION,
   AppUpdateCheckResult,
   GITHUB_REPO_SLUG,
+  RemoteReleaseInfo,
   checkForAppUpdate,
 } from './utils/appUpdateChecker';
 import {
@@ -233,6 +236,8 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   cutoffReminderDaysBefore: 3,
   reminderTimeMode: 'follow_shift',
   reminderTimeHour: 8,
+  developerOptionsEnabled: false,
+  developerSimulatedDate: undefined,
 };
 
 const COMPANY_BPJS_INCOME_SPECS: {
@@ -450,6 +455,12 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
       Number.isFinite(raw.reminderTimeHour)
         ? Math.max(0, Math.min(23, Math.round(raw.reminderTimeHour)))
         : 8,
+    developerOptionsEnabled: Boolean(raw.developerOptionsEnabled),
+    developerSimulatedDate:
+      typeof raw.developerSimulatedDate === 'string' &&
+      parseLocalDateKey(raw.developerSimulatedDate)
+        ? raw.developerSimulatedDate.trim()
+        : undefined,
   };
 }
 
@@ -829,7 +840,7 @@ function getPrimarySlideIndex(tab: AppTab): number {
 
 export default function App() {
   const [initial] = useState<StoredState>(() => loadInitialState());
-  const today = useRealtimeNow();
+  const realToday = useRealtimeNow();
 
   const [activeTab, setActiveTab] = useState<AppTab>('ringkasan');
   const [settingsGroupRequest, setSettingsGroupRequest] = useState<{
@@ -856,6 +867,7 @@ export default function App() {
   const [editingSnapshotSession, setEditingSnapshotSession] =
     useState<SnapshotEditSession | null>(initial.editingSnapshotSession ?? null);
   const [focusedHistoryMonthKey, setFocusedHistoryMonthKey] = useState<string | null>(null);
+  const [dashboardPreviewMonthKey, setDashboardPreviewMonthKey] = useState<string | null>(null);
   const manualPastBrowseRef = useRef<boolean>(false);
   const [payslipProfile, setPayslipProfile] = useState<PayslipProfile>(
     initial.payslipProfile ?? DEFAULT_PAYSLIP_PROFILE
@@ -869,6 +881,25 @@ export default function App() {
   const [appSettings, setAppSettings] = useState<AppSettings>(
     initial.appSettings ?? DEFAULT_APP_SETTINGS
   );
+  const today = useMemo(
+    () => parseLocalDateKey(appSettings.developerSimulatedDate) ?? realToday,
+    [appSettings.developerSimulatedDate, realToday]
+  );
+  const isSimulatedDateActive = Boolean(
+    parseLocalDateKey(appSettings.developerSimulatedDate)
+  );
+  const activeDateLabel = useMemo(() => {
+    try {
+      return today.toLocaleDateString('id-ID', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      });
+    } catch {
+      return `${today.getDate()}/${today.getMonth() + 1}/${today.getFullYear()}`;
+    }
+  }, [today]);
   const [quickShortcuts, setQuickShortcuts] = useState<QuickShortcutsConfig>(
     initial.quickShortcuts ?? DEFAULT_QUICK_SHORTCUTS_CONFIG
   );
@@ -929,6 +960,7 @@ export default function App() {
     NotificationHistoryEntry[]
   >(() => readNotificationHistory());
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [isUpdatePreviewMode, setIsUpdatePreviewMode] = useState(false);
   const hasCheckedStartupUpdateRef = useRef(false);
   const hasAutoPromptedNotifRef = useRef(false);
   const prevRuleSyncRef = useRef<{ year: number; isCrossYear: boolean }>({
@@ -3124,6 +3156,209 @@ export default function App() {
     ]
   );
 
+  // Beranda-only temporary month preview (not persisted — resets to live month on restart)
+  const formatShortMonthKey = useCallback((mk: string): string => {
+    const [yStr, mStr] = mk.split('-');
+    const y = Number.parseInt(yStr, 10);
+    const m = Number.parseInt(mStr, 10) - 1;
+    const full = MONTH_NAMES[m] ?? mk;
+    return `${full.slice(0, 3)} ${Number.isFinite(y) ? y : ''}`.trim();
+  }, []);
+
+  const dashboardMonthsList = useMemo(() => {
+    const seen = new Set<string>([monthKey]);
+    const archived = [...snapshots]
+      .filter((s) => {
+        if (!s.monthKey || seen.has(s.monthKey)) return false;
+        seen.add(s.monthKey);
+        return true;
+      })
+      .sort((a, b) => b.monthKey.localeCompare(a.monthKey));
+    return [
+      {
+        monthKey,
+        label: periodLabel,
+        shortLabel: formatShortMonthKey(monthKey),
+        snapshot: null as MonthlySnapshot | null,
+      },
+      ...archived.map((snap) => ({
+        monthKey: snap.monthKey,
+        label: snap.label || snap.monthKey,
+        shortLabel: formatShortMonthKey(snap.monthKey),
+        snapshot: snap,
+      })),
+    ];
+  }, [snapshots, monthKey, periodLabel, formatShortMonthKey]);
+
+  const activeDashboardIndex = useMemo(() => {
+    if (!dashboardPreviewMonthKey) return 0;
+    const idx = dashboardMonthsList.findIndex(
+      (entry) => entry.monthKey === dashboardPreviewMonthKey
+    );
+    return idx >= 0 ? idx : 0;
+  }, [dashboardPreviewMonthKey, dashboardMonthsList]);
+
+  useEffect(() => {
+    if (
+      dashboardPreviewMonthKey &&
+      !snapshots.some((s) => s.monthKey === dashboardPreviewMonthKey)
+    ) {
+      setDashboardPreviewMonthKey(null);
+    }
+  }, [dashboardPreviewMonthKey, snapshots]);
+
+  const activeDashboardEntry = dashboardMonthsList[activeDashboardIndex] ?? dashboardMonthsList[0];
+  const dashboardPreviewSnapshot = activeDashboardEntry?.snapshot ?? null;
+  const isDashboardPreviewMode = Boolean(dashboardPreviewSnapshot);
+  const prevDashboardEntry =
+    activeDashboardIndex + 1 < dashboardMonthsList.length
+      ? dashboardMonthsList[activeDashboardIndex + 1]
+      : null;
+  const nextDashboardEntry =
+    activeDashboardIndex - 1 >= 0
+      ? dashboardMonthsList[activeDashboardIndex - 1]
+      : null;
+
+  const dashboardViewData = useMemo(() => {
+    if (!dashboardPreviewSnapshot) {
+      return {
+        isPreview: false,
+        monthName: MONTH_NAMES[selectedMonth],
+        selectedMonth,
+        selectedYear,
+        periodLabel,
+        cutoffRangeLabel:
+          appSettings.payrollCutoffDay > 1
+            ? cutoffPeriodInfo.rangeLabel
+            : undefined,
+        snapshot: currentSnapshot,
+        byCategory: financials.byCategory,
+        items: resolvedItems,
+        deductions: resolvedDeductions,
+        overtimeConfig,
+        baseSalary,
+        fixedAllowances,
+        totalBruto: financials.totalBruto,
+        taxableBruto: financials.taxableBruto,
+        overtimePay: financials.overtimePay,
+        overtimeHours: overtimeResult.totalDurationHours,
+        totalDeductions: financials.totalDeductions,
+        totalNetto: financials.totalNetto,
+        activeCount: financials.activeCount,
+        overtimeSharePct: financials.overtimeSharePct,
+        ruleYear: effectiveUmkYear,
+        crossYearBaseSalaryByYear: crossYearOvertimeBaseByYear,
+      };
+    }
+
+    const [yStr, mStr] = dashboardPreviewSnapshot.monthKey.split('-');
+    const pYear = Number.parseInt(yStr, 10) || selectedYear;
+    const pMonth = Math.max(0, Math.min(11, (Number.parseInt(mStr, 10) || 1) - 1));
+    const pItems = dashboardPreviewSnapshot.items ?? [];
+    const pDeductions = dashboardPreviewSnapshot.deductionItems ?? [];
+    const pOvertimeConfig: OvertimeConfig =
+      dashboardPreviewSnapshot.overtimeConfig ??
+      overtimeByMonth[dashboardPreviewSnapshot.monthKey] ?? {
+        enabled: false,
+        useAutoHourlyRate: true,
+        includeFixedAllowancesInBase: false,
+        customHourlyRate: 0,
+        rows: [],
+      };
+    const pBaseSalary =
+      pItems.length > 0
+        ? pItems
+            .filter((i) => i.enabled && i.category === 'gaji')
+            .reduce((s, i) => s + i.amount, 0)
+        : dashboardPreviewSnapshot.byCategory?.gaji ?? 0;
+    const pFixedAllowances =
+      pItems.length > 0
+        ? pItems
+            .filter((i) => i.enabled && i.category === 'tunjangan')
+            .reduce((s, i) => s + i.amount, 0)
+        : dashboardPreviewSnapshot.byCategory?.tunjangan ?? 0;
+    const pOvertimeCalc = calculateOvertimeBreakdown(
+      pBaseSalary,
+      pFixedAllowances,
+      pOvertimeConfig,
+      holidayDateSet,
+      appSettings.overtimeDivisor
+    );
+    const pCutoffInfo = getPayrollCutoffPeriodInfo(
+      pYear,
+      pMonth,
+      appSettings.payrollCutoffDay,
+      appSettings.workDaysPerWeek,
+      {
+        overtimeConfig: pOvertimeConfig,
+        holidayDates: holidayDateSet,
+        shiftByDate: shiftCalendar.shiftByDate,
+      }
+    );
+    const pRuleYear = getEffectiveUmkYearForPeriod(
+      pYear,
+      pMonth,
+      appSettings.payrollCutoffDay,
+      today
+    );
+    const pBruto = dashboardPreviewSnapshot.bruto;
+    const pOvertimePay =
+      dashboardPreviewSnapshot.overtimeTotal ??
+      dashboardPreviewSnapshot.byCategory?.lembur ??
+      0;
+
+    return {
+      isPreview: true,
+      monthName: MONTH_NAMES[pMonth],
+      selectedMonth: pMonth,
+      selectedYear: pYear,
+      periodLabel:
+        dashboardPreviewSnapshot.label || `${MONTH_NAMES[pMonth]} ${pYear}`,
+      cutoffRangeLabel:
+        appSettings.payrollCutoffDay > 1 ? pCutoffInfo.rangeLabel : undefined,
+      snapshot: dashboardPreviewSnapshot,
+      byCategory: dashboardPreviewSnapshot.byCategory,
+      items: pItems,
+      deductions: pDeductions,
+      overtimeConfig: pOvertimeConfig,
+      baseSalary: pBaseSalary,
+      fixedAllowances: pFixedAllowances,
+      totalBruto: pBruto,
+      taxableBruto: dashboardPreviewSnapshot.taxableBruto ?? pBruto,
+      overtimePay: pOvertimePay,
+      overtimeHours: pOvertimeCalc.totalDurationHours,
+      totalDeductions: dashboardPreviewSnapshot.deductions,
+      totalNetto: dashboardPreviewSnapshot.netto,
+      activeCount: dashboardPreviewSnapshot.itemCount,
+      overtimeSharePct: pBruto > 0 ? (pOvertimePay / pBruto) * 100 : 0,
+      ruleYear: pRuleYear,
+      crossYearBaseSalaryByYear: undefined,
+    };
+  }, [
+    dashboardPreviewSnapshot,
+    selectedMonth,
+    selectedYear,
+    periodLabel,
+    appSettings.payrollCutoffDay,
+    appSettings.workDaysPerWeek,
+    appSettings.overtimeDivisor,
+    cutoffPeriodInfo.rangeLabel,
+    currentSnapshot,
+    financials,
+    resolvedItems,
+    resolvedDeductions,
+    overtimeConfig,
+    overtimeByMonth,
+    baseSalary,
+    fixedAllowances,
+    overtimeResult.totalDurationHours,
+    effectiveUmkYear,
+    crossYearOvertimeBaseByYear,
+    holidayDateSet,
+    shiftCalendar.shiftByDate,
+    today,
+  ]);
+
   const cloneOvertimeConfigData = (cfg: OvertimeConfig): OvertimeConfig => ({
     ...cfg,
     rows: Array.isArray(cfg.rows) ? cfg.rows.map((r) => ({ ...r })) : [],
@@ -4277,6 +4512,89 @@ export default function App() {
     showToast('Contoh data uji coba telah dihapus');
   };
 
+  const handleResetSystemFlags = useCallback(() => {
+    try {
+      localStorage.removeItem(NOTIF_STARTUP_PROMPTED_KEY);
+      localStorage.removeItem(WELCOME_SEEN_KEY);
+      localStorage.removeItem(STANDALONE_SETUP_PROMPTED_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    setAppSettings((prev) => ({
+      ...prev,
+      backupReminderSnoozedUntil: undefined,
+      skippedUpdateKey: undefined,
+    }));
+    showToast(
+      'Flag pengingat & popup sistem direset (data gaji tetap aman)'
+    );
+  }, [showToast]);
+
+  const getDeveloperStorageInfo = useCallback(() => {
+    const entries: { key: string; bytes: number }[] = [];
+    let totalBytes = 0;
+    try {
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        const val = localStorage.getItem(key) ?? '';
+        const bytes = key.length + val.length;
+        totalBytes += bytes;
+        entries.push({ key, bytes });
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    entries.sort((a, b) => b.bytes - a.bytes);
+    return {
+      totalBytes,
+      keyCount: entries.length,
+      entries,
+    };
+  }, []);
+
+  const getRawDebugJson = useCallback(() => {
+    const safeSettings = {
+      ...statePayload.appSettings,
+      pinCode: statePayload.appSettings?.pinCode ? '••••••' : '',
+      pinSecurityAnswerHash: statePayload.appSettings?.pinSecurityAnswerHash
+        ? '[disembunyikan]'
+        : '',
+      pinRecoveryCode: statePayload.appSettings?.pinRecoveryCode
+        ? '[disembunyikan]'
+        : '',
+    };
+    return JSON.stringify(
+      {
+        ...statePayload,
+        appSettings: safeSettings,
+      },
+      null,
+      2
+    );
+  }, [statePayload]);
+
+  const previewUpdateRelease: RemoteReleaseInfo = useMemo(
+    () => ({
+      version: `${APP_CURRENT_VERSION}-preview`,
+      buildNumber: APP_CURRENT_BUILD + 1,
+      releaseKey: 'dev-preview-release',
+      title: `Pratinjau Update v${APP_CURRENT_VERSION}-preview`,
+      changelog: [
+        '• Ini contoh tampilan popup pembaruan dari Opsi Pengembang.',
+        '• Tombol Lewati tidak mengubah status versi rilis asli.',
+        '• Tidak ada file APK yang diunduh pada mode pratinjau.',
+      ].join('\n'),
+      publishedAt: today.toISOString(),
+      htmlUrl: '',
+      apkDownloadUrl: '',
+      apkFileName: 'kasgaji-preview.apk',
+      apkSizeBytes: 12_450_000,
+      isSignedRelease: true,
+    }),
+    [today]
+  );
+
   useEffect(() => {
     if (!isMobileMenuOpen && !isOtherMenuOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -4854,7 +5172,7 @@ export default function App() {
         )}
 
         {/* Main Centered Content Viewport */}
-        <main className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-[calc(7rem+var(--app-safe-bottom))] md:pb-[calc(2rem+var(--app-safe-bottom))] space-y-4 sm:space-y-5 no-print">
+        <main className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-[calc(7.75rem+var(--app-safe-bottom))] md:pb-[calc(2rem+var(--app-safe-bottom))] space-y-4 sm:space-y-5 no-print">
 
           {/* Active Menu Title Header (Compact & Simpel) */}
           <div className="flex items-center justify-between gap-2 pb-1">
@@ -5098,47 +5416,94 @@ export default function App() {
           {activeTab === 'ringkasan' && (
             <div className="space-y-6">
               <SummaryStrip
-                periodLabel={periodLabel}
-                cutoffRangeLabel={
-                  appSettings.payrollCutoffDay > 1
-                    ? cutoffPeriodInfo.rangeLabel
-                    : undefined
-                }
-                totalBruto={financials.totalBruto}
-                overtimePay={financials.overtimePay}
-                overtimeHours={overtimeResult.totalDurationHours}
-                totalDeductions={financials.totalDeductions}
-                totalNetto={financials.totalNetto}
-                activeCount={financials.activeCount}
-                overtimeSharePct={financials.overtimeSharePct}
+                periodLabel={dashboardViewData.periodLabel}
+                cutoffRangeLabel={dashboardViewData.cutoffRangeLabel}
+                totalBruto={dashboardViewData.totalBruto}
+                overtimePay={dashboardViewData.overtimePay}
+                overtimeHours={dashboardViewData.overtimeHours}
+                totalDeductions={dashboardViewData.totalDeductions}
+                totalNetto={dashboardViewData.totalNetto}
+                activeCount={dashboardViewData.activeCount}
+                overtimeSharePct={dashboardViewData.overtimeSharePct}
                 defaultHideAmounts={appSettings.hideAmountsByDefault}
                 compactNumbers={appSettings.compactHistoryNumbers}
                 hideAmounts={isAmountsHidden}
                 onToggleHideAmounts={() => setIsAmountsHidden((prev) => !prev)}
                 onSaveMonth={requestSaveMonthWithConfirm}
                 onOpenPayslipModal={() => setIsPayslipModalOpen(true)}
+                isPreviewMode={isDashboardPreviewMode}
+                monthOptions={dashboardMonthsList.map((entry, idx) => ({
+                  monthKey: entry.monthKey,
+                  label: entry.label,
+                  shortLabel: entry.shortLabel,
+                  isCurrent: idx === 0,
+                }))}
+                selectedMonthKey={activeDashboardEntry?.monthKey ?? monthKey}
+                onSelectMonthKey={(targetKey) => {
+                  if (targetKey === monthKey) {
+                    setDashboardPreviewMonthKey(null);
+                  } else {
+                    setDashboardPreviewMonthKey(targetKey);
+                  }
+                }}
+                canGoPrevMonth={Boolean(prevDashboardEntry)}
+                canGoNextMonth={Boolean(nextDashboardEntry)}
+                prevMonthLabel={prevDashboardEntry?.shortLabel}
+                nextMonthLabel={
+                  nextDashboardEntry
+                    ? activeDashboardIndex === 1
+                      ? 'Bulan Ini'
+                      : nextDashboardEntry.shortLabel
+                    : undefined
+                }
+                onGoPrevMonth={() => {
+                  if (prevDashboardEntry) {
+                    setDashboardPreviewMonthKey(prevDashboardEntry.monthKey);
+                  }
+                }}
+                onGoNextMonth={() => {
+                  if (!nextDashboardEntry) return;
+                  if (activeDashboardIndex <= 1) {
+                    setDashboardPreviewMonthKey(null);
+                  } else {
+                    setDashboardPreviewMonthKey(nextDashboardEntry.monthKey);
+                  }
+                }}
+                onResetToCurrentMonth={() => setDashboardPreviewMonthKey(null)}
+                onOpenInHistory={
+                  dashboardPreviewSnapshot
+                    ? () => {
+                        setFocusedHistoryMonthKey(
+                          dashboardPreviewSnapshot.monthKey
+                        );
+                        handleNavigateTab('riwayat');
+                      }
+                    : undefined
+                }
               />
 
               <DashboardOverview
-                monthName={MONTH_NAMES[selectedMonth]}
-                selectedMonth={selectedMonth}
-                selectedYear={selectedYear}
+                monthName={dashboardViewData.monthName}
+                selectedMonth={dashboardViewData.selectedMonth}
+                selectedYear={dashboardViewData.selectedYear}
                 snapshots={snapshots}
-                currentSnapshot={currentSnapshot}
-                byCategory={financials.byCategory}
-                items={resolvedItems}
-                deductions={resolvedDeductions}
-                overtimeConfig={overtimeConfig}
+                currentSnapshot={dashboardViewData.snapshot}
+                byCategory={dashboardViewData.byCategory}
+                items={dashboardViewData.items}
+                deductions={dashboardViewData.deductions}
+                overtimeConfig={dashboardViewData.overtimeConfig}
                 overtimeByMonth={overtimeByMonth}
                 shiftCalendar={shiftCalendar}
-                baseSalary={baseSalary}
-                fixedAllowances={fixedAllowances}
-                totalBruto={financials.totalBruto}
-                taxableBruto={financials.taxableBruto}
-                totalDeductions={financials.totalDeductions}
-                totalNetto={financials.totalNetto}
-                ruleYear={effectiveUmkYear}
-                crossYearBaseSalaryByYear={crossYearOvertimeBaseByYear}
+                baseSalary={dashboardViewData.baseSalary}
+                fixedAllowances={dashboardViewData.fixedAllowances}
+                totalBruto={dashboardViewData.totalBruto}
+                taxableBruto={dashboardViewData.taxableBruto}
+                totalDeductions={dashboardViewData.totalDeductions}
+                totalNetto={dashboardViewData.totalNetto}
+                ruleYear={dashboardViewData.ruleYear}
+                crossYearBaseSalaryByYear={
+                  dashboardViewData.crossYearBaseSalaryByYear
+                }
                 holidayDates={holidayDateSet}
                 showTodayShiftBanner={appSettings.showTodayShiftBanner}
                 hourlyDivisor={appSettings.overtimeDivisor}
@@ -5148,6 +5513,7 @@ export default function App() {
                 onOpenEditShortcuts={() => setIsShortcutsModalOpen(true)}
                 onNavigateTab={handleNavigateTab}
                 isDemoMode={isDemoMode}
+                isPreviewMode={isDashboardPreviewMode}
                 hasHrComparisons={Object.keys(hrComparisonsByMonth).length > 0}
                 onLoadDemoSample={handleLoadDemoSample}
                 onClearDemoSample={handleClearDemoSample}
@@ -5751,6 +6117,24 @@ export default function App() {
             }
             onOpenSetupWizard={() => setIsSetupModalOpen(true)}
             onOpenWelcomeScreen={() => setIsWelcomeOpen(true)}
+            onReplaySplashScreen={() => setShowSplashScreen(true)}
+            onOpenUpdatePreview={() => {
+              if (updateCheckResult?.release) {
+                setIsUpdatePreviewMode(false);
+              } else {
+                setIsUpdatePreviewMode(true);
+              }
+              setIsUpdateModalOpen(true);
+            }}
+            isDemoMode={isDemoMode}
+            onLoadDemoSample={handleLoadDemoSample}
+            onClearDemoSample={handleClearDemoSample}
+            onResetSystemFlags={handleResetSystemFlags}
+            isSimulatedDateActive={isSimulatedDateActive}
+            activeDateLabel={activeDateLabel}
+            effectiveUmkYear={effectiveUmkYear}
+            getDeveloperStorageInfo={getDeveloperStorageInfo}
+            getRawDebugJson={getRawDebugJson}
             onShowToast={showToast}
             focusedGroupRequest={settingsGroupRequest}
           />
@@ -5762,7 +6146,7 @@ export default function App() {
       {/* Minimalist Expanding Active Pill Mobile Bottom Dock (Gaya 4 + Geser/Slide) */}
       <nav
         aria-label="Navigasi Cepat Bawah"
-        className="fixed bottom-0 left-0 right-0 z-40 md:hidden px-3 pb-[max(0.625rem,var(--app-safe-bottom))] pointer-events-none no-print"
+        className="fixed bottom-0 left-0 right-0 z-40 md:hidden px-3 pb-[calc(1rem+var(--app-safe-bottom))] pointer-events-none no-print"
       >
         <div
           onTouchStart={handleDockTouchStart}
@@ -5946,9 +6330,22 @@ export default function App() {
 
       <AppUpdateModal
         isOpen={isUpdateModalOpen}
-        release={updateCheckResult?.release ?? null}
-        onClose={() => setIsUpdateModalOpen(false)}
+        release={
+          isUpdatePreviewMode
+            ? previewUpdateRelease
+            : updateCheckResult?.release ?? null
+        }
+        onClose={() => {
+          setIsUpdateModalOpen(false);
+          setIsUpdatePreviewMode(false);
+        }}
         onSkipVersion={(releaseKey) => {
+          if (isUpdatePreviewMode || releaseKey === 'dev-preview-release') {
+            setIsUpdateModalOpen(false);
+            setIsUpdatePreviewMode(false);
+            showToast('Pratinjau popup update ditutup');
+            return;
+          }
           setAppSettings((prev) => ({
             ...prev,
             skippedUpdateKey: releaseKey,
@@ -6073,7 +6470,7 @@ export default function App() {
           id="manual-backup-bottom-popup"
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(5.25rem+var(--app-safe-bottom))] md:bottom-[calc(1.5rem+var(--app-safe-bottom))] left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-2rem)] max-w-md no-print animate-toast-in"
+          className="fixed bottom-[calc(5.75rem+var(--app-safe-bottom))] md:bottom-[calc(1.5rem+var(--app-safe-bottom))] left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-2rem)] max-w-md no-print animate-toast-in"
         >
           <div
             className={`flex items-center gap-3 px-3.5 py-2.5 rounded-2xl backdrop-blur-md text-xs font-medium ${
