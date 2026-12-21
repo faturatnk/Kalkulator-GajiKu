@@ -14,7 +14,12 @@ import {
   formatShortExcelDate,
   getPPh21TERInfo,
 } from './formatters';
-import { saveJsPdfDocument } from './nativeFileDownload';
+import {
+  DownloadBlobResult,
+  printJsPdfDocument,
+  saveJsPdfDocument,
+} from './nativeFileDownload';
+import { registerAppFontInPdf } from './pdfFonts';
 
 export interface PayslipPdfInput {
   periodLabel: string;
@@ -34,7 +39,11 @@ export interface PayslipPdfInput {
   holidayDates?: Set<string>;
 }
 
-export function exportPayslipPDF(input: PayslipPdfInput): void {
+async function buildPayslipPdfDoc(input: PayslipPdfInput): Promise<{
+  doc: jsPDF;
+  fileName: string;
+  jobName: string;
+}> {
   const {
     periodLabel,
     monthKey,
@@ -58,6 +67,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
     unit: 'mm',
     format: 'a4',
   });
+  const pdfFont = await registerAppFontInPdf(doc);
 
   const pageWidth = 210;
   const pageHeight = 297;
@@ -131,7 +141,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   doc.setDrawColor(186, 230, 253); // sky-200
   doc.roundedRect(marginX, 10, usableWidth, 24, 2.5, 2.5, 'FD');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(13);
   doc.setTextColor(12, 74, 110); // sky-900
   doc.text(
@@ -140,7 +150,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
     18.5
   );
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(3, 105, 161); // sky-700
   doc.text('RINCIAN PENDAPATAN & POTONGAN BULANAN', marginX + 5, 24.5);
@@ -151,13 +161,13 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   );
 
   // Right header metadata
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(2, 132, 199); // sky-600
   doc.text(`Periode ${periodLabel}`, pageWidth - marginX - 5, 18.5, {
     align: 'right',
   });
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
   doc.text(`Dicetak: ${printDateStr}`, pageWidth - marginX - 5, 24, {
@@ -195,12 +205,12 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
       const x = marginX + 5 + col * (usableWidth / 2);
       const y = cursorY + 7 + row * 6;
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(pdfFont, 'normal');
       doc.setFontSize(8);
       doc.setTextColor(100, 116, 139);
       doc.text(`${field.label}:`, x, y);
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(pdfFont, 'bold');
       doc.setTextColor(15, 23, 42);
       doc.text(field.value, x + 28, y);
     });
@@ -217,11 +227,11 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
   doc.roundedRect(marginX, cursorY, cardW, cardH, 2, 2, 'FD');
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
   doc.text('Pendapatan Kotor (Bruto)', marginX + 4, cursorY + 6.5);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 23, 42);
   doc.text(formatIDR(totalBruto), marginX + 4, cursorY + 13.8);
@@ -231,11 +241,11 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   doc.setFillColor(255, 241, 242); // rose-50
   doc.setDrawColor(254, 205, 211); // rose-200
   doc.roundedRect(card2X, cursorY, cardW, cardH, 2, 2, 'FD');
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(159, 18, 57);
   doc.text('Total Potongan & Pajak', card2X + 4, cursorY + 6.5);
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(11);
   doc.setTextColor(190, 18, 60);
   doc.text(
@@ -249,7 +259,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   doc.setFillColor(224, 242, 254); // sky-100
   doc.setDrawColor(125, 211, 252); // sky-300
   doc.roundedRect(card3X, cursorY, cardW, cardH, 2, 2, 'FD');
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(3, 105, 161); // sky-700
   doc.text('GAJI BERSIH (TAKE-HOME PAY)', card3X + 4, cursorY + 6.5);
@@ -403,7 +413,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
     doc.setDrawColor(186, 230, 253);
     doc.line(x, cursorY + headerBarH, x + colW, cursorY + headerBarH);
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(pdfFont, 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(12, 74, 110); // sky-900
     doc.text(title, x + 3.5, cursorY + 5.4);
@@ -413,7 +423,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
       if (row.kind === 'subhead') {
         doc.setFillColor(248, 250, 252);
         doc.rect(x + 1, y - 3.6, colW - 2, 4.8, 'F');
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(pdfFont, 'bold');
         doc.setFontSize(7.2);
         if (row.tone === 'sky') {
           doc.setTextColor(3, 105, 161);
@@ -423,14 +433,14 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
         doc.text(row.label, x + 3.5, y);
         doc.text(row.amountText, x + colW - 3.5, y, { align: 'right' });
       } else {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(pdfFont, 'normal');
         doc.setFontSize(7.6);
         doc.setTextColor(51, 65, 85);
         const clipped =
           row.label.length > 34 ? `${row.label.slice(0, 32)}...` : row.label;
         doc.text(clipped, x + 3.5, y);
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(pdfFont, 'bold');
         if (row.tone === 'rose') {
           doc.setTextColor(190, 18, 60);
         } else {
@@ -456,7 +466,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
     );
     doc.line(x, footY, x + colW, footY);
 
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(pdfFont, 'bold');
     doc.setFontSize(8);
     doc.setTextColor(15, 23, 42);
     doc.text(totalLabel, x + 3.5, footY + 5.3);
@@ -497,12 +507,12 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   doc.setDrawColor(186, 230, 253);
   doc.roundedRect(marginX, cursorY, usableWidth, infoBoxH, 2, 2, 'FD');
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setFontSize(7.8);
   doc.setTextColor(12, 74, 110);
   doc.text('INFORMASI DASAR PERHITUNGAN & PAJAK', marginX + 4, cursorY + 5.5);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7.5);
   doc.setTextColor(71, 85, 105);
   doc.text(
@@ -520,7 +530,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
     cursorY + 16.5
   );
 
-  doc.setFont('helvetica', 'bold');
+  doc.setFont(pdfFont, 'bold');
   doc.setTextColor(15, 23, 42);
   doc.text(
     `Rasio Potongan: ${deductionPct}%`,
@@ -554,7 +564,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
     };
 
     ensureSpace(22);
-    doc.setFont('helvetica', 'bold');
+    doc.setFont(pdfFont, 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(12, 74, 110);
     doc.text(
@@ -568,7 +578,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
       doc.setFillColor(240, 249, 255);
       doc.setDrawColor(186, 230, 253);
       doc.rect(marginX, cursorY, usableWidth, 7, 'FD');
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(pdfFont, 'bold');
       doc.setFontSize(7.3);
       doc.setTextColor(12, 74, 110);
       doc.text('No', marginX + 3, cursorY + 4.7);
@@ -604,7 +614,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
       doc.setDrawColor(224, 242, 254);
       doc.rect(marginX, cursorY, usableWidth, 6, 'FD');
 
-      doc.setFont('helvetica', 'normal');
+      doc.setFont(pdfFont, 'normal');
       doc.setFontSize(7.3);
       doc.setTextColor(100, 116, 139);
       doc.text(String(idx + 1), marginX + 3, cursorY + 4.2);
@@ -635,7 +645,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
         align: 'right',
       });
 
-      doc.setFont('helvetica', 'bold');
+      doc.setFont(pdfFont, 'bold');
       doc.setTextColor(3, 105, 161);
       doc.text(formatIDR(rowPay), marginX + usableWidth - 3, cursorY + 4.2, {
         align: 'right',
@@ -652,7 +662,7 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
   doc.setDrawColor(203, 213, 225);
   doc.line(marginX, footerY, pageWidth - marginX, footerY);
 
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(pdfFont, 'normal');
   doc.setFontSize(7);
   doc.setTextColor(100, 116, 139);
   doc.text(
@@ -666,11 +676,26 @@ export function exportPayslipPDF(input: PayslipPdfInput): void {
     footerY + 9.5
   );
 
-  const safeFilePeriod = periodLabel.toLowerCase().replace(/\s+/g, '-');
-  void saveJsPdfDocument(
-    doc,
-    `slip-gaji-${safeFilePeriod}.pdf`,
-    `Slip Gaji ${periodLabel}`,
-    false
-  );
+  const safeFilePeriod = periodLabel
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-|-$/g, '');
+  const fileName = `slip-gaji-${safeFilePeriod || monthKey}.pdf`;
+  const jobName = `Slip Gaji ${periodLabel}`;
+
+  return { doc, fileName, jobName };
+}
+
+export async function exportPayslipPDF(
+  input: PayslipPdfInput
+): Promise<DownloadBlobResult> {
+  const { doc, fileName, jobName } = await buildPayslipPdfDoc(input);
+  return saveJsPdfDocument(doc, fileName, jobName, false);
+}
+
+export async function printPayslipPDF(
+  input: PayslipPdfInput
+): Promise<'printed' | 'shared' | 'cancelled'> {
+  const { doc, fileName, jobName } = await buildPayslipPdfDoc(input);
+  return printJsPdfDocument(doc, fileName, jobName);
 }

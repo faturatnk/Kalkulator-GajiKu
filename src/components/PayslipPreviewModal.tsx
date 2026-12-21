@@ -1,6 +1,15 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { FileDown, Image, Printer, Scale, Share2, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  FileDown,
+  Image,
+  ImageDown,
+  Printer,
+  Scale,
+  Share2,
+  X,
+} from 'lucide-react';
 import {
   DeductionItem,
   IncomeCategory,
@@ -9,8 +18,11 @@ import {
   PayslipProfile,
 } from '../types/income';
 import { PayslipDocument } from './PayslipDocument';
-import { exportPayslipPDF } from '../utils/payslipPdf';
-import { shareOrDownloadPayslipImage } from '../utils/payslipImage';
+import { exportPayslipPDF, printPayslipPDF } from '../utils/payslipPdf';
+import {
+  downloadPayslipImage,
+  shareOrDownloadPayslipImage,
+} from '../utils/payslipImage';
 import { useScrollLock } from '../hooks/useScrollLock';
 
 interface PayslipPreviewModalProps {
@@ -59,7 +71,11 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
   holidayDates,
 }) => {
   useScrollLock(isOpen);
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [isDownloadingImage, setIsDownloadingImage] = useState(false);
   const [isSharingImage, setIsSharingImage] = useState(false);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   if (!isOpen || typeof document === 'undefined') return null;
@@ -82,23 +98,67 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
     holidayDates,
   };
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
+    if (isDownloadingPdf) return;
     setActionError(null);
+    setActionSuccess(null);
+    setIsDownloadingPdf(true);
     try {
-      exportPayslipPDF(payslipPayload);
+      const result = await exportPayslipPDF(payslipPayload);
+      setActionSuccess(
+        result.savedPath
+          ? `PDF berhasil disimpan di ${result.savedPath}`
+          : `PDF slip gaji ${periodLabel} berhasil diunduh`
+      );
       onDownloaded();
-    } catch {
-      setActionError('Gagal mengunduh file PDF slip gaji. Silakan coba lagi.');
+    } catch (err) {
+      setActionError(
+        err instanceof Error && err.message
+          ? `Gagal mengunduh PDF: ${err.message}`
+          : 'Gagal mengunduh file PDF slip gaji. Silakan coba lagi.'
+      );
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
+
+  const handleDownloadImage = async () => {
+    if (isDownloadingImage) return;
+    setActionError(null);
+    setActionSuccess(null);
+    setIsDownloadingImage(true);
+    try {
+      const result = await downloadPayslipImage(payslipPayload);
+      setActionSuccess(
+        result.savedPath
+          ? `Gambar PNG berhasil disimpan di ${result.savedPath}`
+          : `Gambar slip gaji ${periodLabel} (.png) berhasil diunduh`
+      );
+      onSharedImage?.('downloaded');
+    } catch (err) {
+      setActionError(
+        err instanceof Error && err.message
+          ? `Gagal mengunduh gambar: ${err.message}`
+          : 'Gagal mengunduh gambar PNG slip gaji. Silakan coba lagi.'
+      );
+    } finally {
+      setIsDownloadingImage(false);
     }
   };
 
   const handleShareImage = async () => {
     if (isSharingImage) return;
     setActionError(null);
+    setActionSuccess(null);
     setIsSharingImage(true);
     try {
       const mode = await shareOrDownloadPayslipImage(payslipPayload);
       if (mode !== 'cancelled') {
+        setActionSuccess(
+          mode === 'shared'
+            ? `Gambar slip gaji ${periodLabel} siap dibagikan`
+            : `Gambar slip gaji ${periodLabel} (.png) berhasil diunduh`
+        );
         onSharedImage?.(mode);
       }
     } catch {
@@ -108,17 +168,26 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
     }
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    if (isPrinting) return;
     setActionError(null);
+    setActionSuccess(null);
+    setIsPrinting(true);
     try {
-      if (typeof window === 'undefined' || typeof window.print !== 'function') {
-        throw new Error('Print tidak tersedia');
+      const mode = await printPayslipPDF(payslipPayload);
+      if (mode === 'shared') {
+        setActionSuccess(
+          'Pilih aplikasi penampil PDF atau layanan cetak untuk mencetak slip gaji.'
+        );
       }
-      window.print();
-    } catch {
+    } catch (err) {
       setActionError(
-        'Fitur cetak langsung tidak tersedia atau diblokir browser. Gunakan tombol "Unduh PDF" untuk mencetak.'
+        err instanceof Error && err.message
+          ? `Gagal mencetak: ${err.message}`
+          : 'Fitur cetak tidak tersedia. Gunakan tombol "Unduh PDF" untuk mencetak.'
       );
+    } finally {
+      setIsPrinting(false);
     }
   };
 
@@ -148,7 +217,7 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
               Pratinjau Slip Gaji · {periodLabel}
             </h2>
             <p className="text-[11.5px] sm:text-xs text-slate-500 mt-0.5">
-              Siap unduh PDF, cetak A4, atau bagikan sebagai gambar PNG
+              Siap unduh PDF, unduh/bagikan PNG, atau cetak A4
             </p>
           </div>
 
@@ -166,7 +235,7 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
 
             <button
               type="button"
-              onClick={handleShareImage}
+              onClick={() => void handleShareImage()}
               disabled={isSharingImage}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
             >
@@ -180,20 +249,40 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
 
             <button
               type="button"
-              onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+              onClick={() => void handlePrint()}
+              disabled={isPrinting}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
             >
-              <Printer className="w-3.5 h-3.5 text-sky-600" />
-              <span>Cetak</span>
+              <Printer
+                className={`w-3.5 h-3.5 text-sky-600 ${isPrinting ? 'animate-pulse' : ''}`}
+              />
+              <span>{isPrinting ? 'Menyiapkan...' : 'Cetak'}</span>
             </button>
 
             <button
               type="button"
-              onClick={handleDownloadPDF}
-              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors whitespace-nowrap"
+              onClick={() => void handleDownloadImage()}
+              disabled={isDownloadingImage}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
             >
-              <FileDown className="w-3.5 h-3.5" />
-              <span>Unduh PDF</span>
+              <ImageDown
+                className={`w-3.5 h-3.5 text-sky-600 ${
+                  isDownloadingImage ? 'animate-pulse' : ''
+                }`}
+              />
+              <span>{isDownloadingImage ? 'Menyimpan...' : 'Unduh Gambar'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleDownloadPDF()}
+              disabled={isDownloadingPdf}
+              className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60"
+            >
+              <FileDown
+                className={`w-3.5 h-3.5 ${isDownloadingPdf ? 'animate-pulse' : ''}`}
+              />
+              <span>{isDownloadingPdf ? 'Menyimpan...' : 'Unduh PDF'}</span>
             </button>
 
             <button
@@ -209,6 +298,16 @@ export const PayslipPreviewModal: React.FC<PayslipPreviewModalProps> = ({
 
         {/* Scrollable A4 Preview Area */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3 sm:p-6 space-y-3">
+          {actionSuccess && (
+            <div
+              role="status"
+              className="max-w-[780px] mx-auto px-3.5 py-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-start gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span className="break-words">{actionSuccess}</span>
+            </div>
+          )}
+
           {actionError && (
             <div
               role="alert"

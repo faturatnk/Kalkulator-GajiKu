@@ -275,116 +275,116 @@ export const SummaryStrip: React.FC<SummaryStripProps> = ({
             )}
           </div>
         </div>
-
-        {(monthOptions.length > 1 || canGoPrevMonth || canGoNextMonth) && (
-          <div className="relative mt-5 pt-3.5 border-t border-white/15 flex items-center justify-between gap-3 no-print">
-            <div ref={monthMenuRef} className="relative min-w-0">
-              <button
-                type="button"
-                onClick={() => setIsMonthMenuOpen((prev) => !prev)}
-                aria-expanded={isMonthMenuOpen}
-                aria-haspopup="listbox"
-                className="inline-flex items-center gap-2 min-h-[36px] px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white transition-colors cursor-pointer max-w-full"
-              >
-                <CalendarDays className="w-3.5 h-3.5 text-sky-100 shrink-0" />
-                <span className="text-xs font-semibold truncate">{periodLabel}</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 text-sky-100/90 shrink-0 transition-transform duration-150 ${
-                    isMonthMenuOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {isMonthMenuOpen && monthOptions.length > 0 && (
-                <div
-                  role="listbox"
-                  aria-label="Pilih bulan tampilan ringkasan"
-                  className="absolute left-0 top-full mt-2 z-30 w-60 max-h-64 overflow-y-auto rounded-2xl bg-white text-slate-800 shadow-[0_14px_34px_-8px_rgba(15,23,42,0.22)] p-1.5 space-y-0.5"
-                >
-                  {monthOptions.map((opt) => {
-                    const isActive = opt.monthKey === selectedMonthKey;
-                    return (
-                      <button
-                        key={opt.monthKey}
-                        type="button"
-                        role="option"
-                        aria-selected={isActive}
-                        onClick={() => {
-                          onSelectMonthKey?.(opt.monthKey);
-                          setIsMonthMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left text-xs transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-sky-50 text-sky-900 font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50 font-medium'
-                        }`}
-                      >
-                        <span className="truncate">{opt.label}</span>
-                        <span className="inline-flex items-center gap-1.5 shrink-0">
-                          {opt.isCurrent && (
-                            <span className="text-[10px] font-semibold text-sky-700 bg-sky-100/80 px-1.5 py-0.5 rounded-md">
-                              Saat ini
-                            </span>
-                          )}
-                          {isActive && (
-                            <Check className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                disabled={!canGoPrevMonth}
-                onClick={() => {
-                  setIsMonthMenuOpen(false);
-                  onGoPrevMonth?.();
-                }}
-                aria-label={
-                  prevMonthLabel
-                    ? `Lihat bulan sebelumnya (${prevMonthLabel})`
-                    : 'Lihat bulan sebelumnya'
-                }
-                title={
-                  prevMonthLabel
-                    ? `Sebelumnya: ${prevMonthLabel}`
-                    : 'Tidak ada bulan sebelumnya'
-                }
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white disabled:opacity-30 transition-colors cursor-pointer disabled:cursor-default"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                disabled={!canGoNextMonth}
-                onClick={() => {
-                  setIsMonthMenuOpen(false);
-                  onGoNextMonth?.();
-                }}
-                aria-label={
-                  nextMonthLabel
-                    ? `Lihat bulan berikutnya (${nextMonthLabel})`
-                    : 'Lihat bulan berikutnya'
-                }
-                title={
-                  nextMonthLabel
-                    ? `Berikutnya: ${nextMonthLabel}`
-                    : 'Sudah di bulan saat ini'
-                }
-                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md text-white disabled:opacity-30 transition-colors cursor-pointer disabled:cursor-default"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
       </div>
+
+      {(monthOptions.length > 1 || canGoPrevMonth || canGoNextMonth) && (
+        <div className="relative px-4 sm:px-8 py-3 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-3 no-print">
+          <div ref={monthMenuRef} className="relative min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsMonthMenuOpen((prev) => !prev)}
+              aria-expanded={isMonthMenuOpen}
+              aria-haspopup="listbox"
+              className="inline-flex items-center gap-2 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50/80 text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.06)] transition-colors cursor-pointer max-w-full"
+            >
+              <CalendarDays className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+              <span className="text-xs font-semibold truncate">{periodLabel}</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-150 ${
+                  isMonthMenuOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {isMonthMenuOpen && monthOptions.length > 0 && (
+              <div
+                role="listbox"
+                aria-label="Pilih bulan tampilan ringkasan"
+                className="absolute left-0 top-full mt-2 z-30 w-60 max-h-64 overflow-y-auto rounded-2xl bg-white text-slate-800 shadow-[0_14px_34px_-8px_rgba(15,23,42,0.22)] p-1.5 space-y-0.5"
+              >
+                {monthOptions.map((opt) => {
+                  const isActive = opt.monthKey === selectedMonthKey;
+                  return (
+                    <button
+                      key={opt.monthKey}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onClick={() => {
+                        onSelectMonthKey?.(opt.monthKey);
+                        setIsMonthMenuOpen(false);
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-left text-xs transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-sky-50 text-sky-900 font-semibold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <span className="truncate">{opt.label}</span>
+                      <span className="inline-flex items-center gap-1.5 shrink-0">
+                        {opt.isCurrent && (
+                          <span className="text-[10px] font-semibold text-sky-700 bg-sky-100/80 px-1.5 py-0.5 rounded-md">
+                            Saat ini
+                          </span>
+                        )}
+                        {isActive && (
+                          <Check className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={!canGoPrevMonth}
+              onClick={() => {
+                setIsMonthMenuOpen(false);
+                onGoPrevMonth?.();
+              }}
+              aria-label={
+                prevMonthLabel
+                  ? `Lihat bulan sebelumnya (${prevMonthLabel})`
+                  : 'Lihat bulan sebelumnya'
+              }
+              title={
+                prevMonthLabel
+                  ? `Sebelumnya: ${prevMonthLabel}`
+                  : 'Tidak ada bulan sebelumnya'
+              }
+              className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white hover:bg-sky-50 text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] disabled:opacity-35 transition-colors cursor-pointer disabled:cursor-default"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              disabled={!canGoNextMonth}
+              onClick={() => {
+                setIsMonthMenuOpen(false);
+                onGoNextMonth?.();
+              }}
+              aria-label={
+                nextMonthLabel
+                  ? `Lihat bulan berikutnya (${nextMonthLabel})`
+                  : 'Lihat bulan berikutnya'
+              }
+              title={
+                nextMonthLabel
+                  ? `Berikutnya: ${nextMonthLabel}`
+                  : 'Sudah di bulan saat ini'
+              }
+              className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white hover:bg-sky-50 text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.06)] disabled:opacity-35 transition-colors cursor-pointer disabled:cursor-default"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Supporting 3-Column KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-5 p-4 sm:px-8 sm:py-5 bg-white rounded-b-2xl">

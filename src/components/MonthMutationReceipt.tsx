@@ -117,12 +117,12 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
     ? getPPh21TERInfo(pphItem.ptkpStatus ?? 'TK/0', taxableBruto, snapshotYear)
     : null;
 
-  const handleDownloadPDF = () => {
+  const handleDownloadPDF = async () => {
     if (!snapshot.items || !snapshot.deductionItems || !snapshot.overtimeConfig)
       return;
     setActionError(null);
     try {
-      exportPayslipPDF({
+      await exportPayslipPDF({
         periodLabel: snapshot.label,
         monthKey: snapshot.monthKey,
         profile: payslipProfile,
@@ -376,7 +376,7 @@ export const MonthMutationReceipt: React.FC<MonthMutationReceiptProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-sky-800 bg-slate-100/80 hover:bg-sky-50 rounded-xl transition-colors whitespace-nowrap"
                     >
                       <FileDown className="w-3.5 h-3.5 text-sky-700 shrink-0" />
-                      <span>Slip PDF</span>
+                      <span>Unduh Slip PDF</span>
                     </button>
                     <button
                       type="button"

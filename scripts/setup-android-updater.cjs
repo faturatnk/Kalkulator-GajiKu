@@ -472,7 +472,15 @@ import android.database.Cursor;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import com.getcapacitor.JSObject;
@@ -670,6 +678,97 @@ public class DeviceStoragePlugin extends Plugin {
             }
             return fallbackFile.getAbsolutePath();
         }
+    }
+
+    @PluginMethod
+    public void printPdfBase64(PluginCall call) {
+        String base64Data = call.getString("base64Data", "");
+        String rawJobName = call.getString("jobName", "Slip Gaji");
+        final String jobName = (rawJobName == null || rawJobName.trim().isEmpty())
+                ? "Slip Gaji"
+                : rawJobName.trim();
+
+        if (base64Data == null || base64Data.isEmpty()) {
+            call.reject("Data PDF kosong.");
+            return;
+        }
+
+        final byte[] pdfBytes;
+        try {
+            pdfBytes = Base64.decode(base64Data, Base64.DEFAULT);
+        } catch (Exception ex) {
+            call.reject("Gagal membaca data PDF untuk dicetak.", ex);
+            return;
+        }
+
+        if (getActivity() == null) {
+            call.reject("Activity tidak tersedia untuk membuka dialog cetak.");
+            return;
+        }
+
+        getActivity().runOnUiThread(() -> {
+            try {
+                PrintManager printManager = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
+                if (printManager == null) {
+                    call.reject("Layanan cetak Android tidak tersedia di perangkat ini.");
+                    return;
+                }
+
+                PrintDocumentAdapter adapter = new PrintDocumentAdapter() {
+                    @Override
+                    public void onLayout(
+                            PrintAttributes oldAttributes,
+                            PrintAttributes newAttributes,
+                            CancellationSignal cancellationSignal,
+                            LayoutResultCallback callback,
+                            Bundle extras
+                    ) {
+                        if (cancellationSignal.isCanceled()) {
+                            callback.onLayoutCancelled();
+                            return;
+                        }
+                        PrintDocumentInfo info = new PrintDocumentInfo.Builder(jobName + ".pdf")
+                                .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                                .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
+                                .build();
+                        callback.onLayoutFinished(info, true);
+                    }
+
+                    @Override
+                    public void onWrite(
+                            PageRange[] pages,
+                            ParcelFileDescriptor destination,
+                            CancellationSignal cancellationSignal,
+                            WriteResultCallback callback
+                    ) {
+                        try (OutputStream out = new FileOutputStream(destination.getFileDescriptor())) {
+                            if (cancellationSignal.isCanceled()) {
+                                callback.onWriteCancelled();
+                                return;
+                            }
+                            out.write(pdfBytes);
+                            out.flush();
+                            callback.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
+                        } catch (Exception writeErr) {
+                            callback.onWriteFailed(writeErr.getMessage());
+                        }
+                    }
+                };
+
+                PrintAttributes attributes = new PrintAttributes.Builder()
+                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                        .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                        .build();
+
+                printManager.print(jobName, adapter, attributes);
+
+                JSObject res = new JSObject();
+                res.put("printed", true);
+                call.resolve(res);
+            } catch (Exception ex) {
+                call.reject("Gagal membuka dialog cetak Android: " + ex.getMessage(), ex);
+            }
+        });
     }
 }
 `;
@@ -1227,6 +1326,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(InAppUpdaterPlugin.class);
         registerPlugin(DeviceStoragePlugin.class);
         registerPlugin(ReminderNotificationsPlugin.class);
+        registerPlugin(HomeWidgetPlugin.class);
         super.onCreate(savedInstanceState);
         applyTransparentSystemBars();
     }
@@ -1284,7 +1384,7 @@ public class MainActivity extends BridgeActivity {
 }
 `;
 fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
-console.log('Updated MainActivity.java to register InAppUpdaterPlugin, DeviceStoragePlugin & ReminderNotificationsPlugin');
+console.log('Updated MainActivity.java to register InAppUpdaterPlugin, DeviceStoragePlugin, ReminderNotificationsPlugin & HomeWidgetPlugin');
 
 const manifestPath = path.join('android', 'app', 'src', 'main', 'AndroidManifest.xml');
 if (fs.existsSync(manifestPath)) {
@@ -1357,3 +1457,5 @@ if (!filePathsXml.includes('external-cache-path')) {
   fs.writeFileSync(filePathsXmlPath, filePathsXml, 'utf8');
   console.log('Updated file_paths.xml with cache roots for APK installer');
 }
+
+require('./setup-android-widgets.cjs');

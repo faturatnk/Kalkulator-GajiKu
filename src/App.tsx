@@ -161,6 +161,13 @@ import {
 } from './utils/reminderNotifications';
 import { NotificationHistoryPage } from './components/NotificationHistoryPage';
 import { generateRecoveryCode } from './utils/pinRecovery';
+import {
+  HomeWidgetAction,
+  buildHomeWidgetPayload,
+  consumePendingWidgetAction,
+  subscribeWidgetActionOpened,
+  syncHomeWidgetData,
+} from './utils/homeWidgets';
 
 interface DeleteConfirmState {
   title: string;
@@ -1540,6 +1547,33 @@ export default function App() {
     };
   }, []);
 
+  // Arahkan halaman/modal otomatis jika pengguna mengetuk widget layar utama Android
+  useEffect(() => {
+    let active = true;
+    const handleWidgetAction = (action: HomeWidgetAction) => {
+      if (!active) return;
+      if (action === 'open_payslip') {
+        setActiveTab('ringkasan');
+        setIsPayslipModalOpen(true);
+      } else if (action === 'open_overtime') {
+        setActiveTab('lembur');
+      } else if (action === 'open_calendar') {
+        setActiveTab('kalender');
+      } else if (action === 'open_summary') {
+        setActiveTab('ringkasan');
+      }
+    };
+
+    void consumePendingWidgetAction().then((action) => {
+      if (action) handleWidgetAction(action);
+    });
+    const unsubscribeWidget = subscribeWidgetActionOpened(handleWidgetAction);
+    return () => {
+      active = false;
+      unsubscribeWidget();
+    };
+  }, []);
+
   useEffect(() => {
     const handleFlush = () => {
       persistState(latestPayloadRef.current);
@@ -2407,6 +2441,52 @@ export default function App() {
       activeCount,
     };
   }, [resolvedItems, resolvedDeductions, baseSalary, effectiveUmkYear]);
+
+  // Sinkronkan ringkasan gaji, lembur, cut-off & jadwal shift ke widget Android
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const payload = buildHomeWidgetPayload({
+        now: today,
+        selectedYear,
+        selectedMonth,
+        periodLabel,
+        payrollCutoffDay: appSettings.payrollCutoffDay,
+        workDaysPerWeek: appSettings.workDaysPerWeek,
+        totalNetto: financials.totalNetto,
+        totalBruto: financials.totalBruto,
+        totalDeductions: financials.totalDeductions,
+        overtimePay: financials.overtimePay,
+        overtimeDurationHours: overtimeResult.totalDurationHours,
+        overtimeConversionHours: overtimeResult.totalConversionHours,
+        baseSalary,
+        overtimeConfig,
+        shiftCalendar,
+        privacyMasked: isAmountsHidden,
+      });
+      void syncHomeWidgetData(payload);
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [
+    today,
+    selectedYear,
+    selectedMonth,
+    periodLabel,
+    appSettings.payrollCutoffDay,
+    appSettings.workDaysPerWeek,
+    financials.totalNetto,
+    financials.totalBruto,
+    financials.totalDeductions,
+    financials.overtimePay,
+    overtimeResult.totalDurationHours,
+    overtimeResult.totalConversionHours,
+    baseSalary,
+    overtimeConfig,
+    shiftCalendar,
+    isAmountsHidden,
+  ]);
 
   const activeAppSource: NormalizedAppSource = useMemo(
     () => ({

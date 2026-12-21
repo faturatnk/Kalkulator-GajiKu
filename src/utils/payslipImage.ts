@@ -7,7 +7,13 @@ import {
   formatShortExcelDate,
   getPPh21TERInfo,
 } from './formatters';
-import { downloadBlobFile, isCapacitorNative } from './nativeFileDownload';
+import {
+  DownloadBlobResult,
+  downloadBlobFile,
+  downloadBlobFileDetailed,
+  isCapacitorNative,
+} from './nativeFileDownload';
+import { APP_FONT_FAMILY, ensureAppFontForCanvas } from './pdfFonts';
 
 interface LedgerRow {
   kind: 'subhead' | 'item';
@@ -312,10 +318,10 @@ export async function generatePayslipPngBlob(
   }
   ctx.scale(scale, scale);
 
-  const fontSans =
-    'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  const fontMono =
-    '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  await ensureAppFontForCanvas();
+
+  const fontSans = `${APP_FONT_FAMILY}, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+  const fontMono = fontSans;
 
   // Soft bright background
   const bgGrad = ctx.createLinearGradient(0, 0, logicalW, logicalH);
@@ -733,6 +739,22 @@ export async function generatePayslipPngBlob(
       'image/png',
       1.0
     );
+  });
+}
+
+export async function downloadPayslipImage(
+  input: PayslipPdfInput
+): Promise<DownloadBlobResult> {
+  const blob = await generatePayslipPngBlob(input);
+  const safeFilePeriod = input.periodLabel
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-|-$/g, '');
+  const fileName = `slip-gaji-${safeFilePeriod || input.monthKey}.png`;
+
+  return downloadBlobFileDetailed(blob, fileName, {
+    saveToDocuments: true,
+    openShareSheet: false,
   });
 }
 
