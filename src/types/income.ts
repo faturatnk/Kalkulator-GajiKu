@@ -185,6 +185,7 @@ export interface AppSettings {
   pinRecoveryCode?: string;
   biometricEnabled?: boolean;
   biometricCredentialId?: string;
+  biometricIconMode?: 'auto' | 'fingerprint' | 'face';
   autoLockMinutes?: 0 | 3 | 5 | 10;
   hasCompletedSetup?: boolean;
   includeCompanyBpjsInOut?: boolean;

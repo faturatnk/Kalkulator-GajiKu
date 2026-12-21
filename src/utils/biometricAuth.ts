@@ -1,11 +1,21 @@
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+export type BiometricModality = 'fingerprint' | 'face' | 'biometric';
+export type BiometricIconMode = 'auto' | 'fingerprint' | 'face';
+
 export interface BiometricSupportStatus {
   supported: boolean;
+  modality: BiometricModality;
+  hasFingerprint?: boolean;
+  hasFace?: boolean;
+  source: 'native' | 'web';
   reason?: string;
 }
 
 export interface BiometricRegisterResult {
   ok: boolean;
   credentialId?: string;
+  modality?: BiometricModality;
   errorMessage?: string;
 }
 
@@ -13,7 +23,107 @@ export interface BiometricVerifyResult {
   ok: boolean;
   cancelled?: boolean;
   notAllowed?: boolean;
+  modality?: BiometricModality;
   errorMessage?: string;
+}
+
+interface BiometricAuthNativePlugin {
+  checkAvailability(): Promise<{
+    available: boolean;
+    modality?: string;
+    hasFingerprint?: boolean;
+    hasFace?: boolean;
+    hasIris?: boolean;
+    fingerprintEnrolled?: boolean;
+    reason?: string;
+  }>;
+  authenticate(options?: {
+    title?: string;
+    subtitle?: string;
+    negativeButtonText?: string;
+  }): Promise<{
+    ok: boolean;
+    cancelled?: boolean;
+    modality?: string;
+    errorMessage?: string;
+  }>;
+  cancel(): Promise<void>;
+}
+
+const BiometricAuth = registerPlugin<BiometricAuthNativePlugin>('BiometricAuth');
+
+export function supportsNativeBiometric(): boolean {
+  try {
+    return (
+      Capacitor.isNativePlatform() &&
+      Capacitor.getPlatform() === 'android' &&
+      Capacitor.isPluginAvailable('BiometricAuth')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function normalizeModality(raw?: string | null): BiometricModality {
+  if (raw === 'face') return 'face';
+  if (raw === 'fingerprint') return 'fingerprint';
+  return 'biometric';
+}
+
+export function detectBiometricModalityWeb(): BiometricModality {
+  if (typeof navigator === 'undefined' || typeof window === 'undefined') {
+    return 'biometric';
+  }
+  const ua = navigator.userAgent || '';
+  const platform = navigator.platform || '';
+  const maxTouchPoints = navigator.maxTouchPoints || 0;
+  const maxSide = Math.max(window.screen?.width || 0, window.screen?.height || 0);
+  const minSide = Math.min(window.screen?.width || 0, window.screen?.height || 0);
+
+  const isIPhone = /iPhone/i.test(ua);
+  const isIPad =
+    /iPad/i.test(ua) || (/Macintosh/i.test(ua) && maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  const isMac = /Macintosh|MacIntel/i.test(platform) || /Mac OS X/i.test(ua);
+
+  // iPhone dengan Face ID (tanpa tombol Home: iPhone X / 11 / 12 / 13 / 14 / 15 / 16 / 17)
+  if (isIPhone) {
+    if (maxSide >= 780) return 'face';
+    return 'fingerprint';
+  }
+
+  // iPad Pro / modern iPad dengan Face ID (rasio layar besar) vs Touch ID
+  if (isIPad) {
+    if (maxSide >= 1180 && minSide >= 820) return 'face';
+    return 'fingerprint';
+  }
+
+  // Android browser / PWA umumnya menggunakan sensor sidik jari
+  if (isAndroid) {
+    return 'fingerprint';
+  }
+
+  // MacBook / Mac Desktop umumnya menggunakan Touch ID
+  if (isMac) {
+    return 'fingerprint';
+  }
+
+  return 'biometric';
+}
+
+export function resolveBiometricModality(
+  detected: BiometricModality,
+  iconMode?: BiometricIconMode
+): BiometricModality {
+  if (iconMode === 'face') return 'face';
+  if (iconMode === 'fingerprint') return 'fingerprint';
+  return detected;
+}
+
+export function getBiometricLabel(modality: BiometricModality): string {
+  if (modality === 'face') return 'Face ID';
+  if (modality === 'fingerprint') return 'Sidik Jari';
+  return 'Biometrik';
 }
 
 function bufferToBase64Url(buffer: ArrayBuffer): string {
@@ -64,7 +174,7 @@ function formatBiometricError(err: unknown): {
           cancelled: false,
           notAllowed: true,
           message:
-            'Sensor biometrik dibatasi saat berjalan di dalam pratinjau/iframe. Instal aplikasi ke Layar Utama (PWA) atau buka langsung di tab browser HTTPS untuk memakai Sidik Jari / Face ID.',
+            'Sensor biometrik dibatasi saat berjalan di dalam pratinjau/iframe. Buka di browser HTTPS, instal PWA, atau gunakan APK Android.',
         };
       }
       return {
@@ -104,12 +214,43 @@ function formatBiometricError(err: unknown): {
 }
 
 export async function checkBiometricSupport(): Promise<BiometricSupportStatus> {
+  if (supportsNativeBiometric()) {
+    try {
+      const res = await BiometricAuth.checkAvailability();
+      const modality = normalizeModality(res?.modality);
+      return {
+        supported: Boolean(res?.available),
+        modality,
+        hasFingerprint: Boolean(res?.hasFingerprint),
+        hasFace: Boolean(res?.hasFace),
+        source: 'native',
+        reason: res?.reason,
+      };
+    } catch {
+      return {
+        supported: false,
+        modality: 'biometric',
+        source: 'native',
+        reason: 'Sensor biometrik belum tersedia di versi APK ini. Perbarui APK untuk mengaktifkannya.',
+      };
+    }
+  }
+
+  const webModality = detectBiometricModalityWeb();
+
   if (typeof window === 'undefined') {
-    return { supported: false, reason: 'Lingkungan browser tidak tersedia.' };
+    return {
+      supported: false,
+      modality: webModality,
+      source: 'web',
+      reason: 'Lingkungan browser tidak tersedia.',
+    };
   }
   if (!window.isSecureContext) {
     return {
       supported: false,
+      modality: webModality,
+      source: 'web',
       reason: 'Buka Kunci Biometrik memerlukan koneksi HTTPS atau localhost yang aman.',
     };
   }
@@ -121,6 +262,8 @@ export async function checkBiometricSupport(): Promise<BiometricSupportStatus> {
   ) {
     return {
       supported: false,
+      modality: webModality,
+      source: 'web',
       reason: 'Browser ini belum mendukung kunci biometrik (WebAuthn).',
     };
   }
@@ -130,25 +273,72 @@ export async function checkBiometricSupport(): Promise<BiometricSupportStatus> {
     if (!available) {
       return {
         supported: false,
+        modality: webModality,
+        source: 'web',
         reason:
           'Sensor sidik jari, Face ID, atau kunci layar biometrik belum aktif di perangkat ini.',
       };
     }
-    return { supported: true };
+    return {
+      supported: true,
+      modality: webModality,
+      hasFingerprint: webModality === 'fingerprint',
+      hasFace: webModality === 'face',
+      source: 'web',
+    };
   } catch {
     return {
       supported: false,
+      modality: webModality,
+      source: 'web',
       reason: 'Tidak dapat memeriksa ketersediaan sensor biometrik pada perangkat ini.',
     };
   }
 }
 
 export async function registerBiometricCredential(
-  userLabel?: string
+  userLabel?: string,
+  iconMode?: BiometricIconMode
 ): Promise<BiometricRegisterResult> {
   const support = await checkBiometricSupport();
   if (!support.supported) {
-    return { ok: false, errorMessage: support.reason };
+    return {
+      ok: false,
+      modality: support.modality,
+      errorMessage: support.reason,
+    };
+  }
+
+  const effectiveModality = resolveBiometricModality(support.modality, iconMode);
+  const label = getBiometricLabel(effectiveModality);
+
+  if (support.source === 'native') {
+    try {
+      const res = await BiometricAuth.authenticate({
+        title: `Aktifkan ${label}`,
+        subtitle: `Konfirmasi ${label} untuk membuka kunci Kalkulator GajiKu`,
+        negativeButtonText: 'Batal',
+      });
+      if (!res?.ok) {
+        return {
+          ok: false,
+          modality: support.modality,
+          errorMessage:
+            res?.errorMessage || 'Aktivasi biometrik dibatalkan sebelum selesai.',
+        };
+      }
+      return {
+        ok: true,
+        credentialId: 'native',
+        modality: normalizeModality(res.modality || support.modality),
+      };
+    } catch {
+      return {
+        ok: false,
+        modality: support.modality,
+        errorMessage: 'Gagal mengaktifkan biometrik pada perangkat ini.',
+      };
+    }
   }
 
   try {
@@ -185,6 +375,7 @@ export async function registerBiometricCredential(
     if (!credential || !credential.rawId) {
       return {
         ok: false,
+        modality: support.modality,
         errorMessage: 'Pendaftaran biometrik dibatalkan sebelum selesai.',
       };
     }
@@ -192,23 +383,68 @@ export async function registerBiometricCredential(
     return {
       ok: true,
       credentialId: bufferToBase64Url(credential.rawId),
+      modality: support.modality,
     };
   } catch (err) {
     const formatted = formatBiometricError(err);
     return {
       ok: false,
+      modality: support.modality,
       errorMessage: formatted.message,
     };
   }
 }
 
 export async function verifyBiometricCredential(
-  credentialIdBase64Url: string
+  credentialIdBase64Url: string,
+  options?: {
+    title?: string;
+    subtitle?: string;
+    iconMode?: BiometricIconMode;
+  }
 ): Promise<BiometricVerifyResult> {
-  if (!credentialIdBase64Url) {
+  if (supportsNativeBiometric()) {
+    const support = await checkBiometricSupport();
+    if (!support.supported) {
+      return {
+        ok: false,
+        modality: support.modality,
+        errorMessage: support.reason,
+      };
+    }
+    const effectiveModality = resolveBiometricModality(
+      support.modality,
+      options?.iconMode
+    );
+    const label = getBiometricLabel(effectiveModality);
+
+    try {
+      const res = await BiometricAuth.authenticate({
+        title: options?.title || `Buka dengan ${label}`,
+        subtitle:
+          options?.subtitle ||
+          'Verifikasi identitas Anda untuk membuka Kalkulator GajiKu',
+        negativeButtonText: 'Gunakan PIN',
+      });
+      return {
+        ok: Boolean(res?.ok),
+        cancelled: Boolean(res?.cancelled),
+        modality: normalizeModality(res?.modality || support.modality),
+        errorMessage: res?.errorMessage,
+      };
+    } catch {
+      return {
+        ok: false,
+        modality: support.modality,
+        errorMessage: 'Verifikasi biometrik gagal. Silakan buka menggunakan PIN 6 digit.',
+      };
+    }
+  }
+
+  if (!credentialIdBase64Url || credentialIdBase64Url === 'native') {
     return {
       ok: false,
-      errorMessage: 'Data kunci biometrik belum terdaftar. Gunakan PIN 6 digit.',
+      errorMessage: 'Data kunci biometrik belum terdaftar di perangkat ini. Gunakan PIN 6 digit.',
     };
   }
 
@@ -216,6 +452,7 @@ export async function verifyBiometricCredential(
   if (!support.supported) {
     return {
       ok: false,
+      modality: support.modality,
       errorMessage: support.reason,
     };
   }
@@ -244,17 +481,19 @@ export async function verifyBiometricCredential(
       return {
         ok: false,
         cancelled: true,
+        modality: support.modality,
         errorMessage: 'Verifikasi biometrik tidak selesai.',
       };
     }
 
-    return { ok: true };
+    return { ok: true, modality: support.modality };
   } catch (err) {
     const formatted = formatBiometricError(err);
     return {
       ok: false,
       cancelled: formatted.cancelled,
       notAllowed: formatted.notAllowed,
+      modality: support.modality,
       errorMessage: formatted.message,
     };
   }

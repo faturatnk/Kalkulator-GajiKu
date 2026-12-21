@@ -8,10 +8,20 @@ import {
   Fingerprint,
   HelpCircle,
   KeyRound,
+  ScanFace,
   ShieldCheck,
 } from 'lucide-react';
 import { useScrollLock } from '../hooks/useScrollLock';
-import { verifyBiometricCredential } from '../utils/biometricAuth';
+import {
+  BiometricIconMode,
+  BiometricModality,
+  checkBiometricSupport,
+  detectBiometricModalityWeb,
+  getBiometricLabel,
+  resolveBiometricModality,
+  supportsNativeBiometric,
+  verifyBiometricCredential,
+} from '../utils/biometricAuth';
 import {
   generateRecoveryCode,
   verifyRecoveryCode,
@@ -24,6 +34,7 @@ interface PinLockOverlayProps {
   expectedPin: string;
   biometricEnabled?: boolean;
   biometricCredentialId?: string;
+  biometricIconMode?: BiometricIconMode;
   securityQuestion?: string;
   securityAnswerHash?: string;
   recoveryCode?: string;
@@ -55,6 +66,7 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
   expectedPin,
   biometricEnabled = false,
   biometricCredentialId = '',
+  biometricIconMode = 'auto',
   securityQuestion = '',
   securityAnswerHash = '',
   recoveryCode = '',
@@ -79,6 +91,9 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
   const [isShaking, setIsShaking] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isVerifyingBio, setIsVerifyingBio] = useState(false);
+  const [detectedModality, setDetectedModality] = useState<BiometricModality>(
+    () => detectBiometricModalityWeb()
+  );
 
   // Recovery form states
   const [answerDraft, setAnswerDraft] = useState('');
@@ -113,9 +128,30 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
     }
   }, []);
 
-  const canUseBiometric = Boolean(biometricEnabled && biometricCredentialId);
+  const canUseBiometric = Boolean(
+    biometricEnabled && (biometricCredentialId || supportsNativeBiometric())
+  );
+  const effectiveModality = resolveBiometricModality(
+    detectedModality,
+    biometricIconMode
+  );
+  const biometricLabel = getBiometricLabel(effectiveModality);
+  const isFaceIcon = effectiveModality === 'face';
 
   useScrollLock(isLocked);
+
+  useEffect(() => {
+    if (!isLocked || !canUseBiometric) return;
+    let active = true;
+    void checkBiometricSupport().then((status) => {
+      if (active) {
+        setDetectedModality(status.modality);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLocked, canUseBiometric]);
 
   const triggerBiometricUnlock = useCallback(
     async (isAutoAttempt = false) => {
@@ -126,11 +162,18 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
         setErrorMsg(null);
       }
       try {
-        const res = await verifyBiometricCredential(biometricCredentialId);
+        const res = await verifyBiometricCredential(biometricCredentialId, {
+          title: `Buka dengan ${biometricLabel}`,
+          subtitle: 'Verifikasi identitas Anda untuk membuka Kalkulator GajiKu',
+          iconMode: biometricIconMode,
+        });
+        if (res.modality) {
+          setDetectedModality(res.modality);
+        }
         if (res.ok) {
           setErrorMsg(null);
           onUnlock();
-        } else if (!isAutoAttempt && res.errorMessage) {
+        } else if (!isAutoAttempt && !res.cancelled && res.errorMessage) {
           setErrorMsg(res.errorMessage);
         }
       } finally {
@@ -138,7 +181,7 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
         setIsVerifyingBio(false);
       }
     },
-    [canUseBiometric, biometricCredentialId, onUnlock]
+    [canUseBiometric, biometricCredentialId, biometricIconMode, biometricLabel, onUnlock]
   );
 
   useEffect(() => {
@@ -401,15 +444,23 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
                 disabled={isVerifyingBio}
                 className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white hover:bg-sky-50 border border-sky-200/80 shadow-xs text-xs font-semibold text-sky-800 hover:text-sky-900 active:scale-[0.97] transition-all cursor-pointer disabled:opacity-60"
               >
-                <Fingerprint
-                  className={`w-4 h-4 text-sky-600 ${
-                    isVerifyingBio ? 'animate-pulse' : ''
-                  }`}
-                />
+                {isFaceIcon ? (
+                  <ScanFace
+                    className={`w-4 h-4 text-sky-600 ${
+                      isVerifyingBio ? 'animate-pulse' : ''
+                    }`}
+                  />
+                ) : (
+                  <Fingerprint
+                    className={`w-4 h-4 text-sky-600 ${
+                      isVerifyingBio ? 'animate-pulse' : ''
+                    }`}
+                  />
+                )}
                 <span>
                   {isVerifyingBio
-                    ? 'Memindai Biometrik...'
-                    : 'Buka dengan Sidik Jari / Wajah'}
+                    ? `Memindai ${biometricLabel}...`
+                    : `Buka dengan ${biometricLabel}`}
                 </span>
               </button>
             )}
@@ -453,13 +504,19 @@ export const PinLockOverlay: React.FC<PinLockOverlayProps> = ({
                   type="button"
                   onClick={() => void triggerBiometricUnlock(false)}
                   disabled={isVerifyingBio}
-                  aria-label="Buka kunci dengan sidik jari atau wajah"
-                  title="Sidik Jari / Face ID"
+                  aria-label={`Buka kunci dengan ${biometricLabel}`}
+                  title={biometricLabel}
                   className="w-17 h-17 sm:w-[74px] sm:h-[74px] rounded-full bg-white hover:bg-sky-50 active:bg-sky-100 border border-slate-200 shadow-xs active:scale-[0.95] flex items-center justify-center text-sky-700 transition-all duration-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 cursor-pointer disabled:opacity-50"
                 >
-                  <Fingerprint
-                    className={`w-7 h-7 ${isVerifyingBio ? 'animate-pulse' : ''}`}
-                  />
+                  {isFaceIcon ? (
+                    <ScanFace
+                      className={`w-7 h-7 ${isVerifyingBio ? 'animate-pulse' : ''}`}
+                    />
+                  ) : (
+                    <Fingerprint
+                      className={`w-7 h-7 ${isVerifyingBio ? 'animate-pulse' : ''}`}
+                    />
+                  )}
                 </button>
               ) : (
                 <div aria-hidden="true" />

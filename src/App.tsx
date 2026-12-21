@@ -229,6 +229,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   pinRecoveryCode: '',
   biometricEnabled: false,
   biometricCredentialId: '',
+  biometricIconMode: 'auto',
   autoLockMinutes: 0,
   hasCompletedSetup: false,
   backupReminderIntervalDays: 14,
@@ -404,8 +405,16 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
         : '',
     pinRecoveryCode:
       typeof raw.pinRecoveryCode === 'string' ? raw.pinRecoveryCode.trim() : '',
-    biometricEnabled: false,
-    biometricCredentialId: '',
+    biometricEnabled: hasValidPin ? Boolean(raw.biometricEnabled) : false,
+    biometricCredentialId:
+      hasValidPin && typeof raw.biometricCredentialId === 'string'
+        ? raw.biometricCredentialId.trim()
+        : '',
+    biometricIconMode:
+      raw.biometricIconMode === 'fingerprint' ||
+      raw.biometricIconMode === 'face'
+        ? raw.biometricIconMode
+        : 'auto',
     autoLockMinutes,
     hasCompletedSetup: Boolean(raw.hasCompletedSetup),
     backupReminderIntervalDays,
@@ -4702,6 +4711,7 @@ export default function App() {
 
   const topNavItems: {
     label: string;
+    headerLabel?: string;
     subtitle: string;
     isActive: boolean;
     target: AppTab;
@@ -4716,6 +4726,7 @@ export default function App() {
     },
     {
       label: 'Kelola Data',
+      headerLabel: 'Kelola Data',
       subtitle: `Atur gaji, pemasukan, potongan, absensi, pajak, dan periode · ${periodLabel}`,
       isActive: isEditorView,
       target: 'pemasukan',
@@ -4723,6 +4734,7 @@ export default function App() {
     },
     {
       label: 'Input Data Lemburan',
+      headerLabel: 'Lembur',
       subtitle: `Input dan kelola catatan lembur periode ${periodLabel}`,
       isActive: activeTab === 'lembur',
       target: 'lembur',
@@ -4730,6 +4742,7 @@ export default function App() {
     },
     {
       label: 'Riwayat Gaji Bulanan',
+      headerLabel: 'Riwayat Gaji',
       subtitle: 'Rekap mutasi pendapatan bersih bulanan dan detail rinciannya',
       isActive: activeTab === 'riwayat',
       target: 'riwayat',
@@ -4739,6 +4752,7 @@ export default function App() {
 
   const otherNavItems: {
     label: string;
+    headerLabel?: string;
     sidebarLabel?: string;
     subtitle: string;
     shortDesc: string;
@@ -4748,6 +4762,7 @@ export default function App() {
   }[] = [
     {
       label: 'Simulasi',
+      headerLabel: 'Simulasi',
       subtitle: 'Simulasikan gaji, tunjangan, lembur, potongan, THR, dan bonus PKWT tanpa mengubah data utama',
       shortDesc: 'Simulasi gaji, tunjangan, lembur, potongan, THR & PKWT',
       isActive: activeTab === 'simulasi',
@@ -4756,6 +4771,7 @@ export default function App() {
     },
     {
       label: 'Kalender Shift & Tanggal Merah',
+      headerLabel: 'Kalender Shift',
       sidebarLabel: 'Kalender Shift & Libur',
       subtitle: 'Atur jadwal shift & libur nasional agar lembur otomatis mendeteksi tanggal merah',
       shortDesc: 'Jadwal shift & libur nasional SKB 3 Menteri',
@@ -4765,6 +4781,7 @@ export default function App() {
     },
     {
       label: 'Tabel UMK',
+      headerLabel: 'Tabel UMK',
       subtitle: 'Daftar acuan resmi UMK & UMP Indonesia serta lokasi kerja saat ini',
       shortDesc: 'Acuan UMK/UMP kota & kabupaten Indonesia',
       isActive: activeTab === 'umk',
@@ -4773,6 +4790,7 @@ export default function App() {
     },
     {
       label: 'Bandingkan Slip',
+      headerLabel: 'Bandingkan Slip',
       subtitle: 'Bandingkan slip gaji aplikasi dengan file PDF slip gaji dari HR',
       shortDesc: 'Cek selisih slip aplikasi vs PDF slip gaji HR',
       isActive: activeTab === 'bandingkan',
@@ -4781,6 +4799,7 @@ export default function App() {
     },
     {
       label: 'Pengaturan',
+      headerLabel: 'Pengaturan',
       subtitle: 'Atur privasi nominal, rumus lembur, PTKP, slip gaji, PIN, dan cadangan data',
       shortDesc: 'Privasi, tarif lembur, PIN & cadangan data',
       isActive: activeTab === 'app_settings',
@@ -4794,6 +4813,7 @@ export default function App() {
     [...topNavItems, ...otherNavItems].find((item) => item.isActive) ??
     topNavItems[0];
   const ActiveNavIcon = activeNav.icon;
+  const headerTitle = activeNav.headerLabel ?? activeNav.label;
   const activePTKP =
     deductions.find((d) => d.type === 'pph21_ptkp')?.ptkpStatus ?? 'TK/0';
 
@@ -4938,19 +4958,38 @@ export default function App() {
         {/* Minimalist Top Bar */}
         <header className="sticky top-0 z-30 pt-[var(--app-safe-top)] bg-white/90 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)] no-print">
           <div className="max-w-[1180px] mx-auto h-14 md:h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 lg:gap-6">
-            {/* Zone 1: Brand Logo on < lg, concise workspace header on lg+ */}
-            <button
-              type="button"
-              onClick={() => handleNavigateTab('ringkasan')}
-              className="lg:hidden text-left focus:outline-none whitespace-nowrap shrink-0"
-            >
-              <BrandLogo size="sm" />
-            </button>
+            {/* Zone 1: Brand Logo on Beranda (< lg), Page Title on other tabs (< lg), Workspace Header on lg+ */}
+            {activeTab === 'ringkasan' ? (
+              <button
+                type="button"
+                onClick={() => handleNavigateTab('ringkasan')}
+                className="lg:hidden text-left focus:outline-none whitespace-nowrap shrink-0"
+              >
+                <BrandLogo size="sm" />
+              </button>
+            ) : (
+              <div className="lg:hidden flex items-center gap-2.5 min-w-0 flex-1">
+                <span className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                  <ActiveNavIcon className="w-[18px] h-[18px]" />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="font-display text-[17px] sm:text-[18px] font-bold tracking-tight text-slate-900 leading-tight truncate">
+                    {headerTitle}
+                  </h1>
+                  <p className="text-[11px] font-medium text-sky-700 leading-tight truncate">
+                    {periodLabel}
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="hidden lg:flex items-center gap-2.5 min-w-0">
-              <span className="font-display text-sm font-bold text-slate-900">
-                {activeNav.label}
+              <span className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                <ActiveNavIcon className="w-[18px] h-[18px]" />
               </span>
+              <h1 className="font-display text-[17px] xl:text-[18px] font-bold tracking-tight text-slate-900 leading-tight truncate">
+                {activeNav.label}
+              </h1>
               <span className="text-slate-300 select-none">·</span>
               <span className="text-xs font-medium text-sky-700 bg-sky-50/90 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
                 {periodLabel}
@@ -5254,18 +5293,20 @@ export default function App() {
         {/* Main Centered Content Viewport */}
         <main className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-[calc(7.75rem+var(--app-safe-bottom))] md:pb-[calc(2rem+var(--app-safe-bottom))] space-y-4 sm:space-y-5 no-print">
 
-          {/* Active Menu Title Header (Compact & Simpel) */}
-          <div className="flex items-center justify-between gap-2 pb-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <ActiveNavIcon className="w-4 h-4 text-sky-600 shrink-0" />
-              <h1 className="font-display text-sm sm:text-base font-bold text-slate-900 leading-tight">
-                {activeNav.label}
-              </h1>
+          {/* Active Menu Title Header — hanya tampil di Beranda pada layar < lg (logo tetap di header) */}
+          {activeTab === 'ringkasan' && (
+            <div className="flex lg:hidden items-center justify-between gap-2 pb-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <ActiveNavIcon className="w-4 h-4 text-sky-600 shrink-0" />
+                <h1 className="font-display text-sm sm:text-base font-bold text-slate-900 leading-tight">
+                  {activeNav.label}
+                </h1>
+              </div>
+              <span className="text-[11px] font-semibold text-sky-700 bg-sky-100/75 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
+                {periodLabel}
+              </span>
             </div>
-            <span className="lg:hidden text-[11px] font-semibold text-sky-700 bg-sky-100/75 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
-              {periodLabel}
-            </span>
-          </div>
+          )}
 
           {/* Banner Contoh Data Uji Coba Aktif */}
           {isDemoMode && (
@@ -6478,8 +6519,9 @@ export default function App() {
             key={showHistoryDetailPrompt ? 'history-detail-pin' : 'app-pin-lock'}
             isLocked={showAppLock || showHistoryDetailPrompt}
             expectedPin={appSettings.pinCode}
-            biometricEnabled={false}
-            biometricCredentialId=""
+            biometricEnabled={Boolean(appSettings.biometricEnabled)}
+            biometricCredentialId={appSettings.biometricCredentialId ?? ''}
+            biometricIconMode={appSettings.biometricIconMode ?? 'auto'}
             securityQuestion={appSettings.pinSecurityQuestion}
             securityAnswerHash={appSettings.pinSecurityAnswerHash}
             recoveryCode={appSettings.pinRecoveryCode}

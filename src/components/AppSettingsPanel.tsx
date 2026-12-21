@@ -19,6 +19,7 @@ import {
   Eye,
   EyeOff,
   FileCode2,
+  Fingerprint,
   FlaskConical,
   FolderSync,
   HardDrive,
@@ -30,6 +31,7 @@ import {
   PlayCircle,
   RefreshCw,
   RotateCcw,
+  ScanFace,
   Send,
   Share2,
   Shield,
@@ -71,6 +73,15 @@ import {
   syncNativeNotificationHistory,
 } from '../utils/reminderNotifications';
 import { getUmkDatasetForYear } from '../data/umkData';
+import {
+  BiometricIconMode,
+  BiometricSupportStatus,
+  checkBiometricSupport,
+  detectBiometricModalityWeb,
+  getBiometricLabel,
+  registerBiometricCredential,
+  resolveBiometricModality,
+} from '../utils/biometricAuth';
 import { ThemedSelect } from './ThemedSelect';
 
 export interface SettingsDataSummary {
@@ -465,9 +476,28 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     };
   }, []);
 
+  const [biometricStatus, setBiometricStatus] = useState<BiometricSupportStatus>(
+    () => ({
+      supported: false,
+      modality: detectBiometricModalityWeb(),
+      source: 'web',
+    })
+  );
+  const [isUpdatingBiometric, setIsUpdatingBiometric] = useState(false);
+
   useEffect(() => {
     setPinDraft(settings.pinCode?.length === 6 ? settings.pinCode : '');
   }, [settings.pinCode]);
+
+  useEffect(() => {
+    let active = true;
+    void checkBiometricSupport().then((status) => {
+      if (active) setBiometricStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [openGroups.security]);
 
   useEffect(() => {
     if (!openGroups.developer || !settings.developerOptionsEnabled) return;
@@ -665,6 +695,67 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
         pinLockHistory: false,
       });
       onShowToast('Kunci PIN untuk detail data per bulan dinonaktifkan');
+    }
+  };
+
+  const handleToggleBiometric = async (enabled: boolean) => {
+    if (isUpdatingBiometric) return;
+    if (!enabled) {
+      onChangeSettings({
+        ...settings,
+        biometricEnabled: false,
+        biometricCredentialId: '',
+      });
+      onShowToast('Buka kunci biometrik dinonaktifkan');
+      return;
+    }
+
+    const cleanedPin =
+      settings.pinCode?.length === 6
+        ? settings.pinCode
+        : pinDraft.replace(/\D/g, '').slice(0, 6);
+    if (cleanedPin.length !== 6) {
+      onShowToast(
+        'Simpan PIN 6 digit terlebih dahulu sebelum mengaktifkan buka kunci biometrik'
+      );
+      return;
+    }
+
+    setIsUpdatingBiometric(true);
+    try {
+      const res = await registerBiometricCredential(
+        payslipProfile.employeeName || 'Pengguna Kalkulator GajiKu',
+        settings.biometricIconMode ?? 'auto'
+      );
+      if (!res.ok || !res.credentialId) {
+        onShowToast(
+          res.errorMessage ||
+            'Gagal mengaktifkan biometrik pada perangkat ini'
+        );
+        return;
+      }
+      const nextModality = resolveBiometricModality(
+        res.modality ?? biometricStatus.modality,
+        settings.biometricIconMode ?? 'auto'
+      );
+      setBiometricStatus((prev) => ({
+        ...prev,
+        supported: true,
+        modality: res.modality ?? prev.modality,
+      }));
+      onChangeSettings({
+        ...settings,
+        pinCode: cleanedPin,
+        pinRecoveryCode: settings.pinRecoveryCode || generateRecoveryCode(),
+        biometricEnabled: true,
+        biometricCredentialId: res.credentialId,
+        biometricIconMode: settings.biometricIconMode ?? 'auto',
+      });
+      onShowToast(
+        `Buka kunci dengan ${getBiometricLabel(nextModality)} berhasil diaktifkan`
+      );
+    } finally {
+      setIsUpdatingBiometric(false);
     }
   };
 
@@ -1086,6 +1177,13 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     if (settings.pinLockEnabled) scopeLabels.push('Aplikasi');
     if (settings.pinLockHistory) scopeLabels.push('Riwayat');
     securitySummaryParts.push(`PIN Aktif (${scopeLabels.join(' & ')})`);
+    if (settings.biometricEnabled) {
+      const bioMod = resolveBiometricModality(
+        biometricStatus.modality,
+        settings.biometricIconMode ?? 'auto'
+      );
+      securitySummaryParts.push(getBiometricLabel(bioMod));
+    }
     if ((settings.autoLockMinutes ?? 0) > 0) {
       securitySummaryParts.push(`Otomatis ${settings.autoLockMinutes} mnt`);
     }
@@ -1710,6 +1808,104 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               checked={settings.pinLockHistory}
               onChange={handleToggleHistoryPinLock}
             />
+
+            <div className="py-3.5 space-y-2.5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <label
+                    htmlFor="set-biometric-unlock"
+                    className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-slate-900"
+                  >
+                    {resolveBiometricModality(
+                      biometricStatus.modality,
+                      settings.biometricIconMode ?? 'auto'
+                    ) === 'face' ? (
+                      <ScanFace className="w-4 h-4 text-sky-600 shrink-0" />
+                    ) : (
+                      <Fingerprint className="w-4 h-4 text-sky-600 shrink-0" />
+                    )}
+                    <span>
+                      Buka Kunci dengan{' '}
+                      {getBiometricLabel(
+                        resolveBiometricModality(
+                          biometricStatus.modality,
+                          settings.biometricIconMode ?? 'auto'
+                        )
+                      )}
+                    </span>
+                  </label>
+                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                    {biometricStatus.supported
+                      ? `Perangkat terdeteksi mendukung ${getBiometricLabel(
+                          biometricStatus.modality
+                        )}. Ikon di layar kunci akan menyesuaikan otomatis dengan sensor perangkat.`
+                      : biometricStatus.reason ||
+                        'Aktifkan sidik jari atau Face ID pada perangkat untuk membuka aplikasi lebih cepat.'}
+                  </p>
+                </div>
+                <button
+                  id="set-biometric-unlock"
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(settings.biometricEnabled)}
+                  disabled={isUpdatingBiometric}
+                  onClick={() =>
+                    void handleToggleBiometric(!settings.biometricEnabled)
+                  }
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/35 disabled:opacity-50 ${
+                    settings.biometricEnabled ? 'bg-sky-600' : 'bg-slate-200'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition duration-150 ${
+                      settings.biometricEnabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {settings.biometricEnabled && (
+                <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor="set-biometric-icon-mode"
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Ikon Biometrik di Layar Kunci
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Pilih otomatis mengikuti sensor perangkat atau tentukan manual.
+                    </p>
+                  </div>
+                  <div className="sm:w-52 shrink-0">
+                    <ThemedSelect
+                      id="set-biometric-icon-mode"
+                      popupTitle="Pilih Ikon Biometrik"
+                      ariaLabel="Ikon biometrik di layar kunci"
+                      value={settings.biometricIconMode ?? 'auto'}
+                      onChange={(val) => {
+                        const mode = val as BiometricIconMode;
+                        updateSetting('biometricIconMode', mode);
+                        onShowToast(
+                          mode === 'auto'
+                            ? 'Ikon layar kunci mengikuti sensor perangkat secara otomatis'
+                            : `Ikon layar kunci diubah ke ${getBiometricLabel(mode)}`
+                        );
+                      }}
+                      options={[
+                        {
+                          value: 'auto',
+                          label: `Otomatis (${getBiometricLabel(biometricStatus.modality)})`,
+                        },
+                        { value: 'fingerprint', label: 'Sidik Jari' },
+                        { value: 'face', label: 'Face ID' },
+                      ]}
+                      className="w-full min-h-10 py-1.5 px-3 text-xs font-semibold bg-sky-50/50 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
 
             <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="min-w-0 flex-1">

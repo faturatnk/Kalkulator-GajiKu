@@ -1327,6 +1327,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DeviceStoragePlugin.class);
         registerPlugin(ReminderNotificationsPlugin.class);
         registerPlugin(HomeWidgetPlugin.class);
+        registerPlugin(BiometricAuthPlugin.class);
         super.onCreate(savedInstanceState);
         applyTransparentSystemBars();
     }
@@ -1384,7 +1385,7 @@ public class MainActivity extends BridgeActivity {
 }
 `;
 fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
-console.log('Updated MainActivity.java to register InAppUpdaterPlugin, DeviceStoragePlugin, ReminderNotificationsPlugin & HomeWidgetPlugin');
+console.log('Updated MainActivity.java to register InAppUpdaterPlugin, DeviceStoragePlugin, ReminderNotificationsPlugin, HomeWidgetPlugin & BiometricAuthPlugin');
 
 const manifestPath = path.join('android', 'app', 'src', 'main', 'AndroidManifest.xml');
 if (fs.existsSync(manifestPath)) {
@@ -1459,3 +1460,4 @@ if (!filePathsXml.includes('external-cache-path')) {
 }
 
 require('./setup-android-widgets.cjs');
+require('./setup-android-biometric.cjs');
