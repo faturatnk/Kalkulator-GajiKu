@@ -154,7 +154,7 @@ public class BiometricAuthPlugin extends Plugin {
                                 boolean cancelled =
                                         errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
                                                 || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
-                                                || errorCode == BiometricPrompt.BIOMETRIC_ERROR_NEGATIVE_BUTTON;
+                                                || errorCode == 13;
                                 String message;
                                 if (cancelled) {
                                     message = "Verifikasi biometrik dibatalkan.";
