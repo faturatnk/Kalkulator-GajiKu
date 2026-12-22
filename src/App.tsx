@@ -4976,9 +4976,11 @@ export default function App() {
                   <h1 className="font-display text-[17px] sm:text-[18px] font-bold tracking-tight text-slate-900 leading-tight truncate">
                     {headerTitle}
                   </h1>
-                  <p className="text-[11px] font-medium text-sky-700 leading-tight truncate">
-                    {periodLabel}
-                  </p>
+                  {activeTab !== 'app_settings' && (
+                    <p className="text-[11px] font-medium text-sky-700 leading-tight truncate">
+                      {periodLabel}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -4990,10 +4992,14 @@ export default function App() {
               <h1 className="font-display text-[17px] xl:text-[18px] font-bold tracking-tight text-slate-900 leading-tight truncate">
                 {activeNav.label}
               </h1>
-              <span className="text-slate-300 select-none">·</span>
-              <span className="text-xs font-medium text-sky-700 bg-sky-50/90 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
-                {periodLabel}
-              </span>
+              {activeTab !== 'app_settings' && (
+                <>
+                  <span className="text-slate-300 select-none">·</span>
+                  <span className="text-xs font-medium text-sky-700 bg-sky-50/90 rounded-lg px-2.5 py-0.5 whitespace-nowrap shrink-0">
+                    {periodLabel}
+                  </span>
+                </>
+              )}
             </div>
 
             {/* Zone 2: Clean Text Navigation Links (Tablet md-to-lg) */}
