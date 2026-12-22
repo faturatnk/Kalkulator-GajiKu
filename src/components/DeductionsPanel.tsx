@@ -66,6 +66,7 @@ interface DeductionsPanelProps {
     onConfirm: () => void;
   }) => void;
   onShowToast?: (msg: string) => void;
+  header?: React.ReactNode;
 }
 
 const MANDATORY_IDS = new Set([
@@ -94,6 +95,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
   onDeleteDeduction,
   onRequestConfirm,
   onShowToast,
+  header,
 }) => {
   const [editingDedId, setEditingDedId] = useState<string | null>(null);
   const [isMandatoryOpen, setIsMandatoryOpen] = useState(false);
@@ -640,11 +642,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
               </div>
             )}
 
-            <span
-              className={`font-mono font-bold text-rose-600 tabular-nums whitespace-nowrap ${
-                isOtherItem ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
-              }`}
-            >
+            <span className="font-mono text-[13px] sm:text-sm font-bold text-rose-600 tabular-nums whitespace-nowrap">
               {ded.enabled && computedAmount > 0
                 ? `-${formatIDR(computedAmount)}`
                 : formatIDR(0)}
@@ -686,9 +684,10 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden divide-y divide-slate-100">
+      {header}
       {/* 1. Potongan Wajib (BPJS Karyawan) — Default Aktif Tanpa Opsi In/Out */}
-      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+      <section>
         <button
           type="button"
           onClick={() => setIsMandatoryOpen((prev) => !prev)}
@@ -708,7 +707,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
+            <span className="font-mono text-sm sm:text-[15px] font-bold text-rose-600 tabular-nums whitespace-nowrap">
               {mandatoryTotal > 0 ? `-${formatIDR(mandatoryTotal)}` : formatIDR(0)}
             </span>
             <ChevronDown
@@ -749,7 +748,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
 
       {/* 1b. Potongan BPJS Perusahaan — Ter-collapse seperti Potongan Wajib dengan Ceklis di Dalam */}
       {companyDeductions.length > 0 && (
-        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <section>
           <button
             type="button"
             onClick={() => setIsCompanyBpjsOpen((prev) => !prev)}
@@ -769,7 +768,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
+              <span className="font-mono text-sm sm:text-[15px] font-bold text-rose-600 tabular-nums whitespace-nowrap">
                 {companyBpjsTotal > 0 ? `-${formatIDR(companyBpjsTotal)}` : formatIDR(0)}
               </span>
               <ChevronDown
@@ -833,7 +832,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                         </p>
                       </div>
                     </div>
-                    <span className="font-mono text-xs sm:text-sm font-bold text-rose-600 tabular-nums whitespace-nowrap shrink-0">
+                    <span className="font-mono text-[13px] sm:text-sm font-bold text-rose-600 tabular-nums whitespace-nowrap shrink-0">
                       {ded.enabled && amount > 0
                         ? `-${formatIDR(amount)}`
                         : formatIDR(0)}
@@ -848,7 +847,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
 
       {/* 2. Pajak Penghasilan (PPh 21) — Ter-collapse seperti Potongan Wajib dengan Ceklis & PTKP di Dalam */}
       {taxDeductions.length > 0 && (
-        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <section>
           <button
             type="button"
             onClick={() => setIsTaxOpen((prev) => !prev)}
@@ -868,7 +867,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
+              <span className="font-mono text-sm sm:text-[15px] font-bold text-rose-600 tabular-nums whitespace-nowrap">
                 {taxTotal > 0 ? `-${formatIDR(taxTotal)}` : formatIDR(0)}
               </span>
               <ChevronDown
@@ -964,7 +963,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                         <span className="block text-[11px] text-slate-500">
                           Potongan PPh 21
                         </span>
-                        <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
+                        <span className="font-mono text-[13px] sm:text-sm font-bold text-rose-600 tabular-nums whitespace-nowrap">
                           {ded.enabled && computedTax > 0
                             ? `-${formatIDR(computedTax)}`
                             : formatIDR(0)}
@@ -981,7 +980,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
 
       {/* 3. Potongan Absensi (Unpaid Leave & Annual Leave, Pembagi Mengikuti Cut-Off) */}
       {absenceDeduction && (
-        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <section>
           <button
             type="button"
             onClick={() =>
@@ -1018,7 +1017,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
+              <span className="font-mono text-sm sm:text-[15px] font-bold text-rose-600 tabular-nums whitespace-nowrap">
                 {absenceTotal > 0 ? `-${formatIDR(absenceTotal)}` : formatIDR(0)}
               </span>
 
@@ -1043,7 +1042,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
                       : ''}{' '}
                     ÷ <strong className="font-mono text-slate-800">{draftDivisorInfo.days}</strong> hr cut-off):
                   </span>
-                  <span className="font-mono text-sm sm:text-base font-bold text-sky-800 tabular-nums whitespace-nowrap">
+                  <span className="font-mono text-[13px] sm:text-sm font-bold text-sky-800 tabular-nums whitespace-nowrap">
                     {formatIDR(previewDailyWage)} / hari
                   </span>
                 </div>
@@ -1308,7 +1307,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
       )}
 
       {/* 4. Potongan Lainnya (Ter-collapse Atas Bawah + Nama Potongan & Hasil Nominal Lebih Besar) */}
-      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+      <section>
         <button
           type="button"
           onClick={() => setIsOtherOpen((prev) => !prev)}
@@ -1328,7 +1327,7 @@ export const DeductionsPanel: React.FC<DeductionsPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className="font-mono text-base sm:text-lg font-bold text-rose-600 tabular-nums whitespace-nowrap">
+            <span className="font-mono text-sm sm:text-[15px] font-bold text-rose-600 tabular-nums whitespace-nowrap">
               {otherTotal > 0 ? `-${formatIDR(otherTotal)}` : formatIDR(0)}
             </span>
             <ChevronDown

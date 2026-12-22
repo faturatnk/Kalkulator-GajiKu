@@ -17,7 +17,6 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
-import android.hardware.fingerprint.FingerprintManager;
 import android.os.Build;
 import android.os.CancellationSignal;
 import androidx.core.content.ContextCompat;
@@ -26,6 +25,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.lang.reflect.Method;
 import java.util.concurrent.Executor;
 
 @CapacitorPlugin(name = "BiometricAuth")
@@ -220,20 +220,25 @@ public class BiometricAuthPlugin extends Plugin {
         boolean fingerprintEnrolled = false;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            hasFingerprint = pm.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT);
+            hasFingerprint = pm.hasSystemFeature("android.hardware.fingerprint");
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            hasFace = pm.hasSystemFeature(PackageManager.FEATURE_FACE);
-            hasIris = pm.hasSystemFeature(PackageManager.FEATURE_IRIS);
+            hasFace = pm.hasSystemFeature("android.hardware.biometrics.face");
+            hasIris = pm.hasSystemFeature("android.hardware.biometrics.iris");
         }
 
         if (hasFingerprint && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
-                FingerprintManager fm = (FingerprintManager) context.getSystemService(Context.FINGERPRINT_SERVICE);
-                if (fm != null && fm.isHardwareDetected()) {
-                    fingerprintEnrolled = fm.hasEnrolledFingerprints();
+                Object fm = context.getSystemService("fingerprint");
+                if (fm != null) {
+                    Class<?> fmClass = fm.getClass();
+                    Method isHardware = fmClass.getMethod("isHardwareDetected");
+                    Method hasEnrolled = fmClass.getMethod("hasEnrolledFingerprints");
+                    if (Boolean.TRUE.equals(isHardware.invoke(fm))) {
+                        fingerprintEnrolled = Boolean.TRUE.equals(hasEnrolled.invoke(fm));
+                    }
                 }
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {}
         }
 
         boolean available = false;
@@ -328,7 +333,7 @@ if (fs.existsSync(manifestPath)) {
   if (!manifest.includes('android.permission.USE_FINGERPRINT')) {
     manifest = manifest.replace(
       '<application',
-      '    <uses-permission android:name="android.permission.USE_FINGERPRINT" />\n\n    <application'
+      '    <uses-permission android:name="android.permission.USE_FINGERPRINT" android:maxSdkVersion="28" />\n\n    <application'
     );
     changed = true;
   }

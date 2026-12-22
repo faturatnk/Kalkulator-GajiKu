@@ -5665,239 +5665,153 @@ export default function App() {
               />
             </section>
 
-            {/* Navigasi Cepat & Ringkasan (Bruto · Potongan · Netto) — Posisi Tetap, Tidak Mengambang */}
-            <div className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl p-2 space-y-2">
-              {/* Baris 1: Navigasi Lompat Cepat */}
-              <div
-                role="navigation"
-                aria-label="Navigasi Bagian Kelola Data"
-                className="p-1 bg-slate-100/75 rounded-xl grid grid-cols-3 gap-1"
+            {/* 2 Kolom Terpadu: Kolom 1 (Gaji & Pemasukan) & Kolom 2 (Potongan, Absensi & Pajak) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              {/* Kolom 1: Gaji & Pemasukan */}
+              <section
+                id="kelola-sec-pemasukan"
+                aria-labelledby="kelola-sec-pemasukan-title"
+                className="scroll-mt-20 min-w-0"
               >
-                <button
-                  type="button"
-                  onClick={() => jumpToKelolaSection('pemasukan')}
-                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors text-center whitespace-nowrap ${
-                    activeKelolaSection === 'pemasukan'
-                      ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-white/80 hover:text-sky-800'
-                  }`}
-                >
-                  Pemasukan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToKelolaSection('potongan')}
-                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors text-center whitespace-nowrap ${
-                    activeKelolaSection === 'potongan'
-                      ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-white/80 hover:text-sky-800'
-                  }`}
-                >
-                  Potongan &amp; Absen
-                </button>
-                <button
-                  type="button"
-                  onClick={() => jumpToKelolaSection('thp')}
-                  className={`min-h-[36px] px-2 py-1.5 text-xs font-semibold rounded-lg transition-colors text-center whitespace-nowrap ${
-                    activeKelolaSection === 'thp'
-                      ? 'bg-sky-600 text-white shadow-xs'
-                      : 'text-slate-600 hover:bg-white/80 hover:text-sky-800'
-                  }`}
-                >
-                  Take-Home Pay
-                </button>
+                <IncomeLedgerTable
+                  header={
+                    <div className="px-4 sm:px-5 py-3.5 sm:py-4 sm:min-h-[68px] bg-white flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span className="w-8 h-8 rounded-xl bg-sky-100/90 flex items-center justify-center text-sky-700 shrink-0">
+                          <Wallet className="w-4 h-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h2
+                            id="kelola-sec-pemasukan-title"
+                            className="font-display text-[15px] sm:text-base font-bold text-slate-900 truncate leading-tight"
+                          >
+                            1. Gaji &amp; Pemasukan
+                          </h2>
+                          <p className="text-[11.5px] sm:text-xs text-slate-500 leading-snug mt-0.5 truncate">
+                            Lokasi UMK, gaji pokok, tunjangan, dan bonus
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsAddModalOpen(true)}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                        <span>Tambah</span>
+                      </button>
+                    </div>
+                  }
+                  items={nonOvertimeItems}
+                  totalBruto={financials.totalBruto}
+                  selectedYear={effectiveUmkYear}
+                  liveCalendarYear={today.getFullYear()}
+                  crossYearUmkSplit={crossYearUmkSplit}
+                  selectedWorkUmkId={selectedWorkUmkId}
+                  defaultWorkDaysDivisor={cutoffPeriodInfo.recommendedWorkDays}
+                  absenceDays={absenceConfigInfo.days}
+                  paidLeaveDays={absenceConfigInfo.paidLeaveDays}
+                  absenceDivisorDays={absenceConfigInfo.divisor}
+                  onChangeWorkUmkId={handleSelectWorkLocation}
+                  onShowToast={showToast}
+                  onToggleItem={handleToggleIncome}
+                  onToggleGroup={handleToggleIncomeGroup}
+                  onUpdateAmount={handleUpdateIncomeAmount}
+                  onUpdateName={handleUpdateIncomeName}
+                  onUpdateProrate={handleUpdateIncomeProrate}
+                  onDeleteItem={handleDeleteIncome}
+                  onAddItem={handleAddIncome}
+                  onOpenAddModal={() => setIsAddModalOpen(true)}
+                />
+              </section>
+
+              {/* Kolom 2: Potongan, Absensi & Pajak */}
+              <section
+                id="kelola-sec-potongan"
+                aria-labelledby="kelola-sec-potongan-title"
+                className="scroll-mt-20 min-w-0"
+              >
+                <DeductionsPanel
+                  header={
+                    <div className="px-4 sm:px-5 py-3.5 sm:py-4 sm:min-h-[68px] bg-white flex items-center gap-2.5">
+                      <span className="w-8 h-8 rounded-xl bg-sky-100/90 flex items-center justify-center text-sky-700 shrink-0">
+                        <Receipt className="w-4 h-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <h2
+                          id="kelola-sec-potongan-title"
+                          className="font-display text-[15px] sm:text-base font-bold text-slate-900 truncate leading-tight"
+                        >
+                          2. Potongan, Absensi &amp; Pajak
+                        </h2>
+                        <p className="text-[11.5px] sm:text-xs text-slate-500 leading-snug mt-0.5 truncate">
+                          BPJS, PPh 21, cuti/absensi, dan potongan lainnya
+                        </p>
+                      </div>
+                    </div>
+                  }
+                  deductions={resolvedDeductions}
+                  selectedYear={effectiveUmkYear}
+                  baseSalary={baseSalary}
+                  fixedBase={financials.fixedBase}
+                  taxableBruto={financials.taxableBruto}
+                  totalDeductions={financials.totalDeductions}
+                  cutoffPeriodInfo={cutoffPeriodInfo}
+                  workDaysPerWeek={appSettings.workDaysPerWeek}
+                  onToggleCompanyBpjsGroup={handleToggleCompanyBpjsGroup}
+                  onUpdateBasis={handleUpdateDeductionBasis}
+                  onSetMandatoryBasisGajiPokok={
+                    handleSetMandatoryBasisGajiPokok
+                  }
+                  onToggle={handleToggleDeduction}
+                  onUpdateName={handleUpdateDeductionName}
+                  onUpdateValue={handleUpdateDeductionValue}
+                  onUpdatePtkp={handleUpdateDeductionPtkp}
+                  onUpdateAbsence={handleUpdateAbsence}
+                  onAddDeduction={handleAddDeduction}
+                  onDeleteDeduction={handleDeleteDeduction}
+                  onRequestConfirm={setDeleteConfirm}
+                  onShowToast={showToast}
+                />
+              </section>
+            </div>
+
+            {/* Ringkasan Dampak ke Take-Home Pay */}
+            <section
+              id="kelola-sec-thp"
+              className="scroll-mt-20 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl p-5 sm:p-6 space-y-4"
+            >
+              <div>
+                <h3 className="font-display text-[15px] sm:text-base font-bold tracking-tight text-slate-900">
+                  Dampak ke Take-Home Pay
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Perhitungan otomatis pendapatan bersih periode {periodLabel}
+                </p>
               </div>
 
-              {/* Baris 2: Ringkasan Live Bruto · Potongan · Netto */}
-              <div className="grid grid-cols-3 gap-1.5 text-center">
-                <button
-                  type="button"
-                  onClick={() => jumpToKelolaSection('pemasukan')}
-                  className="px-2 py-2.5 rounded-xl bg-slate-50/75 hover:bg-sky-50/80 transition-colors min-w-0"
-                >
-                  <span className="block text-[10.5px] font-medium text-slate-500">
-                    Bruto
-                  </span>
-                  <span className="block font-mono text-[11.5px] sm:text-sm font-bold text-emerald-600 tabular-nums truncate mt-0.5">
+              <div className="divide-y divide-slate-100 text-xs sm:text-[13.5px]">
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <span className="text-slate-600">Total Pendapatan Bruto</span>
+                  <span className="font-mono text-sm sm:text-[15px] font-bold text-emerald-600 tabular-nums whitespace-nowrap shrink-0">
                     {formatIDR(financials.totalBruto)}
                   </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => jumpToKelolaSection('potongan')}
-                  className="px-2 py-2.5 rounded-xl bg-slate-50/75 hover:bg-sky-50/80 transition-colors min-w-0"
-                >
-                  <span className="block text-[10.5px] font-medium text-slate-500">
-                    Potongan
-                  </span>
-                  <span className="block font-mono text-[11.5px] sm:text-sm font-bold text-rose-600 tabular-nums truncate mt-0.5">
+                </div>
+                <div className="py-3 flex items-center justify-between gap-4">
+                  <span className="text-slate-600">Total Potongan &amp; Pajak</span>
+                  <span className="font-mono text-sm sm:text-[15px] font-bold text-rose-600 tabular-nums whitespace-nowrap shrink-0">
                     {financials.totalDeductions > 0
                       ? `-${formatIDR(financials.totalDeductions)}`
                       : formatIDR(0)}
                   </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => jumpToKelolaSection('thp')}
-                  className="px-2 py-2.5 rounded-xl bg-sky-50/85 hover:bg-sky-100/80 transition-colors min-w-0"
-                >
-                  <span className="block text-[10.5px] font-semibold text-sky-800">
-                    Netto
-                  </span>
-                  <span className="block font-mono text-[11.5px] sm:text-sm font-bold text-sky-700 tabular-nums truncate mt-0.5">
+                </div>
+                <div className="py-3.5 flex items-center justify-between gap-4 font-semibold text-sky-900">
+                  <span className="text-sm">Pendapatan Bersih (Netto)</span>
+                  <span className="font-mono text-base sm:text-lg font-bold text-sky-700 tabular-nums whitespace-nowrap shrink-0">
                     {formatIDR(financials.totalNetto)}
                   </span>
-                </button>
-              </div>
-            </div>
-
-            {/* Bagian 1: Gaji & Pemasukan */}
-            <section
-              id="kelola-sec-pemasukan"
-              aria-labelledby="kelola-sec-pemasukan-title"
-              className="scroll-mt-20 space-y-3.5"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span className="w-8 h-8 rounded-xl bg-sky-100/90 flex items-center justify-center text-sky-700 shrink-0">
-                    <Wallet className="w-4 h-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <h2
-                      id="kelola-sec-pemasukan-title"
-                      className="font-display text-base font-bold text-slate-900 truncate"
-                    >
-                      1. Gaji &amp; Pemasukan
-                    </h2>
-                    <p className="text-xs text-slate-500 leading-snug">
-                      Lokasi UMK, gaji pokok, tunjangan, tunjangan perusahaan, dan bonus
-                    </p>
-                  </div>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs sm:text-[13px] font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl transition-colors whitespace-nowrap shrink-0 ml-auto"
-                >
-                  <Plus className="w-4 h-4 shrink-0" />
-                  <span>Tambah</span>
-                </button>
-              </div>
-
-              <IncomeLedgerTable
-                items={nonOvertimeItems}
-                totalBruto={financials.totalBruto}
-                selectedYear={effectiveUmkYear}
-                liveCalendarYear={today.getFullYear()}
-                crossYearUmkSplit={crossYearUmkSplit}
-                selectedWorkUmkId={selectedWorkUmkId}
-                defaultWorkDaysDivisor={cutoffPeriodInfo.recommendedWorkDays}
-                absenceDays={absenceConfigInfo.days}
-                paidLeaveDays={absenceConfigInfo.paidLeaveDays}
-                absenceDivisorDays={absenceConfigInfo.divisor}
-                onChangeWorkUmkId={handleSelectWorkLocation}
-                onShowToast={showToast}
-                onToggleItem={handleToggleIncome}
-                onToggleGroup={handleToggleIncomeGroup}
-                onUpdateAmount={handleUpdateIncomeAmount}
-                onUpdateName={handleUpdateIncomeName}
-                onUpdateProrate={handleUpdateIncomeProrate}
-                onDeleteItem={handleDeleteIncome}
-                onAddItem={handleAddIncome}
-                onOpenAddModal={() => setIsAddModalOpen(true)}
-              />
-            </section>
-
-            {/* Bagian 2: Potongan & Pajak */}
-            <section
-              id="kelola-sec-potongan"
-              aria-labelledby="kelola-sec-potongan-title"
-              className="scroll-mt-20 pt-3 space-y-4"
-            >
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-sky-100/90 flex items-center justify-center text-sky-700 shrink-0">
-                  <Receipt className="w-4 h-4" />
-                </span>
-                <div>
-                  <h2
-                    id="kelola-sec-potongan-title"
-                    className="font-display text-base font-bold text-slate-900"
-                  >
-                    2. Potongan, Absensi &amp; Pajak
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Potongan wajib, BPJS perusahaan, PPh 21, cuti/absensi cut-off, serta potongan lainnya
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-7">
-                  <DeductionsPanel
-                    deductions={resolvedDeductions}
-                    selectedYear={effectiveUmkYear}
-                    baseSalary={baseSalary}
-                    fixedBase={financials.fixedBase}
-                    taxableBruto={financials.taxableBruto}
-                    totalDeductions={financials.totalDeductions}
-                    cutoffPeriodInfo={cutoffPeriodInfo}
-                    workDaysPerWeek={appSettings.workDaysPerWeek}
-                    onToggleCompanyBpjsGroup={handleToggleCompanyBpjsGroup}
-                    onUpdateBasis={handleUpdateDeductionBasis}
-                    onSetMandatoryBasisGajiPokok={
-                      handleSetMandatoryBasisGajiPokok
-                    }
-                    onToggle={handleToggleDeduction}
-                    onUpdateName={handleUpdateDeductionName}
-                    onUpdateValue={handleUpdateDeductionValue}
-                    onUpdatePtkp={handleUpdateDeductionPtkp}
-                    onUpdateAbsence={handleUpdateAbsence}
-                    onAddDeduction={handleAddDeduction}
-                    onDeleteDeduction={handleDeleteDeduction}
-                    onRequestConfirm={setDeleteConfirm}
-                    onShowToast={showToast}
-                  />
-                </div>
-
-                <section
-                  id="kelola-sec-thp"
-                  className="scroll-mt-20 lg:col-span-5 bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl p-5 sm:p-6 space-y-4"
-                >
-                  <div>
-                    <h3 className="font-display text-base sm:text-[17px] font-bold tracking-tight text-slate-900">
-                      Dampak ke Take-Home Pay
-                    </h3>
-                    <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5">
-                      Perhitungan otomatis pendapatan bersih periode {periodLabel}
-                    </p>
-                  </div>
-
-                  <div className="divide-y divide-slate-100 text-xs sm:text-[13.5px]">
-                    <div className="py-3 flex items-center justify-between gap-4">
-                      <span className="text-slate-600">Total Pendapatan Bruto</span>
-                      <span className="font-mono text-sm sm:text-base font-bold text-emerald-600 tabular-nums whitespace-nowrap shrink-0">
-                        {formatIDR(financials.totalBruto)}
-                      </span>
-                    </div>
-                    <div className="py-3 flex items-center justify-between gap-4">
-                      <span className="text-slate-600">Total Potongan &amp; Pajak</span>
-                      <span className="font-mono text-sm sm:text-base font-bold text-rose-600 tabular-nums whitespace-nowrap shrink-0">
-                        {financials.totalDeductions > 0
-                          ? `-${formatIDR(financials.totalDeductions)}`
-                          : formatIDR(0)}
-                      </span>
-                    </div>
-                    <div className="py-3.5 flex items-center justify-between gap-4 font-semibold text-sky-900">
-                      <span className="text-sm">Pendapatan Bersih (Netto)</span>
-                      <span className="font-mono text-lg sm:text-[22px] font-bold text-sky-700 tabular-nums whitespace-nowrap shrink-0">
-                        {formatIDR(financials.totalNetto)}
-                      </span>
-                    </div>
-                  </div>
-                </section>
               </div>
             </section>
 

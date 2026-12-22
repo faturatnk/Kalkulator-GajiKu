@@ -74,6 +74,7 @@ interface IncomeLedgerTableProps {
   onDeleteItem: (id: string) => void;
   onAddItem?: (item: Omit<IncomeItem, 'id'>) => void;
   onOpenAddModal: () => void;
+  header?: React.ReactNode;
 }
 
 export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
@@ -95,6 +96,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
   onUpdateProrate,
   onDeleteItem,
   onOpenAddModal,
+  header,
 }) => {
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [isUmkOpen, setIsUmkOpen] = useState(false);
@@ -309,7 +311,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                         setEditingItemId(null);
                       }
                     }}
-                    className="w-full h-11 pl-10 pr-3.5 text-right font-mono text-base font-bold tabular-nums bg-white border border-sky-600 ring-2 ring-sky-500/15 rounded-xl text-emerald-600 focus:outline-none"
+                    className="w-full h-11 pl-10 pr-3.5 text-right font-mono text-sm sm:text-[15px] font-bold tabular-nums bg-white border border-sky-600 ring-2 ring-sky-500/15 rounded-xl text-emerald-600 focus:outline-none"
                   />
                 </div>
 
@@ -429,7 +431,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                           setEditingItemId(null);
                         }
                       }}
-                      className="w-full h-11 pl-10 pr-3.5 text-right font-mono text-base font-bold tabular-nums bg-white border border-sky-600 ring-2 ring-sky-500/15 rounded-xl text-emerald-600 focus:outline-none"
+                      className="w-full h-11 pl-10 pr-3.5 text-right font-mono text-sm sm:text-[15px] font-bold tabular-nums bg-white border border-sky-600 ring-2 ring-sky-500/15 rounded-xl text-emerald-600 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -761,11 +763,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                 title="Ketuk untuk ubah nominal atau nama"
                 className="group text-left inline-flex flex-wrap items-center gap-1.5 rounded-lg transition-colors"
               >
-                <span
-                  className={`font-mono font-bold text-emerald-600 group-hover:text-emerald-700 tabular-nums whitespace-nowrap ${
-                    isVariableItem ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
-                  }`}
-                >
+                <span className="font-mono text-[13px] sm:text-sm font-bold text-emerald-600 group-hover:text-emerald-700 tabular-nums whitespace-nowrap">
                   {formatIDR(item.amount)}
                 </span>
                 {(isManualProrated || (isAutoAbsenceCut && totalMissedAuto > 0)) && (
@@ -775,11 +773,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                 )}
               </button>
             ) : (
-              <span
-                className={`font-mono font-bold text-emerald-600 tabular-nums whitespace-nowrap ${
-                  isVariableItem ? 'text-base sm:text-lg' : 'text-sm sm:text-base'
-                }`}
-              >
+              <span className="font-mono text-[13px] sm:text-sm font-bold text-emerald-600 tabular-nums whitespace-nowrap">
                 {formatIDR(item.amount)}
               </span>
             )}
@@ -837,15 +831,16 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden divide-y divide-slate-100">
+      {header}
       {/* 0. Lokasi Kerja (Acuan UMK) — Strip Ringkas & Nominal Rupiah Selalu Terlihat */}
       {onChangeWorkUmkId && (
-        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <section>
           <button
             type="button"
             onClick={() => setIsUmkOpen((prev) => !prev)}
             aria-expanded={isUmkOpen}
-            className="w-full px-3.5 sm:px-4 py-2.5 hover:bg-slate-50/70 transition-colors flex items-center justify-between gap-2 text-left"
+            className="w-full px-4 sm:px-5 py-3 bg-sky-50/40 hover:bg-sky-50/75 transition-colors flex items-center justify-between gap-2 text-left"
           >
             <div className="flex items-center gap-1.5 min-w-0 flex-1">
               <MapPin className="w-3.5 h-3.5 text-sky-600 shrink-0" />
@@ -984,10 +979,8 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
         </section>
       )}
 
-      {/* 1. Gaji Pokok & Tunjangan Tetap — Dipisah dalam 2 Kolom/Kartu Mandiri */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {/* 1A. Gaji Pokok */}
-        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+      {/* 1A. Gaji Pokok */}
+      <section>
           <button
             type="button"
             onClick={() => setIsBaseSalaryOpen((prev) => !prev)}
@@ -1009,7 +1002,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="font-mono text-base sm:text-lg font-bold text-emerald-600 tabular-nums whitespace-nowrap">
+              <span className="font-mono text-sm sm:text-[15px] font-bold text-emerald-600 tabular-nums whitespace-nowrap">
                 {formatIDR(baseSalarySectionTotal)}
               </span>
               <ChevronDown
@@ -1043,8 +1036,8 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
           )}
         </section>
 
-        {/* 1B. Tunjangan Tetap */}
-        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+      {/* 1B. Tunjangan Tetap */}
+      <section>
           <button
             type="button"
             onClick={() => setIsFixedAllowancesOpen((prev) => !prev)}
@@ -1066,7 +1059,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="font-mono text-base sm:text-lg font-bold text-emerald-600 tabular-nums whitespace-nowrap">
+              <span className="font-mono text-sm sm:text-[15px] font-bold text-emerald-600 tabular-nums whitespace-nowrap">
                 {formatIDR(fixedAllowanceTotal)}
               </span>
               <ChevronDown
@@ -1098,12 +1091,11 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
               )}
             </div>
           )}
-        </section>
-      </div>
+      </section>
 
       {/* 2. Tunjangan Perusahaan (BPJS) — Ter-collapse seperti Potongan BPJS Perusahaan */}
       {activeCompanyBenefitItems.length > 0 && (
-        <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+        <section>
           <button
             type="button"
             onClick={() => setIsCompanyBenefitsOpen((prev) => !prev)}
@@ -1130,7 +1122,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5 shrink-0">
-              <span className="font-mono text-base sm:text-lg font-bold text-emerald-600 tabular-nums whitespace-nowrap">
+              <span className="font-mono text-sm sm:text-[15px] font-bold text-emerald-600 tabular-nums whitespace-nowrap">
                 {formatIDR(companyBenefitsTotal)}
               </span>
               <ChevronDown
@@ -1181,7 +1173,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
                       </p>
                     )}
                   </div>
-                  <span className="font-mono text-xs sm:text-sm font-bold text-emerald-600 tabular-nums whitespace-nowrap shrink-0">
+                  <span className="font-mono text-[13px] sm:text-sm font-bold text-emerald-600 tabular-nums whitespace-nowrap shrink-0">
                     {formatIDR(item.amount)}
                   </span>
                 </div>
@@ -1192,7 +1184,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
       )}
 
       {/* 3. Bonus & Tambahan Lainnya — Ter-collapse seperti Potongan Lainnya */}
-      <section className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden">
+      <section>
         <button
           type="button"
           onClick={() => setIsBonusOtherOpen((prev) => !prev)}
@@ -1212,7 +1204,7 @@ export const IncomeLedgerTable: React.FC<IncomeLedgerTableProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className="font-mono text-base sm:text-lg font-bold text-emerald-600 tabular-nums whitespace-nowrap">
+            <span className="font-mono text-sm sm:text-[15px] font-bold text-emerald-600 tabular-nums whitespace-nowrap">
               {formatIDR(variableRegularTotal)}
             </span>
             <ChevronDown
