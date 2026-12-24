@@ -137,6 +137,7 @@ export interface BuildHomeWidgetPayloadInput {
   selectedYear: number;
   selectedMonth: number;
   periodLabel: string;
+  paydayDay?: number;
   payrollCutoffDay: number;
   workDaysPerWeek: 5 | 6;
   totalNetto: number;
@@ -159,6 +160,7 @@ export function buildHomeWidgetPayload(
     selectedYear,
     selectedMonth,
     periodLabel,
+    paydayDay,
     payrollCutoffDay,
     workDaysPerWeek,
     totalNetto,
@@ -233,24 +235,48 @@ export function buildHomeWidgetPayload(
       ? `Periode: ${startShort} – ${endShort}`
       : `Periode ${periodLabel}`;
 
-  // Payday countdown (next cutoff end date from today)
-  let paydayEnd = getPayrollCutoffEndDate(
-    now.getFullYear(),
-    now.getMonth(),
-    payrollCutoffDay
-  );
-  let paydayMs = toLocalMidnightMs(paydayEnd.year, paydayEnd.month, paydayEnd.day);
-  if (paydayMs < todayMidnightMs) {
-    const nextMonth = now.getMonth() === 11 ? 0 : now.getMonth() + 1;
-    const nextYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
-    paydayEnd = getPayrollCutoffEndDate(nextYear, nextMonth, payrollCutoffDay);
+  // Payday countdown (gunakan tanggal gajian khusus jika diatur, else akhir cut-off)
+  const validPaydayDay =
+    typeof paydayDay === 'number' && Number.isFinite(paydayDay)
+      ? Math.max(1, Math.min(31, Math.round(paydayDay)))
+      : undefined;
+
+  let paydayEnd: { year: number; month: number; day: number };
+  let paydayMs: number;
+  if (validPaydayDay) {
+    const getClampedDate = (year: number, month: number, day: number) => {
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      return { year, month, day: Math.min(day, daysInMonth) };
+    };
+    paydayEnd = getClampedDate(now.getFullYear(), now.getMonth(), validPaydayDay);
     paydayMs = toLocalMidnightMs(paydayEnd.year, paydayEnd.month, paydayEnd.day);
+    if (paydayMs < todayMidnightMs) {
+      const nextMonth = now.getMonth() === 11 ? 0 : now.getMonth() + 1;
+      const nextYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+      paydayEnd = getClampedDate(nextYear, nextMonth, validPaydayDay);
+      paydayMs = toLocalMidnightMs(paydayEnd.year, paydayEnd.month, paydayEnd.day);
+    }
+  } else {
+    paydayEnd = getPayrollCutoffEndDate(
+      now.getFullYear(),
+      now.getMonth(),
+      payrollCutoffDay
+    );
+    paydayMs = toLocalMidnightMs(paydayEnd.year, paydayEnd.month, paydayEnd.day);
+    if (paydayMs < todayMidnightMs) {
+      const nextMonth = now.getMonth() === 11 ? 0 : now.getMonth() + 1;
+      const nextYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
+      paydayEnd = getPayrollCutoffEndDate(nextYear, nextMonth, payrollCutoffDay);
+      paydayMs = toLocalMidnightMs(paydayEnd.year, paydayEnd.month, paydayEnd.day);
+    }
   }
   const daysToPayday = Math.max(0, Math.round((paydayMs - todayMidnightMs) / 86_400_000));
   const paydayTitle = `Gajian ${paydayEnd.day} ${SHORT_MONTH_NAMES_ID[paydayEnd.month]}`;
   const paydayCountdownText =
     daysToPayday === 0
-      ? 'Hari ini tanggal cut-off / gajian'
+      ? validPaydayDay
+        ? 'Hari ini tanggal gajian'
+        : 'Hari ini tanggal cut-off / gajian'
       : `${daysToPayday} hari lagi menuju gajian`;
 
   // Shift hari ini, besok & libur nasional terdekat

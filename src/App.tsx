@@ -214,6 +214,7 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   compactHistoryNumbers: false,
   showTodayShiftBanner: true,
   overtimeDivisor: 173,
+  paydayDay: undefined,
   payrollCutoffDay: 1,
   workDaysPerWeek: 5,
   includeCompanyBpjsInOut: true,
@@ -348,6 +349,11 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
       ? raw.pinCode.replace(/\D/g, '').slice(0, 6)
       : '';
   const hasValidPin = cleanedPin.length === 6;
+  const rawPayday =
+    typeof raw.paydayDay === 'number' && Number.isFinite(raw.paydayDay)
+      ? Math.round(raw.paydayDay)
+      : 0;
+  const paydayDay = rawPayday >= 1 && rawPayday <= 31 ? rawPayday : undefined;
   const rawCutoff =
     typeof raw.payrollCutoffDay === 'number' &&
     Number.isFinite(raw.payrollCutoffDay)
@@ -386,6 +392,7 @@ function sanitizeAppSettings(raw?: Partial<AppSettings>): AppSettings {
   return {
     ...DEFAULT_APP_SETTINGS,
     ...raw,
+    paydayDay,
     payrollCutoffDay,
     includeCompanyBpjsInOut,
     companyBpjsDefaultMigrated: true,
@@ -2459,6 +2466,7 @@ export default function App() {
         selectedYear,
         selectedMonth,
         periodLabel,
+        paydayDay: appSettings.paydayDay,
         payrollCutoffDay: appSettings.payrollCutoffDay,
         workDaysPerWeek: appSettings.workDaysPerWeek,
         totalNetto: financials.totalNetto,
@@ -2483,6 +2491,7 @@ export default function App() {
     selectedYear,
     selectedMonth,
     periodLabel,
+    appSettings.paydayDay,
     appSettings.payrollCutoffDay,
     appSettings.workDaysPerWeek,
     financials.totalNetto,
@@ -2837,6 +2846,7 @@ export default function App() {
     setAppSettings((prev) => ({
       ...prev,
       workDaysPerWeek: result.workDaysPerWeek,
+      paydayDay: result.paydayDay,
       payrollCutoffDay: result.payrollCutoffDay,
       overtimeDivisor: result.overtimeDivisor,
       showTodayShiftBanner: result.showTodayShiftBanner,

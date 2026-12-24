@@ -175,6 +175,7 @@ export interface AppSettings {
   compactHistoryNumbers: boolean;
   showTodayShiftBanner: boolean;
   overtimeDivisor: number;
+  paydayDay?: number;
   payrollCutoffDay: number;
   workDaysPerWeek: 5 | 6;
   pinLockEnabled: boolean;

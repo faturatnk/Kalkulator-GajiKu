@@ -147,7 +147,12 @@ public final class HomeWidgetHelper {
         }
     }
 
-    private static Bitmap renderTextBitmap(Context context, TextSegment[] segments, float maxWidthDp) {
+    private static Bitmap renderTextBitmap(
+            Context context,
+            TextSegment[] segments,
+            float maxWidthDp,
+            float targetHeightDp
+    ) {
         if (segments == null || segments.length == 0) return null;
         try {
             DisplayMetrics dm = context.getResources().getDisplayMetrics();
@@ -195,15 +200,19 @@ public final class HomeWidgetHelper {
                 }
             }
 
-            int padX = Math.max(2, Math.round(scale * 1.5f));
-            int padY = Math.max(2, Math.round(scale * 1.5f));
+            int padX = Math.max(2, Math.round(scale * 1.0f));
+            int padY = Math.max(1, Math.round(scale * 1.0f));
+            int minBmpH = (int) Math.ceil(maxAscent + maxDescent) + padY * 2;
             int bmpW = Math.max(1, (int) Math.ceil(totalWidth) + padX * 2);
-            int bmpH = Math.max(1, (int) Math.ceil(maxAscent + maxDescent) + padY * 2);
+            int bmpH = targetHeightDp > 0f
+                    ? Math.max(minBmpH, Math.round(targetHeightDp * scale))
+                    : Math.max(1, minBmpH);
 
             Bitmap bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888);
+            bmp.setDensity(Math.round(scale * 160f));
             Canvas canvas = new Canvas(bmp);
             float cursorX = padX;
-            float baselineY = padY + maxAscent;
+            float baselineY = (bmpH - (maxAscent + maxDescent)) * 0.5f + maxAscent;
 
             for (TextSegment seg : segments) {
                 paint.setTypeface(seg.typeface);
@@ -350,15 +359,16 @@ public final class HomeWidgetHelper {
 
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_take_home_pay);
 
-        // Exact SummaryStrip.tsx colors & Plus Jakarta Sans typography rendered as crisp density-capped bitmaps
+        // Exact SummaryStrip.tsx colors, sizes & Plus Jakarta Sans typography with true dp bitmap density
         Bitmap headerBmp = renderTextBitmap(
                 context,
                 new TextSegment[] {
-                        new TextSegment("Kalkulator GajiKu", sFontSemiBold, Color.WHITE, 12.0f, false),
-                        new TextSegment("  ·  ", sFontBold, Color.parseColor("#BF7DD3FC"), 12.0f, false),
-                        new TextSegment(periodText, sFontRegular, Color.parseColor("#EBE0F2FE"), 11.5f, false),
+                        new TextSegment("Kalkulator GajiKu", sFontSemiBold, Color.WHITE, 12.5f, false),
+                        new TextSegment(" · ", sFontBold, Color.parseColor("#BF7DD3FC"), 12.5f, false),
+                        new TextSegment(periodText, sFontRegular, Color.parseColor("#EBE0F2FE"), 12.0f, false),
                 },
-                260f
+                268f,
+                18f
         );
         bindTextBitmap(
                 views,
@@ -371,9 +381,10 @@ public final class HomeWidgetHelper {
         Bitmap labelBmp = renderTextBitmap(
                 context,
                 new TextSegment[] {
-                        new TextSegment("Pendapatan Bersih (Take-Home Pay)", sFontRegular, Color.parseColor("#E0E0F2FE"), 11.0f, false),
+                        new TextSegment("Pendapatan Bersih (Take-Home Pay)", sFontRegular, Color.parseColor("#E0E0F2FE"), 12.0f, false),
                 },
-                270f
+                275f,
+                17f
         );
         bindTextBitmap(
                 views,
@@ -386,9 +397,10 @@ public final class HomeWidgetHelper {
         Bitmap amountBmp = renderTextBitmap(
                 context,
                 new TextSegment[] {
-                        new TextSegment(netto, sFontBold, Color.WHITE, 28.0f, true),
+                        new TextSegment(netto, sFontBold, Color.WHITE, 30.0f, true),
                 },
-                288f
+                292f,
+                38f
         );
         bindTextBitmap(
                 views,
@@ -401,10 +413,11 @@ public final class HomeWidgetHelper {
         Bitmap brutoBmp = renderTextBitmap(
                 context,
                 new TextSegment[] {
-                        new TextSegment("Bruto: ", sFontRegular, Color.parseColor("#F5BAE6FD"), 11.2f, false),
-                        new TextSegment(bruto, sFontBold, Color.WHITE, 11.2f, true),
+                        new TextSegment("Bruto: ", sFontRegular, Color.parseColor("#F5BAE6FD"), 12.0f, false),
+                        new TextSegment(bruto, sFontBold, Color.WHITE, 12.0f, true),
                 },
-                195f
+                202f,
+                17f
         );
         bindTextBitmap(
                 views,
@@ -417,10 +430,11 @@ public final class HomeWidgetHelper {
         Bitmap dedBmp = renderTextBitmap(
                 context,
                 new TextSegment[] {
-                        new TextSegment("Potongan: ", sFontRegular, Color.parseColor("#F5BAE6FD"), 11.2f, false),
-                        new TextSegment(ded, sFontBold, Color.parseColor("#FFE4E6"), 11.2f, true),
+                        new TextSegment("Potongan: ", sFontRegular, Color.parseColor("#F5BAE6FD"), 12.0f, false),
+                        new TextSegment(ded, sFontBold, Color.parseColor("#FFE4E6"), 12.0f, true),
                 },
-                195f
+                202f,
+                17f
         );
         bindTextBitmap(
                 views,
@@ -433,9 +447,10 @@ public final class HomeWidgetHelper {
         Bitmap slipBmp = renderTextBitmap(
                 context,
                 new TextSegment[] {
-                        new TextSegment("Lihat Slip", sFontSemiBold, Color.parseColor("#0C4A6E"), 11.5f, false),
+                        new TextSegment("Lihat Slip", sFontSemiBold, Color.parseColor("#0C4A6E"), 12.0f, false),
                 },
-                90f
+                96f,
+                17f
         );
         bindTextBitmap(
                 views,
@@ -1079,45 +1094,79 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:gravity="center_vertical"
         android:orientation="vertical"
         android:paddingStart="18dp"
-        android:paddingTop="14dp"
+        android:paddingTop="12dp"
         android:paddingEnd="18dp"
-        android:paddingBottom="14dp">
+        android:paddingBottom="12dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:gravity="top"
             android:orientation="horizontal">
 
-            <FrameLayout
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
-                android:layout_weight="1">
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-                <ImageView
-                    android:id="@+id/widget_thp_header_img"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="start|center_vertical"
-                    android:adjustViewBounds="true"
-                    android:contentDescription="Kalkulator GajiKu"
-                    android:scaleType="fitStart"
-                    android:visibility="gone" />
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
 
-                <TextView
-                    android:id="@+id/widget_thp_header"
-                    android:layout_width="wrap_content"
+                    <ImageView
+                        android:id="@+id/widget_thp_header_img"
+                        android:layout_width="wrap_content"
+                        android:layout_height="18dp"
+                        android:layout_gravity="start|center_vertical"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="Kalkulator GajiKu"
+                        android:scaleType="fitStart"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/widget_thp_header"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/plus_jakarta_sans_semibold"
+                        android:maxLines="1"
+                        android:text="Kalkulator GajiKu · Periode Des 2026"
+                        android:textColor="#EBE0F2FE"
+                        android:textSize="12.5sp" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="@font/plus_jakarta_sans_semibold"
-                    android:maxLines="1"
-                    android:text="Kalkulator GajiKu · Periode Des 2026"
-                    android:textColor="#EBE0F2FE"
-                    android:textSize="12sp" />
-            </FrameLayout>
+                    android:layout_marginTop="4dp">
+
+                    <ImageView
+                        android:id="@+id/widget_thp_label_img"
+                        android:layout_width="wrap_content"
+                        android:layout_height="17dp"
+                        android:layout_gravity="start|center_vertical"
+                        android:adjustViewBounds="true"
+                        android:contentDescription="Pendapatan Bersih"
+                        android:scaleType="fitStart"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/widget_thp_label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/plus_jakarta_sans_regular"
+                        android:maxLines="1"
+                        android:text="Pendapatan Bersih (Take-Home Pay)"
+                        android:textColor="#D9E0F2FE"
+                        android:textSize="12sp" />
+                </FrameLayout>
+            </LinearLayout>
 
             <ImageButton
                 android:id="@+id/widget_thp_privacy_btn"
@@ -1131,30 +1180,6 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
         </LinearLayout>
 
         <FrameLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp">
-
-            <ImageView
-                android:id="@+id/widget_thp_label_img"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:adjustViewBounds="true"
-                android:contentDescription="Pendapatan Bersih"
-                android:scaleType="fitStart"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/widget_thp_label"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="@font/plus_jakarta_sans_regular"
-                android:text="Pendapatan Bersih (Take-Home Pay)"
-                android:textColor="#D9E0F2FE"
-                android:textSize="11sp" />
-        </FrameLayout>
-
-        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp">
@@ -1162,7 +1187,7 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
             <ImageView
                 android:id="@+id/widget_thp_amount_img"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="38dp"
                 android:layout_gravity="start|center_vertical"
                 android:adjustViewBounds="true"
                 android:contentDescription="Nominal Take-Home Pay"
@@ -1178,15 +1203,15 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
                 android:maxLines="1"
                 android:text="Rp 8.450.000"
                 android:textColor="#FFFFFF"
-                android:textSize="27sp"
+                android:textSize="30sp"
                 android:textStyle="bold" />
         </FrameLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginTop="7dp"
+            android:layout_marginBottom="7dp"
             android:background="#26FFFFFF" />
 
         <LinearLayout
@@ -1209,7 +1234,7 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
                     <ImageView
                         android:id="@+id/widget_thp_bruto_img"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="17dp"
                         android:layout_gravity="start|center_vertical"
                         android:adjustViewBounds="true"
                         android:contentDescription="Bruto"
@@ -1225,7 +1250,7 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
                         android:maxLines="1"
                         android:text="Bruto: Rp 9.150.000"
                         android:textColor="#FFFFFF"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
                 </FrameLayout>
 
                 <FrameLayout
@@ -1236,7 +1261,7 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
                     <ImageView
                         android:id="@+id/widget_thp_deductions_img"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
+                        android:layout_height="17dp"
                         android:layout_gravity="start|center_vertical"
                         android:adjustViewBounds="true"
                         android:contentDescription="Potongan"
@@ -1252,14 +1277,14 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
                         android:maxLines="1"
                         android:text="Potongan: -Rp 700.000"
                         android:textColor="#FFE4E6"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
                 </FrameLayout>
             </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/widget_thp_slip_btn"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
+                android:layout_height="35dp"
                 android:background="@drawable/widget_bg_white_btn"
                 android:gravity="center"
                 android:orientation="horizontal"
@@ -1267,8 +1292,8 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
                 android:paddingEnd="14dp">
 
                 <ImageView
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:layout_marginEnd="6dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_widget_slip_doc" />
@@ -1276,7 +1301,7 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
                 <ImageView
                     android:id="@+id/widget_thp_slip_text_img"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="17dp"
                     android:adjustViewBounds="true"
                     android:contentDescription="Lihat Slip"
                     android:scaleType="fitCenter"
@@ -1289,7 +1314,7 @@ const buildTakeHomePayLayout = (isApi31) => `<?xml version="1.0" encoding="utf-8
                     android:fontFamily="@font/plus_jakarta_sans_semibold"
                     android:text="Lihat Slip"
                     android:textColor="#0C4A6E"
-                    android:textSize="11.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

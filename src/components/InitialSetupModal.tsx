@@ -46,6 +46,7 @@ export interface InitialSetupResult {
   positionAllowance: number;
   ptkpStatus: PTKPStatus;
   workDaysPerWeek: 5 | 6;
+  paydayDay?: number;
   payrollCutoffDay: number;
   currentShift: SetupShiftSelection;
   autoRotateShift: boolean;
@@ -260,6 +261,9 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
       ? 'reguler'
       : initialShiftCalendar.rotation?.anchorShift ?? 'shift_1'
   );
+  const [paydayDay, setPaydayDay] = useState<number | undefined>(
+    initialSettings.paydayDay
+  );
   const [payrollCutoffDay, setPayrollCutoffDay] = useState<number>(
     initialSettings.payrollCutoffDay || 1
   );
@@ -327,6 +331,7 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
         ? 'reguler'
         : initialShiftCalendar.rotation?.anchorShift ?? 'shift_1'
     );
+    setPaydayDay(initialSettings.paydayDay);
     const cutoffDay = initialSettings.payrollCutoffDay || 1;
     setPayrollCutoffDay(cutoffDay);
     setCutoffMode(cutoffDay === 16 ? '16' : cutoffDay === 1 ? '1' : 'custom');
@@ -426,6 +431,8 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
       positionAllowance: Math.max(0, activePosition),
       ptkpStatus,
       workDaysPerWeek,
+      paydayDay:
+        paydayDay && paydayDay >= 1 && paydayDay <= 31 ? paydayDay : undefined,
       payrollCutoffDay: Math.max(1, Math.min(31, payrollCutoffDay || 1)),
       currentShift,
       autoRotateShift: currentShift === 'reguler' ? false : autoRotateShift,
@@ -448,9 +455,10 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
     SHIFT_OPTIONS.find((opt) => opt.code === currentShift)?.title ?? 'Shift 1 (Pagi)';
 
   const cutoffSummaryLabel =
-    payrollCutoffDay <= 1
-      ? 'Tgl 1 – Akhir Bulan'
-      : `Tgl ${payrollCutoffDay} – ${payrollCutoffDay - 1}`;
+    (paydayDay ? `Gajian Tgl ${paydayDay} · ` : '') +
+    (payrollCutoffDay <= 1
+      ? 'Cut-Off Tgl 1 – Akhir Bulan'
+      : `Cut-Off Tgl ${payrollCutoffDay} – ${payrollCutoffDay - 1}`);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -909,7 +917,46 @@ export const InitialSetupModal: React.FC<InitialSetupModalProps> = ({
                   </div>
 
                   <div className="pt-1 border-t border-sky-100">
-                    <span className="block text-xs font-semibold text-slate-700 mt-3 mb-2">
+                    <label
+                      htmlFor="setup-payday-day"
+                      className="block text-xs font-semibold text-slate-700 mt-3 mb-2"
+                    >
+                      Tanggal Gajian
+                    </label>
+                    <ThemedSelect
+                      id="setup-payday-day"
+                      popupTitle="Pilih Tanggal Gajian"
+                      ariaLabel="Tanggal gajian bulanan"
+                      searchable
+                      searchPlaceholder="Cari tanggal (1–31)..."
+                      value={paydayDay ? String(paydayDay) : 'auto'}
+                      onChange={(val) => {
+                        if (val === 'auto') {
+                          setPaydayDay(undefined);
+                        } else {
+                          const p = parseInt(val, 10);
+                          setPaydayDay(
+                            !Number.isNaN(p) && p >= 1 && p <= 31 ? p : undefined
+                          );
+                        }
+                      }}
+                      options={[
+                        { value: 'auto', label: 'Mengikuti akhir tanggal cut-off' },
+                        ...Array.from({ length: 31 }, (_, i) => {
+                          const d = i + 1;
+                          return {
+                            value: String(d),
+                            label:
+                              d >= 29
+                                ? `Tanggal ${d} (akhir bulan jika lebih pendek)`
+                                : `Tanggal ${d}`,
+                          };
+                        }),
+                      ]}
+                      className="w-full min-h-11 py-2 px-3 text-xs font-medium bg-sky-50/40 hover:bg-white border border-sky-200 rounded-xl text-slate-900 focus:outline-none focus:border-sky-600"
+                    />
+
+                    <span className="block text-xs font-semibold text-slate-700 mt-4 mb-2">
                       Tanggal Cut-Off Gaji
                     </span>
                     <div className="grid grid-cols-3 gap-2">
