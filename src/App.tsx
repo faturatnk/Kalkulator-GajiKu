@@ -5307,7 +5307,13 @@ export default function App() {
         )}
 
         {/* Main Centered Content Viewport */}
-        <main className="flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-[calc(7.75rem+var(--app-safe-bottom))] md:pb-[calc(2rem+var(--app-safe-bottom))] space-y-4 sm:space-y-5 no-print">
+        <main
+          className={
+            activeTab === 'app_settings'
+              ? 'flex-1 w-full min-w-0 bg-white pb-[calc(7.75rem+var(--app-safe-bottom))] md:pb-[calc(2rem+var(--app-safe-bottom))] no-print'
+              : 'flex-1 w-full min-w-0 max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-6 pb-[calc(7.75rem+var(--app-safe-bottom))] md:pb-[calc(2rem+var(--app-safe-bottom))] space-y-4 sm:space-y-5 no-print'
+          }
+        >
 
           {/* Active Menu Title Header — hanya tampil di Beranda pada layar < lg (logo tetap di header) */}
           {activeTab === 'ringkasan' && (
@@ -5440,9 +5446,17 @@ export default function App() {
           {feedbackMessage && (
             <div
               role="status"
-              className="animate-toast-in flex items-center gap-2 px-4 py-2.5 bg-white shadow-[0_2px_10px_-2px_rgba(15,23,42,0.08)] text-sky-900 text-xs font-medium rounded-xl no-print"
+              className={
+                activeTab === 'app_settings'
+                  ? 'fixed bottom-[calc(5.5rem+var(--app-safe-bottom))] md:bottom-[calc(1.5rem+var(--app-safe-bottom))] left-1/2 -translate-x-1/2 z-[80] w-[calc(100%-2rem)] max-w-md animate-toast-in flex items-center gap-2 px-4 py-2.5 bg-slate-900/92 backdrop-blur-md shadow-lg text-white text-xs font-medium rounded-xl no-print'
+                  : 'animate-toast-in flex items-center gap-2 px-4 py-2.5 bg-white shadow-[0_2px_10px_-2px_rgba(15,23,42,0.08)] text-sky-900 text-xs font-medium rounded-xl no-print'
+              }
             >
-              <Check className="w-4 h-4 text-sky-600 shrink-0" />
+              <Check
+                className={`w-4 h-4 shrink-0 ${
+                  activeTab === 'app_settings' ? 'text-sky-300' : 'text-sky-600'
+                }`}
+              />
               <span>{feedbackMessage}</span>
             </div>
           )}
@@ -6206,7 +6220,7 @@ export default function App() {
           onTouchCancel={() => {
             dockTouchRef.current = null;
           }}
-          className="pointer-events-auto mx-auto max-w-[400px] bg-white/95 backdrop-blur-md shadow-[0_10px_30px_-6px_rgba(15,23,42,0.16)] rounded-full p-1.5 flex items-center justify-between gap-1 touch-pan-y select-none"
+          className="pointer-events-auto mx-auto max-w-[400px] bg-white/15 backdrop-blur-lg backdrop-saturate-150 border border-white/45 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22),inset_0_1px_0_rgba(255,255,255,0.65)] rounded-full p-1.5 flex items-center justify-between gap-1 touch-pan-y select-none"
         >
           {bottomNavItems.map((item) => {
             const Icon = item.icon;
@@ -6219,7 +6233,7 @@ export default function App() {
                   onClick={() => handleNavigateTab(item.target)}
                   aria-current="page"
                   aria-label={item.ariaLabel}
-                  className="animate-pill-pop min-h-[46px] pl-1.5 pr-4 py-1.5 rounded-full bg-sky-600 text-white shadow-xs inline-flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.97] shrink-0 cursor-pointer"
+                  className="animate-pill-pop min-h-[46px] pl-1.5 pr-4 py-1.5 rounded-full bg-sky-600/75 backdrop-blur-sm text-white shadow-[0_4px_12px_-2px_rgba(2,132,199,0.4)] inline-flex items-center justify-center gap-2 transition-transform duration-150 active:scale-[0.97] shrink-0 cursor-pointer"
                 >
                   <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center shrink-0">
                     <Icon className="w-4 h-4 text-white" />
@@ -6238,7 +6252,7 @@ export default function App() {
                 data-bottom-tab={item.target}
                 onClick={() => handleNavigateTab(item.target)}
                 aria-label={item.ariaLabel}
-                className="flex-1 min-w-[54px] min-h-[46px] px-1.5 py-1 rounded-full text-slate-500 hover:text-sky-700 hover:bg-sky-50/75 active:scale-[0.95] flex flex-col items-center justify-center gap-0.5 transition-all duration-150 cursor-pointer"
+                className="flex-1 min-w-[54px] min-h-[46px] px-1.5 py-1 rounded-full text-slate-900 hover:text-sky-700 hover:bg-white/30 active:scale-[0.95] flex flex-col items-center justify-center gap-0.5 transition-all duration-150 cursor-pointer"
               >
                 <Icon className="w-[18px] h-[18px] shrink-0" />
                 <span className="text-[10px] font-medium leading-none tracking-tight whitespace-nowrap">

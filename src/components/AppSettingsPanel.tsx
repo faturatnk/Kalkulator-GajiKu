@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   Bell,
   BellRing,
   BookOpen,
@@ -40,6 +42,7 @@ import {
   Unlink,
   UserRound,
 } from 'lucide-react';
+import { useScrollLock } from '../hooks/useScrollLock';
 import {
   AppSettings,
   AppTab,
@@ -275,85 +278,104 @@ const ToggleRow: React.FC<ToggleRowProps> = ({
   </div>
 );
 
-interface AccordionGroupProps {
+interface SettingsGroupProps {
   id: SettingsGroupId;
   title: string;
   summary: string;
   summaryHighlight?: boolean;
   icon: React.ReactNode;
-  isOpen: boolean;
-  onToggle: (id: SettingsGroupId) => void;
+  activeGroupId: SettingsGroupId | null;
+  onOpen: (id: SettingsGroupId) => void;
+  onClose: () => void;
   children: React.ReactNode;
 }
 
-const AccordionGroup: React.FC<AccordionGroupProps> = ({
+const SettingsGroup: React.FC<SettingsGroupProps> = ({
   id,
   title,
   summary,
   summaryHighlight = false,
   icon,
-  isOpen,
-  onToggle,
+  activeGroupId,
+  onOpen,
+  onClose,
   children,
 }) => {
-  const panelId = `settings-group-panel-${id}`;
   const buttonId = `settings-group-btn-${id}`;
+  const isListView = activeGroupId === null;
+  const isSelected = activeGroupId === id;
 
-  return (
-    <section aria-labelledby={buttonId} className="bg-white">
-      <button
-        id={buttonId}
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={panelId}
-        onClick={() => onToggle(id)}
-        className={`w-full min-h-[68px] px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500/40 ${
-          isOpen ? 'bg-sky-50/45' : 'hover:bg-sky-50/30 active:bg-sky-50/60'
-        }`}
-      >
-        <div className="flex items-center gap-3.5 min-w-0 flex-1">
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-              isOpen
-                ? 'bg-sky-600 text-white shadow-xs shadow-sky-600/20'
-                : 'bg-sky-50 text-sky-700'
-            }`}
-          >
-            {icon}
+  if (isListView) {
+    return (
+      <section aria-labelledby={buttonId} className="bg-white">
+        <button
+          id={buttonId}
+          type="button"
+          onClick={() => onOpen(id)}
+          className="w-full min-h-[72px] px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-3.5 text-left transition-colors cursor-pointer hover:bg-sky-50/40 active:bg-sky-50/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-500/40"
+        >
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+              {icon}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-[14.5px] sm:text-[15px] font-semibold text-slate-900 leading-snug">
+                {title}
+              </h2>
+              <p
+                className={`text-xs mt-0.5 truncate tabular-nums ${
+                  summaryHighlight ? 'font-semibold text-sky-700' : 'text-slate-500'
+                }`}
+              >
+                {summary}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-[14.5px] sm:text-[15px] font-semibold text-slate-900 leading-snug">
+        </button>
+      </section>
+    );
+  }
+
+  if (!isSelected || typeof document === 'undefined') {
+    return null;
+  }
+
+  return createPortal(
+    <div
+      id={`settings-page-${id}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Pengaturan ${title}`}
+      className="fixed inset-0 z-[45] bg-white flex flex-col overflow-hidden no-print"
+    >
+      <header className="sticky top-0 z-10 shrink-0 bg-white pt-[var(--app-safe-top)] border-b border-slate-100">
+        <div className="min-h-[56px] sm:min-h-[60px] px-2 sm:px-5 lg:px-8 flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Kembali ke Pengaturan"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-slate-700 hover:text-sky-700 hover:bg-sky-50/80 active:bg-sky-100/70 transition-colors cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <span className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+              {icon}
+            </span>
+            <h1 className="font-display text-[15px] sm:text-base font-bold text-slate-900 truncate leading-tight">
               {title}
-            </h2>
-            <p
-              className={`text-xs mt-0.5 truncate tabular-nums ${
-                summaryHighlight ? 'font-semibold text-sky-700' : 'text-slate-500'
-              }`}
-            >
-              {summary}
-            </p>
+            </h1>
           </div>
         </div>
+      </header>
 
-        <ChevronDown
-          className={`w-4.5 h-4.5 text-slate-400 shrink-0 transition-transform duration-200 ${
-            isOpen ? 'rotate-180 text-sky-600' : ''
-          }`}
-          aria-hidden="true"
-        />
-      </button>
-
-      {isOpen && (
-        <div
-          id={panelId}
-          role="region"
-          aria-labelledby={buttonId}
-          className="px-4 sm:px-6 pb-5 pt-4 border-t border-slate-100 bg-white"
-        >
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain bg-white">
+        <div className="w-full px-4 sm:px-6 lg:px-8 py-5 pb-[calc(3rem+var(--app-safe-bottom))]">
           {children}
         </div>
-      )}
-    </section>
+      </div>
+    </div>,
+    document.body
   );
 };
 
@@ -402,16 +424,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   dataSummary,
   focusedGroupRequest = null,
 }) => {
-  const [openGroups, setOpenGroups] = useState<Record<SettingsGroupId, boolean>>(() => ({
-    profile: focusedGroupRequest?.groupId === 'profile',
-    payroll: focusedGroupRequest?.groupId === 'payroll',
-    display: focusedGroupRequest?.groupId === 'display',
-    notifications: focusedGroupRequest?.groupId === 'notifications',
-    security: focusedGroupRequest?.groupId === 'security',
-    backup: focusedGroupRequest?.groupId === 'backup',
-    app: focusedGroupRequest?.groupId === 'app',
-    developer: focusedGroupRequest?.groupId === 'developer',
-  }));
+  const [activeGroupId, setActiveGroupId] = useState<SettingsGroupId | null>(
+    () => focusedGroupRequest?.groupId ?? null
+  );
+  useScrollLock(activeGroupId !== null);
 
   const [pinDraft, setPinDraft] = useState(
     settings.pinCode?.length === 6 ? settings.pinCode : ''
@@ -508,10 +524,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     return () => {
       active = false;
     };
-  }, [openGroups.security]);
+  }, [activeGroupId]);
 
   useEffect(() => {
-    if (!openGroups.developer || !settings.developerOptionsEnabled) return;
+    if (activeGroupId !== 'developer' || !settings.developerOptionsEnabled) return;
     if (getDeveloperStorageInfo) {
       setStorageInfo(getDeveloperStorageInfo());
     }
@@ -519,7 +535,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       setRawJsonText(getRawDebugJson());
     }
   }, [
-    openGroups.developer,
+    activeGroupId,
     settings.developerOptionsEnabled,
     showRawJson,
     getDeveloperStorageInfo,
@@ -528,19 +544,24 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
 
   useEffect(() => {
     if (!focusedGroupRequest?.groupId) return;
-    const targetGroup = focusedGroupRequest.groupId;
-    setOpenGroups((prev) => ({
-      ...prev,
-      [targetGroup]: true,
-    }));
-    const timer = window.setTimeout(() => {
-      const el = document.getElementById(`settings-group-btn-${targetGroup}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 60);
-    return () => window.clearTimeout(timer);
+    setActiveGroupId(focusedGroupRequest.groupId);
   }, [focusedGroupRequest]);
+
+  useEffect(() => {
+    if (!activeGroupId) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const hasSelectOpen = Boolean(
+          document.querySelector('[data-themed-select-portal="true"]')
+        );
+        if (!hasSelectOpen) {
+          setActiveGroupId(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [activeGroupId]);
 
   useEffect(() => {
     const q = settings.pinSecurityQuestion?.trim() || '';
@@ -560,40 +581,18 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
     setCustomCutoffDraft(String(settings.payrollCutoffDay || 25));
   }, [settings.payrollCutoffDay]);
 
-  const toggleGroup = (id: SettingsGroupId) => {
-    setOpenGroups((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
+  const openGroup = (id: SettingsGroupId) => {
+    setActiveGroupId(id);
   };
 
-  const anyGroupOpen = Object.values(openGroups).some(Boolean);
-  const toggleAllGroups = () => {
-    const nextState = !anyGroupOpen;
-    setOpenGroups({
-      profile: nextState,
-      payroll: nextState,
-      display: nextState,
-      notifications: nextState,
-      security: nextState,
-      backup: nextState,
-      app: nextState,
-      developer: settings.developerOptionsEnabled ? nextState : false,
-    });
+  const closeGroup = () => {
+    setActiveGroupId(null);
   };
 
   const handleVersionTap = () => {
     if (settings.developerOptionsEnabled) {
-      setOpenGroups((prev) => ({
-        ...prev,
-        developer: true,
-      }));
+      setActiveGroupId('developer');
       onShowToast('Opsi Pengembang sudah aktif');
-      window.setTimeout(() => {
-        document
-          .getElementById('settings-group-btn-developer')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
       return;
     }
 
@@ -612,16 +611,8 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
         ...settings,
         developerOptionsEnabled: true,
       });
-      setOpenGroups((prev) => ({
-        ...prev,
-        developer: true,
-      }));
+      setActiveGroupId('developer');
       onShowToast('Opsi Pengembang berhasil dibuka');
-      window.setTimeout(() => {
-        document
-          .getElementById('settings-group-btn-developer')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 100);
       return;
     }
 
@@ -1226,31 +1217,18 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
       ].join(' · ');
 
   return (
-    <div className="space-y-3">
-      {/* Bar kontrol ringkas di atas daftar kelompok */}
-      <div className="flex items-center justify-between gap-3 px-1">
-        <p className="text-xs text-slate-500">
-          Ketuk salah satu kategori untuk melihat dan mengubah setelan.
-        </p>
-        <button
-          type="button"
-          onClick={toggleAllGroups}
-          className="text-xs font-semibold text-sky-700 hover:text-sky-800 whitespace-nowrap shrink-0 py-1 px-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40 rounded-md"
-        >
-          {anyGroupOpen ? 'Tutup semua' : 'Buka semua'}
-        </button>
-      </div>
-
-      {/* Daftar 6 Kelompok Pengaturan Ringkas */}
-      <div className="bg-white shadow-[0_1px_3px_rgba(15,23,42,0.05)] rounded-2xl overflow-hidden divide-y divide-slate-100">
+    <div className="bg-white min-h-[calc(100dvh-4rem)] w-full">
+      {/* Daftar Kategori Pengaturan — Fullscreen tanpa border */}
+      <div className="bg-white divide-y divide-slate-100">
         {/* 1. Profil */}
-        <AccordionGroup
+        <SettingsGroup
           id="profile"
           title="Profil"
           summary={profileSummary}
           icon={<UserRound className="w-4.5 h-4.5" />}
-          isOpen={openGroups.profile}
-          onToggle={toggleGroup}
+          activeGroupId={activeGroupId}
+          onOpen={openGroup}
+          onClose={closeGroup}
         >
           <p className="text-xs text-slate-500 mb-4 leading-relaxed">
             Identitas ini otomatis muncul pada header dokumen saat Anda mencetak atau mengunduh slip gaji PDF.
@@ -1342,16 +1320,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               />
             </div>
           </div>
-        </AccordionGroup>
+        </SettingsGroup>
 
         {/* 2. Gaji, Lembur & Pajak */}
-        <AccordionGroup
+        <SettingsGroup
           id="payroll"
           title="Gaji, Lembur & Pajak"
           summary={payrollSummary}
           icon={<Calculator className="w-4.5 h-4.5" />}
-          isOpen={openGroups.payroll}
-          onToggle={toggleGroup}
+          activeGroupId={activeGroupId}
+          onOpen={openGroup}
+          onClose={closeGroup}
         >
           <div className="space-y-5">
             {/* Pembagi Tarif Lembur (Ringkas) */}
@@ -1588,16 +1567,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </div>
             </div>
           </div>
-        </AccordionGroup>
+        </SettingsGroup>
 
         {/* 3. Tampilan & Privasi */}
-        <AccordionGroup
+        <SettingsGroup
           id="display"
           title="Tampilan & Privasi"
           summary={displaySummary}
           icon={<EyeOff className="w-4.5 h-4.5" />}
-          isOpen={openGroups.display}
-          onToggle={toggleGroup}
+          activeGroupId={activeGroupId}
+          onOpen={openGroup}
+          onClose={closeGroup}
         >
           <div className="-my-2 divide-y divide-slate-100">
             <ToggleRow
@@ -1624,17 +1604,18 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               onChange={(val) => updateSetting('showTodayShiftBanner', val)}
             />
           </div>
-        </AccordionGroup>
+        </SettingsGroup>
 
         {/* 4. Notifikasi & Pengingat */}
-        <AccordionGroup
+        <SettingsGroup
           id="notifications"
           title="Notifikasi & Pengingat"
           summary={notificationsSummary}
           summaryHighlight={Boolean(settings.notificationsEnabled)}
           icon={<BellRing className="w-4.5 h-4.5" />}
-          isOpen={openGroups.notifications}
-          onToggle={toggleGroup}
+          activeGroupId={activeGroupId}
+          onOpen={openGroup}
+          onClose={closeGroup}
         >
           <div className="space-y-4">
             {/* Status Izin Perangkat */}
@@ -1817,15 +1798,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setOpenGroups((prev) => ({
-                      ...prev,
-                      developer: true,
-                    }));
-                    window.setTimeout(() => {
-                      document
-                        .getElementById('settings-group-btn-developer')
-                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 80);
+                    openGroup('developer');
                   }}
                   className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                 >
@@ -1835,16 +1808,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </div>
             )}
           </div>
-        </AccordionGroup>
+        </SettingsGroup>
 
         {/* 4. Keamanan */}
-        <AccordionGroup
+        <SettingsGroup
           id="security"
           title="Keamanan"
           summary={securitySummary}
           icon={<Shield className="w-4.5 h-4.5" />}
-          isOpen={openGroups.security}
-          onToggle={toggleGroup}
+          activeGroupId={activeGroupId}
+          onOpen={openGroup}
+          onClose={closeGroup}
         >
           <div className="-mt-2 divide-y divide-slate-100">
             <ToggleRow
@@ -2330,16 +2304,17 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </div>
             </div>
           </div>
-        </AccordionGroup>
+        </SettingsGroup>
 
         {/* 5. Cadangan & Data */}
-        <AccordionGroup
+        <SettingsGroup
           id="backup"
           title="Cadangan & Data"
           summary={backupSummary}
           icon={<Database className="w-4.5 h-4.5" />}
-          isOpen={openGroups.backup}
-          onToggle={toggleGroup}
+          activeGroupId={activeGroupId}
+          onOpen={openGroup}
+          onClose={closeGroup}
         >
           <div className="space-y-4">
             {/* Ringkasan Status Backup & Jumlah Data Tersimpan */}
@@ -2583,17 +2558,18 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </button>
             </div>
           </div>
-        </AccordionGroup>
+        </SettingsGroup>
 
         {/* 6. Aplikasi & Pembaruan */}
-        <AccordionGroup
+        <SettingsGroup
           id="app"
           title="Aplikasi & Pembaruan"
           summary={appSummary}
           summaryHighlight={hasAvailableUpdate}
           icon={<RefreshCw className="w-4.5 h-4.5" />}
-          isOpen={openGroups.app}
-          onToggle={toggleGroup}
+          activeGroupId={activeGroupId}
+          onOpen={openGroup}
+          onClose={closeGroup}
         >
           <div className="space-y-4">
             <div className="-mt-2 divide-y divide-slate-100">
@@ -2706,17 +2682,18 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
               </button>
             </div>
           </div>
-        </AccordionGroup>
+        </SettingsGroup>
 
         {/* 7. Opsi Pengembang (tersembunyi — buka lewat ketuk 7x Versi terpasang) */}
         {settings.developerOptionsEnabled && (
-          <AccordionGroup
+          <SettingsGroup
             id="developer"
             title="Opsi Pengembang"
             summary="Simulasi tanggal, data uji, diagnostik & test notifikasi"
             icon={<Code2 className="w-4.5 h-4.5" />}
-            isOpen={openGroups.developer}
-            onToggle={toggleGroup}
+            activeGroupId={activeGroupId}
+            onOpen={openGroup}
+            onClose={closeGroup}
           >
             <div className="space-y-5">
               <div className="-mt-2 divide-y divide-slate-100">
@@ -2731,10 +2708,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                         ...settings,
                         developerOptionsEnabled: false,
                       });
-                      setOpenGroups((prev) => ({
-                        ...prev,
-                        developer: false,
-                      }));
+                      closeGroup();
                       onShowToast('Opsi Pengembang disembunyikan');
                     }
                   }}
@@ -3322,7 +3296,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
                 </div>
               </div>
             </div>
-          </AccordionGroup>
+          </SettingsGroup>
         )}
       </div>
     </div>
