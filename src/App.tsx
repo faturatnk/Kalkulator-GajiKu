@@ -12,6 +12,7 @@ import {
   HardDriveDownload,
   LayoutDashboard,
   Lock,
+  LogOut,
   Menu,
   Pencil,
   Plus,
@@ -967,6 +968,24 @@ export default function App() {
     message: string;
     isError?: boolean;
   } | null>(null);
+  const settingsBackHandlerRef = useRef<(() => boolean) | null>(null);
+  const registerSettingsBackHandler = useCallback(
+    (handler: (() => boolean) | null) => {
+      settingsBackHandlerRef.current = handler;
+    },
+    []
+  );
+  const [showExitPopup, setShowExitPopup] = useState(false);
+  const lastBackPressRef = useRef<number>(0);
+  const exitPopupTimerRef = useRef<number | null>(null);
+  const resetExitBackPrompt = useCallback(() => {
+    lastBackPressRef.current = 0;
+    if (exitPopupTimerRef.current !== null) {
+      window.clearTimeout(exitPopupTimerRef.current);
+      exitPopupTimerRef.current = null;
+    }
+    setShowExitPopup(false);
+  }, []);
   const [linkedBackupFile, setLinkedBackupFile] =
     useState<LinkedAutoBackupFileInfo | null>(null);
   const isAutoBackupFileSupported = useMemo(
@@ -1422,6 +1441,18 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    return () => {
+      if (exitPopupTimerRef.current !== null) {
+        window.clearTimeout(exitPopupTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    resetExitBackPrompt();
+  }, [activeTab, resetExitBackPrompt]);
+
+  useEffect(() => {
     if (!isCapacitorNative()) return;
     let active = true;
     let removeListener: (() => Promise<void>) | null = null;
@@ -1430,32 +1461,97 @@ export default function App() {
       if (showSplashScreen) {
         return;
       }
+      const hasSelectOpen = Boolean(
+        document.querySelector('[data-themed-select-portal="true"]')
+      );
+      if (hasSelectOpen) {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        );
+        resetExitBackPrompt();
+        return;
+      }
       if (isUpdateModalOpen) {
         setIsUpdateModalOpen(false);
+        resetExitBackPrompt();
         return;
       }
       if (deleteConfirm) {
         setDeleteConfirm(null);
+        resetExitBackPrompt();
+        return;
+      }
+      if (isAddModalOpen) {
+        setIsAddModalOpen(false);
+        resetExitBackPrompt();
+        return;
+      }
+      if (isShortcutsModalOpen) {
+        setIsShortcutsModalOpen(false);
+        resetExitBackPrompt();
         return;
       }
       if (isPayslipModalOpen) {
         setIsPayslipModalOpen(false);
+        resetExitBackPrompt();
         return;
       }
       if (isSetupModalOpen) {
         setIsSetupModalOpen(false);
+        resetExitBackPrompt();
         return;
       }
       if (isHistoryUnlockPromptOpen) {
         setIsHistoryUnlockPromptOpen(false);
         pendingHistoryUnlockRef.current = null;
+        resetExitBackPrompt();
         return;
       }
-      if (activeTab !== 'ringkasan') {
+      if (isNotifHistoryOpen) {
+        setIsNotifHistoryOpen(false);
+        resetExitBackPrompt();
+        return;
+      }
+      if (isMobileMenuOpen) {
+        setIsMobileMenuOpen(false);
+        resetExitBackPrompt();
+        return;
+      }
+      if (isOtherMenuOpen) {
+        setIsOtherMenuOpen(false);
+        resetExitBackPrompt();
+        return;
+      }
+      if (
+        !isAppLocked &&
+        !isWelcomeOpen &&
+        activeTab === 'app_settings' &&
+        settingsBackHandlerRef.current?.()
+      ) {
+        resetExitBackPrompt();
+        return;
+      }
+      if (!isAppLocked && !isWelcomeOpen && activeTab !== 'ringkasan') {
         setActiveTab('ringkasan');
+        resetExitBackPrompt();
         return;
       }
-      void CapacitorApp.exitApp();
+      const now = Date.now();
+      if (lastBackPressRef.current > 0 && now - lastBackPressRef.current < 2200) {
+        resetExitBackPrompt();
+        void CapacitorApp.exitApp();
+        return;
+      }
+      lastBackPressRef.current = now;
+      setShowExitPopup(true);
+      if (exitPopupTimerRef.current !== null) {
+        window.clearTimeout(exitPopupTimerRef.current);
+      }
+      exitPopupTimerRef.current = window.setTimeout(() => {
+        lastBackPressRef.current = 0;
+        exitPopupTimerRef.current = null;
+        setShowExitPopup(false);
+      }, 2200);
     }).then((handle) => {
       if (!active) {
         void handle.remove();
@@ -1471,12 +1567,21 @@ export default function App() {
       }
     };
   }, [
+    showSplashScreen,
+    isAppLocked,
+    isWelcomeOpen,
     activeTab,
     isUpdateModalOpen,
     deleteConfirm,
+    isAddModalOpen,
+    isShortcutsModalOpen,
     isPayslipModalOpen,
     isSetupModalOpen,
     isHistoryUnlockPromptOpen,
+    isNotifHistoryOpen,
+    isMobileMenuOpen,
+    isOtherMenuOpen,
+    resetExitBackPrompt,
   ]);
 
   // Cek pembaruan APK otomatis sekali saat aplikasi siap dibuka
@@ -6202,6 +6307,7 @@ export default function App() {
             getRawDebugJson={getRawDebugJson}
             onShowToast={showToast}
             focusedGroupRequest={settingsGroupRequest}
+            onRegisterBackHandler={registerSettingsBackHandler}
           />
         )}
           </div>
@@ -6572,6 +6678,22 @@ export default function App() {
             >
               <X className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </div>
+      )}
+
+      {showExitPopup && (
+        <div
+          id="double-back-exit-popup"
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-[calc(6rem+var(--app-safe-bottom))] md:bottom-[calc(1.75rem+var(--app-safe-bottom))] left-1/2 -translate-x-1/2 z-[95] w-[calc(100%-2.5rem)] max-w-xs no-print animate-toast-in"
+        >
+          <div className="flex items-center justify-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900/92 backdrop-blur-md text-white text-xs font-semibold shadow-[0_14px_34px_-10px_rgba(15,23,42,0.45)] border border-white/10">
+            <LogOut className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
+            <span className="leading-snug text-center">
+              Tekan sekali lagi untuk keluar
+            </span>
           </div>
         </div>
       )}

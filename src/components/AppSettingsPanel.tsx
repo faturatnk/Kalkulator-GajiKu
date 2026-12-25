@@ -162,6 +162,7 @@ interface AppSettingsPanelProps {
   onOpenUpdateModal?: () => void;
   dataSummary?: SettingsDataSummary;
   focusedGroupRequest?: { groupId: SettingsGroupId; nonce: number } | null;
+  onRegisterBackHandler?: (handler: (() => boolean) | null) => void;
 }
 
 export type SettingsGroupId =
@@ -423,6 +424,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   onOpenUpdateModal,
   dataSummary,
   focusedGroupRequest = null,
+  onRegisterBackHandler,
 }) => {
   const [activeGroupId, setActiveGroupId] = useState<SettingsGroupId | null>(
     () => focusedGroupRequest?.groupId ?? null
@@ -471,6 +473,7 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const devTapCountRef = useRef<number>(0);
   const devTapResetTimerRef = useRef<number | null>(null);
+  const hasPushedGroupHistoryRef = useRef<boolean>(false);
   const isNativeApp = isCapacitorNative();
 
   useEffect(() => {
@@ -555,13 +558,61 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
           document.querySelector('[data-themed-select-portal="true"]')
         );
         if (!hasSelectOpen) {
-          setActiveGroupId(null);
+          closeGroup();
         }
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [activeGroupId]);
+
+  useEffect(() => {
+    if (isNativeApp) return;
+    if (activeGroupId && !hasPushedGroupHistoryRef.current) {
+      window.history.pushState(
+        { ...(window.history.state || {}), kgSettingsGroup: activeGroupId },
+        ''
+      );
+      hasPushedGroupHistoryRef.current = true;
+    }
+  }, [activeGroupId, isNativeApp]);
+
+  useEffect(() => {
+    if (isNativeApp) return;
+    const handlePopState = () => {
+      if (hasPushedGroupHistoryRef.current) {
+        hasPushedGroupHistoryRef.current = false;
+        setActiveGroupId(null);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [isNativeApp]);
+
+  useEffect(() => {
+    if (!onRegisterBackHandler) return;
+    onRegisterBackHandler(() => {
+      const hasSelectOpen = Boolean(
+        document.querySelector('[data-themed-select-portal="true"]')
+      );
+      if (hasSelectOpen) {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        );
+        return true;
+      }
+      if (activeGroupId !== null) {
+        setActiveGroupId(null);
+        return true;
+      }
+      return false;
+    });
+    return () => {
+      onRegisterBackHandler(null);
+    };
+  }, [activeGroupId, onRegisterBackHandler]);
 
   useEffect(() => {
     const q = settings.pinSecurityQuestion?.trim() || '';
@@ -587,6 +638,10 @@ export const AppSettingsPanel: React.FC<AppSettingsPanelProps> = ({
 
   const closeGroup = () => {
     setActiveGroupId(null);
+    if (!isNativeApp && hasPushedGroupHistoryRef.current) {
+      hasPushedGroupHistoryRef.current = false;
+      window.history.back();
+    }
   };
 
   const handleVersionTap = () => {
